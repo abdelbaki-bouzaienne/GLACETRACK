@@ -32,7 +32,7 @@ export function LoginPage() {
         <p className="eyebrow">Réseau glacier Tunisie</p>
         <h1 className="brand">GLACETRACK</h1>
         <p>
-          Tableau de bord, carte et gestion du parc — périmètre société ou revendeur gros.
+          Tableau de bord et gestion du parc — navigation filtrée selon votre rôle métier.
         </p>
         {error && <div className="error">{error}</div>}
         <label htmlFor="id">Identifiant</label>
@@ -54,8 +54,8 @@ export function LoginPage() {
           {loading ? "Connexion…" : "Se connecter"}
         </button>
         <p className="login-hint muted">
-          Démo gros : <code>resp.rgtun01</code> / <code>gros123</code> · société :{" "}
-          <code>admin</code> / <code>admin123</code>
+          Démo : <code>admin</code> · <code>resp.rgtun01</code> · <code>client.rd01</code> ·{" "}
+          <code>technicien</code> · <code>auditeur</code> (mdp dans README)
         </p>
       </form>
     </div>

@@ -9,23 +9,37 @@ import {
 import type { Utilisateur } from "./api";
 import {
   clearSession,
+  isAuditeur,
+  isDetaille,
   isGros,
-  isSociete,
+  isPilotage,
+  isTechnicien,
   persistSession,
   readStoredToken,
   readStoredUser,
+  roleKey,
+  type RoleKey,
 } from "./auth";
 
 type SessionCtx = {
   token: string;
   user: Utilisateur | null;
   connected: boolean;
+  role: RoleKey;
   /** CRUD clients / PdV / frigos / affectations (+ validation réclamations) */
   canWriteReseau: boolean;
-  /** CRUD revendeurs gros, techniciens, interventions */
+  /** CRUD revendeurs gros, techniciens, interventions (pilotage société) */
   canWriteSociete: boolean;
+  /** Création réclamations (détaillant + gros + pilotage) */
+  canCreateReclamation: boolean;
+  /** Validation réclamations → société */
+  canValiderReclamation: boolean;
   estGros: boolean;
   estSociete: boolean;
+  estPilotage: boolean;
+  estDetaille: boolean;
+  estTechnicien: boolean;
+  estAuditeur: boolean;
   setSession: (token: string, user: Utilisateur) => void;
   logout: () => void;
 };
@@ -50,16 +64,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<SessionCtx>(() => {
     const profil = user?.profil ?? "";
-    const societe = isSociete(profil);
+    const pilotage = isPilotage(profil);
     const gros = isGros(profil);
+    const detaille = isDetaille(profil);
+    const tech = isTechnicien(profil);
+    const audit = isAuditeur(profil);
     return {
       token,
       user,
       connected: Boolean(token && user),
-      canWriteReseau: societe || gros,
-      canWriteSociete: societe,
+      role: roleKey(profil),
+      canWriteReseau: pilotage || gros,
+      canWriteSociete: pilotage,
+      canCreateReclamation: pilotage || gros || detaille,
+      canValiderReclamation: pilotage || gros,
       estGros: gros,
-      estSociete: societe,
+      estSociete: pilotage,
+      estPilotage: pilotage,
+      estDetaille: detaille,
+      estTechnicien: tech,
+      estAuditeur: audit,
       setSession,
       logout,
     };

@@ -7,6 +7,7 @@
 --   resp.rgnab01 / gros123
 --   auditeur / audit123
 --   technicien / tech123
+--   client.rd01 / client123  (détaillant Épiceries du Centre)
 -- =====================================================================
 BEGIN;
 
@@ -16,13 +17,14 @@ INSERT INTO revendeur_gros (id, code, raison_sociale, matricule_fiscal, adresse,
   ('11111111-1111-1111-1111-111111111002', 'RG-NAB-01', 'Cap Bon Froid SARL',
    '7654321/B/A/000', '8 Rue de la République, Nabeul', '+21672234567', 'info@capbonfroid.tn');
 
-INSERT INTO utilisateur (id, identifiant, nom_complet, profil, revendeur_gros_id) VALUES
-  ('22222222-2222-2222-2222-222222222001', 'admin',         'Administrateur Société',   'ADMIN_SOCIETE',              NULL),
-  ('22222222-2222-2222-2222-222222222002', 'resp.societe',  'Responsable Réseau',        'RESPONSABLE_SOCIETE',        NULL),
-  ('22222222-2222-2222-2222-222222222003', 'resp.rgtun01',  'Karim Ben Salah',           'RESPONSABLE_REVENDEUR_GROS', '11111111-1111-1111-1111-111111111001'),
-  ('22222222-2222-2222-2222-222222222004', 'resp.rgnab01',  'Sami Trabelsi',             'RESPONSABLE_REVENDEUR_GROS', '11111111-1111-1111-1111-111111111002'),
-  ('22222222-2222-2222-2222-222222222005', 'auditeur',      'Nadia Jebali',              'AUDITEUR',                   NULL),
-  ('22222222-2222-2222-2222-222222222006', 'technicien',    'Mohamed Khelifi',           'TECHNICIEN',                 NULL);
+INSERT INTO utilisateur (id, identifiant, nom_complet, profil, revendeur_gros_id, revendeur_detaille_id) VALUES
+  ('22222222-2222-2222-2222-222222222001', 'admin',         'Administrateur Société',   'ADMIN_SOCIETE',                   NULL, NULL),
+  ('22222222-2222-2222-2222-222222222002', 'resp.societe',  'Responsable Réseau',        'RESPONSABLE_SOCIETE',             NULL, NULL),
+  ('22222222-2222-2222-2222-222222222003', 'resp.rgtun01',  'Karim Ben Salah',           'RESPONSABLE_REVENDEUR_GROS',      '11111111-1111-1111-1111-111111111001', NULL),
+  ('22222222-2222-2222-2222-222222222004', 'resp.rgnab01',  'Sami Trabelsi',             'RESPONSABLE_REVENDEUR_GROS',      '11111111-1111-1111-1111-111111111002', NULL),
+  ('22222222-2222-2222-2222-222222222005', 'auditeur',      'Nadia Jebali',              'AUDITEUR',                        NULL, NULL),
+  ('22222222-2222-2222-2222-222222222006', 'technicien',    'Mohamed Khelifi',           'TECHNICIEN',                      NULL, NULL),
+  ('22222222-2222-2222-2222-222222222007', 'client.rd01',   'Ali Mejri (client)',        'RESPONSABLE_REVENDEUR_DETAILLE',  NULL, '66666666-6666-6666-6666-666666666001');
 
 INSERT INTO utilisateur_auth (utilisateur_id, mot_de_passe_hash) VALUES
   ('22222222-2222-2222-2222-222222222001', 'pbkdf2_sha256$600000$427ac007a6b3ae778dbbc771bb964a02$86a525cdec1bbcb8a56f0a68a91b9a6e1f9d97f4381a752eab2d94bad77e7ba3'),
@@ -30,7 +32,8 @@ INSERT INTO utilisateur_auth (utilisateur_id, mot_de_passe_hash) VALUES
   ('22222222-2222-2222-2222-222222222003', 'pbkdf2_sha256$600000$c0cc5234d33dac0879f86863edf3f59a$2ada7c73fb61a31d1f19deff795ffad5550f23a7dea7bc6962e45eef364ea12e'),
   ('22222222-2222-2222-2222-222222222004', 'pbkdf2_sha256$600000$d822cf37ddca5d6c471ad039460ce0a7$28c4481e0baf0fd24c37b421292da13df75af08e43e8c5c7f0c4cb5164c964fb'),
   ('22222222-2222-2222-2222-222222222005', 'pbkdf2_sha256$600000$572932a3be6817fd177ec79bcc79fa0c$6035a5ae5b309e788462846f7b37a5697f5ad12a9ad86d10b000e80e1ec721c7'),
-  ('22222222-2222-2222-2222-222222222006', 'pbkdf2_sha256$600000$fad7b06bb8f34e923ee07aef2c6fec86$24af738d272436437bad5768cbadf1447b36f121cd692c8c42ae57218e60d52f');
+  ('22222222-2222-2222-2222-222222222006', 'pbkdf2_sha256$600000$fad7b06bb8f34e923ee07aef2c6fec86$24af738d272436437bad5768cbadf1447b36f121cd692c8c42ae57218e60d52f'),
+  ('22222222-2222-2222-2222-222222222007', 'pbkdf2_sha256$600000$c6ded5b714e567b42b1210b0e9a8a8ef$f36652244285949d753ed00edf5821571c8fead088413bdc655aa406ee34f5fb');
 
 -- Gouvernorats / délégations : issus du référentiel tn_geo (INS) via
 -- init/45 + init/47. Codes : Tunis=11, Nabeul=15 ; délégations 1153/1171/1551/1566.
@@ -196,6 +199,23 @@ INSERT INTO critere_audit (id, modele_id, code, libelle, ordre, obligatoire, pho
    'C03', 'Remplissage suffisant en saison', 3, TRUE, FALSE),
   ('cccccccc-cccc-cccc-cccc-ccccccccc104', 'cccccccc-cccc-cccc-cccc-ccccccccc001',
    'C04', 'Affichage tarifaire visible', 4, FALSE, FALSE);
+
+INSERT INTO audit (id, reference, modele_id, point_vente_id, auditeur_id, date_planifiee, date_realisation, statut) VALUES
+  ('cccccccc-cccc-cccc-cccc-ccccccccc201', 'AUD-20261120-001',
+   'cccccccc-cccc-cccc-cccc-ccccccccc001', '77777777-7777-7777-7777-777777777001',
+   '22222222-2222-2222-2222-222222222005', CURRENT_DATE + 3, NULL, 'PLANIFIE'),
+  ('cccccccc-cccc-cccc-cccc-ccccccccc202', 'AUD-20261110-002',
+   'cccccccc-cccc-cccc-cccc-ccccccccc001', '77777777-7777-7777-7777-777777777002',
+   '22222222-2222-2222-2222-222222222005', CURRENT_DATE - 5, NOW() - INTERVAL '5 days', 'TERMINE');
+
+INSERT INTO intervention (id, reclamation_id, affectation_id, technicien_id, type_intervention, date_planifiee, statut)
+VALUES
+  ('dddddddd-dddd-dddd-dddd-ddddddddd101', NULL,
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa010', '22222222-2222-2222-2222-222222222006',
+   'CORRECTIVE', CURRENT_DATE + 1, 'PLANIFIEE'),
+  ('dddddddd-dddd-dddd-dddd-ddddddddd102', NULL,
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa001', '22222222-2222-2222-2222-222222222006',
+   'PREVENTIVE', CURRENT_DATE - 2, 'EN_COURS');
 
 INSERT INTO contrat (id, reference, type_contrat, revendeur_gros_id, date_signature, date_fin, statut) VALUES
   ('dddddddd-dddd-dddd-dddd-ddddddddd001', 'CTR-RG-TUN-2024', 'REVENDEUR_GROS',

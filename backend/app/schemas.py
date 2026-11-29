@@ -29,6 +29,7 @@ class UtilisateurOut(OrmModel):
     nom_complet: str
     profil: str
     revendeur_gros_id: UUID | None = None
+    revendeur_detaille_id: UUID | None = None
     actif: bool = True
 
 

@@ -62,13 +62,24 @@ async def list_audits(user: Annotated[CurrentUser, Depends(get_current_user)]):
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        rows = await conn.fetch(
-            """
-            SELECT id, reference, modele_id, point_vente_id, auditeur_id,
-                   date_planifiee, date_realisation, statut, commentaire, updated_at, version
-            FROM audit ORDER BY date_planifiee DESC
-            """
-        )
+        if user.est_auditeur:
+            rows = await conn.fetch(
+                """
+                SELECT id, reference, modele_id, point_vente_id, auditeur_id,
+                       date_planifiee, date_realisation, statut, commentaire, updated_at, version
+                FROM audit WHERE auditeur_id = $1
+                ORDER BY date_planifiee DESC
+                """,
+                user.id,
+            )
+        else:
+            rows = await conn.fetch(
+                """
+                SELECT id, reference, modele_id, point_vente_id, auditeur_id,
+                       date_planifiee, date_realisation, statut, commentaire, updated_at, version
+                FROM audit ORDER BY date_planifiee DESC
+                """
+            )
     return [AuditOut(**dict(r)) for r in rows]
 
 

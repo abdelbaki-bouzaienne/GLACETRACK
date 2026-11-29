@@ -76,7 +76,11 @@ async def carte_parc(user: Annotated[CurrentUser, Depends(get_current_user)]):
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         rows = await conn.fetch(PARC_SQL)
-    return [_row_point(r) for r in rows]
+    points = [_row_point(r) for r in rows]
+    if user.est_detaille and user.revendeur_detaille_id:
+        did = user.revendeur_detaille_id
+        points = [p for p in points if p.revendeur_detaille_id == did]
+    return points
 
 
 @router.get("/points-vente", response_model=list[CartePointVenteOut])
@@ -88,6 +92,10 @@ async def carte_points_vente(user: Annotated[CurrentUser, Depends(get_current_us
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         rows = await conn.fetch(PARC_SQL)
+
+    if user.est_detaille and user.revendeur_detaille_id:
+        did = user.revendeur_detaille_id
+        rows = [r for r in rows if r["revendeur_detaille_id"] == did]
 
     by_pv: dict[UUID, list[Any]] = defaultdict(list)
     for r in rows:

@@ -349,7 +349,13 @@ async def list_points_vente(user: Annotated[CurrentUser, Depends(get_current_use
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        rows = await conn.fetch(PV_SELECT + " ORDER BY code")
+        if user.est_detaille and user.revendeur_detaille_id:
+            rows = await conn.fetch(
+                PV_SELECT + " WHERE revendeur_detaille_id = $1 ORDER BY code",
+                user.revendeur_detaille_id,
+            )
+        else:
+            rows = await conn.fetch(PV_SELECT + " ORDER BY code")
     return [_pv_row(r) for r in rows]
 
 

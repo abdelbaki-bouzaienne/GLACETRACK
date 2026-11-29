@@ -62,13 +62,28 @@ async def list_refrigerateurs(user: Annotated[CurrentUser, Depends(get_current_u
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        rows = await conn.fetch(
-            """
-            SELECT id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
-                   revendeur_gros_id
-            FROM refrigerateur ORDER BY numero_serie
-            """
-        )
+        if user.est_detaille and user.revendeur_detaille_id:
+            rows = await conn.fetch(
+                """
+                SELECT DISTINCT r.id, r.numero_serie, r.modele_id, r.date_acquisition, r.etat,
+                       r.updated_at, r.version, r.revendeur_gros_id
+                FROM refrigerateur r
+                JOIN affectation_equipement ae ON ae.refrigerateur_id = r.id
+                  AND ae.periode @> CURRENT_DATE
+                JOIN point_vente pv ON pv.id = ae.point_vente_id
+                WHERE pv.revendeur_detaille_id = $1
+                ORDER BY r.numero_serie
+                """,
+                user.revendeur_detaille_id,
+            )
+        else:
+            rows = await conn.fetch(
+                """
+                SELECT id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
+                       revendeur_gros_id
+                FROM refrigerateur ORDER BY numero_serie
+                """
+            )
     return [
         RefrigerateurOut(**dict(r), qr_payload=_qr_payload(r["numero_serie"])) for r in rows
     ]
@@ -231,7 +246,18 @@ async def list_affectations(
     user: Annotated[CurrentUser, Depends(get_current_user)],
     actives: bool = True,
 ):
-    clause = "WHERE periode @> CURRENT_DATE" if actives else ""
+    clauses = []
+    args: list = []
+    if actives:
+        clauses.append("periode @> CURRENT_DATE")
+    if user.est_detaille and user.revendeur_detaille_id:
+        clauses.append(
+            """point_vente_id IN (
+                SELECT id FROM point_vente WHERE revendeur_detaille_id = $1
+            )"""
+        )
+        args.append(user.revendeur_detaille_id)
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     async with acquire_with_context(
         pool_for_profil(user.profil),
         user_id=user.id,
@@ -240,9 +266,10 @@ async def list_affectations(
         rows = await conn.fetch(
             f"""
             SELECT id, refrigerateur_id, point_vente_id, periode, updated_at, version
-            FROM affectation_equipement {clause}
+            FROM affectation_equipement {where}
             ORDER BY lower(periode) DESC
-            """
+            """,
+            *args,
         )
     return [_aff_row(r) for r in rows]
 

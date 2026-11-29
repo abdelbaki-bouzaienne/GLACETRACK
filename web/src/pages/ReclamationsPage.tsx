@@ -15,9 +15,9 @@ import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
 export function ReclamationsPage() {
-  const { token, estGros, canWriteReseau, canWriteSociete } = useSession();
-  const canCreate = canWriteReseau; // API détaillant prête ; gros/société aussi
-  const canValider = estGros || canWriteSociete;
+  const { token, canCreateReclamation, canValiderReclamation, estDetaille } = useSession();
+  const canCreate = canCreateReclamation;
+  const canValider = canValiderReclamation;
   const [rows, setRows] = useState<Reclamation[]>([]);
   const [affs, setAffs] = useState<Affectation[]>([]);
   const [frigos, setFrigos] = useState<Refrigerateur[]>([]);
@@ -109,7 +109,9 @@ export function ReclamationsPage() {
           <p className="eyebrow">Terrain</p>
           <h2>Réclamations</h2>
           <p className="lede">
-            Élaboration détaillant (API) → validation gros → notification société.
+            {estDetaille
+              ? "Déclarez une panne sur vos frigos — validation par le revendeur gros."
+              : "Élaboration détaillant → validation gros → notification société."}
           </p>
         </div>
         {canCreate && (
@@ -124,7 +126,7 @@ export function ReclamationsPage() {
               setOpen(true);
             }}
           >
-            Simuler réclamation détaillant
+            {estDetaille ? "Nouvelle réclamation" : "Simuler réclamation détaillant"}
           </button>
         )}
       </header>

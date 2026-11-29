@@ -30,7 +30,7 @@ const emptyForm = {
 };
 
 export function InterventionsPage() {
-  const { token, canWriteSociete } = useSession();
+  const { token, canWriteSociete, estTechnicien } = useSession();
   const [rows, setRows] = useState<Intervention[]>([]);
   const [techs, setTechs] = useState<Utilisateur[]>([]);
   const [affs, setAffs] = useState<Affectation[]>([]);
@@ -63,9 +63,9 @@ export function InterventionsPage() {
   }
 
   useEffect(() => {
-    if (!canWriteSociete) return;
+    if (!canWriteSociete && !estTechnicien) return;
     reload().catch((e) => setError(e instanceof Error ? e.message : "Erreur"));
-  }, [token, canWriteSociete]);
+  }, [token, canWriteSociete, estTechnicien]);
 
   const affLabel = (id: string) => {
     const aff = affs.find((x) => x.id === id);
@@ -155,21 +155,27 @@ export function InterventionsPage() {
     }
   }
 
-  if (!canWriteSociete) {
-    return <p className="empty-hint padded">Réservé à la société.</p>;
+  if (!canWriteSociete && !estTechnicien) {
+    return <p className="empty-hint padded">Réservé à la société ou au technicien.</p>;
   }
 
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Société</p>
+          <p className="eyebrow">{estTechnicien ? "Terrain" : "Société"}</p>
           <h2>Interventions</h2>
-          <p className="lede">Affectation des techniciens après validation des pannes.</p>
+          <p className="lede">
+            {estTechnicien
+              ? "Vos interventions assignées — mise à jour statut et rapport."
+              : "Affectation des techniciens après validation des pannes."}
+          </p>
         </div>
-        <button type="button" className="btn-primary" onClick={openCreate}>
-          Planifier
-        </button>
+        {canWriteSociete && (
+          <button type="button" className="btn-primary" onClick={openCreate}>
+            Planifier
+          </button>
+        )}
       </header>
       {error && <div className="error banner">{error}</div>}
       <FilterBar resultCount={filtered.length} resultLabel="interventions">
@@ -210,9 +216,11 @@ export function InterventionsPage() {
                   <button type="button" className="btn-link" onClick={() => openEdit(r)}>
                     Modifier
                   </button>
-                  <button type="button" className="btn-link danger" onClick={() => onDelete(r)}>
-                    Supprimer
-                  </button>
+                  {canWriteSociete && (
+                    <button type="button" className="btn-link danger" onClick={() => onDelete(r)}>
+                      Supprimer
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

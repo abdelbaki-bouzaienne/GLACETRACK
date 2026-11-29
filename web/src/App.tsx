@@ -1,6 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { RoleRoute } from "./components/RoleRoute";
 import { AppShell } from "./layout/AppShell";
 import { AffectationsPage } from "./pages/AffectationsPage";
+import { AuditsPage } from "./pages/AuditsPage";
 import { CartePage } from "./pages/CartePage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { DashboardPage } from "./pages/Dashboard";
@@ -20,17 +22,102 @@ function PrivateRoutes() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="carte" element={<CartePage />} />
-        <Route path="clients" element={<ClientsPage />} />
-        <Route path="points-vente" element={<PointsVentePage />} />
-        <Route path="frigos" element={<FrigosPage />} />
-        <Route path="affectations" element={<AffectationsPage />} />
-        <Route path="reclamations" element={<ReclamationsPage />} />
-        <Route path="revendeurs-gros" element={<RevendeursGrosPage />} />
-        <Route path="techniciens" element={<TechniciensPage />} />
-        <Route path="interventions" element={<InterventionsPage />} />
-        <Route path="profil" element={<ProfilPage />} />
+        <Route
+          index
+          element={
+            <RoleRoute>
+              <DashboardPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="carte"
+          element={
+            <RoleRoute>
+              <CartePage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="clients"
+          element={
+            <RoleRoute>
+              <ClientsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="points-vente"
+          element={
+            <RoleRoute>
+              <PointsVentePage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="frigos"
+          element={
+            <RoleRoute>
+              <FrigosPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="affectations"
+          element={
+            <RoleRoute>
+              <AffectationsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="reclamations"
+          element={
+            <RoleRoute>
+              <ReclamationsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="revendeurs-gros"
+          element={
+            <RoleRoute>
+              <RevendeursGrosPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="techniciens"
+          element={
+            <RoleRoute>
+              <TechniciensPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="interventions"
+          element={
+            <RoleRoute>
+              <InterventionsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="audits"
+          element={
+            <RoleRoute>
+              <AuditsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="profil"
+          element={
+            <RoleRoute>
+              <ProfilPage />
+            </RoleRoute>
+          }
+        />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

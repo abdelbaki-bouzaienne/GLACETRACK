@@ -57,6 +57,7 @@ Avec Docker Compose, le dossier `init/` est monté dans `docker-entrypoint-initd
 | `resp.rgnab01` | `gros123` | RESPONSABLE_REVENDEUR_GROS (Nabeul) |
 | `auditeur` | `audit123` | AUDITEUR |
 | `technicien` | `tech123` | TECHNICIEN |
+| `client.rd01` | `client123` | RESPONSABLE_REVENDEUR_DETAILLE (Épiceries du Centre) |
 
 ## Contexte de session (RLS)
 

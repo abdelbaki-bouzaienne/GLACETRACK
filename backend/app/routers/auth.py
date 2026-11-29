@@ -18,8 +18,8 @@ async def login(body: LoginRequest) -> TokenResponse:
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT u.id, u.identifiant, u.nom_complet, u.profil, u.revendeur_gros_id, u.actif,
-                   a.mot_de_passe_hash
+            SELECT u.id, u.identifiant, u.nom_complet, u.profil, u.revendeur_gros_id,
+                   u.revendeur_detaille_id, u.actif, a.mot_de_passe_hash
             FROM utilisateur u
             JOIN utilisateur_auth a ON a.utilisateur_id = u.id
             WHERE u.identifiant = $1
@@ -36,6 +36,7 @@ async def login(body: LoginRequest) -> TokenResponse:
         identifiant=row["identifiant"],
         profil=row["profil"],
         revendeur_gros_id=row["revendeur_gros_id"],
+        revendeur_detaille_id=row["revendeur_detaille_id"],
     )
     return TokenResponse(
         access_token=token,
@@ -45,6 +46,7 @@ async def login(body: LoginRequest) -> TokenResponse:
             nom_complet=row["nom_complet"],
             profil=row["profil"],
             revendeur_gros_id=row["revendeur_gros_id"],
+            revendeur_detaille_id=row["revendeur_detaille_id"],
             actif=row["actif"],
         ),
     )
@@ -58,7 +60,8 @@ async def me(user: Annotated[CurrentUser, Depends(get_current_user)]) -> Utilisa
     ) as conn:
         row = await conn.fetchrow(
             """
-            SELECT id, identifiant, nom_complet, profil, revendeur_gros_id, actif
+            SELECT id, identifiant, nom_complet, profil, revendeur_gros_id,
+                   revendeur_detaille_id, actif
             FROM utilisateur WHERE id = $1
             """,
             user.id,
@@ -97,7 +100,8 @@ async def update_me(
                 )
             row = await conn.fetchrow(
                 """
-                SELECT id, identifiant, nom_complet, profil, revendeur_gros_id, actif
+                SELECT id, identifiant, nom_complet, profil, revendeur_gros_id,
+                       revendeur_detaille_id, actif
                 FROM utilisateur WHERE id = $1
                 """,
                 user.id,

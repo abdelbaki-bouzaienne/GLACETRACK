@@ -101,13 +101,29 @@ async def list_reclamations(user: Annotated[CurrentUser, Depends(get_current_use
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        rows = await conn.fetch(
-            """
-            SELECT id, reference, affectation_id, declaree_par, date_creation, description,
-                   priorite, statut, date_resolution, updated_at, version
-            FROM reclamation ORDER BY date_creation DESC
-            """
-        )
+        if user.est_detaille and user.revendeur_detaille_id:
+            rows = await conn.fetch(
+                """
+                SELECT r.id, r.reference, r.affectation_id, r.declaree_par, r.date_creation,
+                       r.description, r.priorite, r.statut, r.date_resolution,
+                       r.updated_at, r.version
+                FROM reclamation r
+                JOIN affectation_equipement ae ON ae.id = r.affectation_id
+                JOIN point_vente pv ON pv.id = ae.point_vente_id
+                WHERE pv.revendeur_detaille_id = $1 OR r.declaree_par = $2
+                ORDER BY r.date_creation DESC
+                """,
+                user.revendeur_detaille_id,
+                user.id,
+            )
+        else:
+            rows = await conn.fetch(
+                """
+                SELECT id, reference, affectation_id, declaree_par, date_creation, description,
+                       priorite, statut, date_resolution, updated_at, version
+                FROM reclamation ORDER BY date_creation DESC
+                """
+            )
     return [ReclamationOut(**dict(r)) for r in rows]
 
 
@@ -244,13 +260,24 @@ async def list_interventions(user: Annotated[CurrentUser, Depends(get_current_us
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        rows = await conn.fetch(
-            """
-            SELECT id, reclamation_id, affectation_id, technicien_id, type_intervention,
-                   date_planifiee, date_realisation, statut, rapport, updated_at, version
-            FROM intervention ORDER BY date_planifiee DESC
-            """
-        )
+        if user.est_technicien:
+            rows = await conn.fetch(
+                """
+                SELECT id, reclamation_id, affectation_id, technicien_id, type_intervention,
+                       date_planifiee, date_realisation, statut, rapport, updated_at, version
+                FROM intervention WHERE technicien_id = $1
+                ORDER BY date_planifiee DESC
+                """,
+                user.id,
+            )
+        else:
+            rows = await conn.fetch(
+                """
+                SELECT id, reclamation_id, affectation_id, technicien_id, type_intervention,
+                       date_planifiee, date_realisation, statut, rapport, updated_at, version
+                FROM intervention ORDER BY date_planifiee DESC
+                """
+            )
     return [InterventionOut(**dict(r)) for r in rows]
 
 
@@ -286,27 +313,37 @@ async def create_intervention(
 async def update_intervention(
     int_id: UUID,
     body: InterventionUpdate,
-    user: Annotated[CurrentUser, Depends(require_societe)],
+    user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
+    if not (user.est_pilotage or user.est_technicien):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Accès refusé")
     async with acquire_with_context(
         pool_for_profil(user.profil), user_id=user.id
     ) as conn:
         cur = await conn.fetchrow(
-            "SELECT version FROM intervention WHERE id = $1", int_id
+            "SELECT version, technicien_id FROM intervention WHERE id = $1", int_id
         )
         if cur is None:
             raise HTTPException(404, "Intervention introuvable")
+        if user.est_technicien and cur["technicien_id"] != user.id:
+            raise HTTPException(403, "Intervention non assignée à ce technicien")
         if cur["version"] != body.version:
             raise HTTPException(status.HTTP_409_CONFLICT, "Conflit de version")
-        fields, args, n = [], [int_id], 2
-        for col, val in [
+        allowed = [
             ("statut", body.statut),
             ("date_realisation", body.date_realisation),
             ("rapport", body.rapport),
-            ("technicien_id", body.technicien_id),
-            ("type_intervention", body.type_intervention),
-            ("date_planifiee", body.date_planifiee),
-        ]:
+        ]
+        if user.est_pilotage:
+            allowed.extend(
+                [
+                    ("technicien_id", body.technicien_id),
+                    ("type_intervention", body.type_intervention),
+                    ("date_planifiee", body.date_planifiee),
+                ]
+            )
+        fields, args, n = [], [int_id], 2
+        for col, val in allowed:
             if val is not None:
                 fields.append(f"{col} = ${n}")
                 args.append(val)

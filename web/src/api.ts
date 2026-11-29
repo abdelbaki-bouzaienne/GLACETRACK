@@ -13,7 +13,22 @@ export type Utilisateur = {
   nom_complet: string;
   profil: string;
   revendeur_gros_id?: string | null;
+  revendeur_detaille_id?: string | null;
   actif?: boolean;
+};
+
+export type Audit = {
+  id: string;
+  reference: string;
+  modele_id: string;
+  point_vente_id: string;
+  auditeur_id: string;
+  date_planifiee: string;
+  date_realisation?: string | null;
+  statut: string;
+  commentaire?: string | null;
+  updated_at?: string | null;
+  version: number;
 };
 
 export type CarteFrigo = {
@@ -488,6 +503,10 @@ export async function fetchVilles(token: string): Promise<Ville[]> {
 
 export async function fetchReclamations(token: string): Promise<Reclamation[]> {
   return apiFetch("/api/reclamations", token);
+}
+
+export async function fetchAudits(token: string): Promise<Audit[]> {
+  return apiFetch("/api/audits", token);
 }
 
 export async function createReclamation(

@@ -22,7 +22,8 @@ async def list_utilisateurs(user: Annotated[CurrentUser, Depends(get_current_use
     ) as conn:
         rows = await conn.fetch(
             """
-            SELECT id, identifiant, nom_complet, profil, revendeur_gros_id, actif
+            SELECT id, identifiant, nom_complet, profil, revendeur_gros_id,
+                   revendeur_detaille_id, actif
             FROM utilisateur ORDER BY identifiant
             """
         )
@@ -70,14 +71,13 @@ async def update_utilisateur(
     from uuid import UUID
 
     uid = UUID(user_id)
-    # Société : tout compte ; sinon uniquement soi-même
-    if not user.est_societe and uid != user.id:
+    # Pilotage société : tout compte ; sinon uniquement soi-même
+    if not user.est_pilotage and uid != user.id:
         raise HTTPException(403, "Modification réservée à son propre profil ou à la société")
-    if body.actif is not None and not user.est_societe:
+    if body.actif is not None and not user.est_pilotage:
         raise HTTPException(403, "Seul la société peut activer/désactiver un compte")
-    pool = societe_pool() if user.est_societe else pool_for_profil(user.profil)
-    # Auth password table : société only → use societe pool when changing password as non-societe via /auth/me
-    if body.mot_de_passe and not user.est_societe:
+    pool = societe_pool() if user.est_pilotage else pool_for_profil(user.profil)
+    if body.mot_de_passe and not user.est_pilotage:
         raise HTTPException(
             400, "Utilisez PATCH /api/auth/me pour changer votre mot de passe"
         )
@@ -113,7 +113,8 @@ async def update_utilisateur(
             )
         row = await conn.fetchrow(
             """
-            SELECT id, identifiant, nom_complet, profil, revendeur_gros_id, actif
+            SELECT id, identifiant, nom_complet, profil, revendeur_gros_id,
+                   revendeur_detaille_id, actif
             FROM utilisateur WHERE id = $1
             """,
             uid,
