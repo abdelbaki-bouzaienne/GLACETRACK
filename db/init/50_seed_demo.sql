@@ -32,25 +32,24 @@ INSERT INTO utilisateur_auth (utilisateur_id, mot_de_passe_hash) VALUES
   ('22222222-2222-2222-2222-222222222005', 'pbkdf2_sha256$600000$572932a3be6817fd177ec79bcc79fa0c$6035a5ae5b309e788462846f7b37a5697f5ad12a9ad86d10b000e80e1ec721c7'),
   ('22222222-2222-2222-2222-222222222006', 'pbkdf2_sha256$600000$fad7b06bb8f34e923ee07aef2c6fec86$24af738d272436437bad5768cbadf1447b36f121cd692c8c42ae57218e60d52f');
 
-INSERT INTO gouvernorat (id, code, nom) VALUES
-  ('33333333-3333-3333-3333-333333333001', 'TN-11', 'Tunis'),
-  ('33333333-3333-3333-3333-333333333002', 'TN-21', 'Nabeul');
-
-INSERT INTO delegation (id, code, nom, gouvernorat_id) VALUES
-  ('33333333-3333-3333-3333-333333333101', 'TN-11-01', 'Bab Bhar',   '33333333-3333-3333-3333-333333333001'),
-  ('33333333-3333-3333-3333-333333333102', 'TN-11-02', 'La Marsa',   '33333333-3333-3333-3333-333333333001'),
-  ('33333333-3333-3333-3333-333333333201', 'TN-21-01', 'Nabeul',     '33333333-3333-3333-3333-333333333002'),
-  ('33333333-3333-3333-3333-333333333202', 'TN-21-02', 'Hammamet',   '33333333-3333-3333-3333-333333333002');
+-- Gouvernorats / délégations : issus du référentiel tn_geo (INS) via
+-- init/45 + init/47. Codes : Tunis=11, Nabeul=15 ; délégations 1153/1171/1551/1566.
+-- Imada (= ville métier) : codes INS 6 chiffres ci-dessous.
 
 INSERT INTO zone (id, code, nom, description) VALUES
   ('44444444-4444-4444-4444-444444444001', 'Z-TUNIS',  'Zone Tunis',  'Grand Tunis'),
   ('44444444-4444-4444-4444-444444444002', 'Z-CAPBON', 'Zone Cap Bon', 'Nabeul et Hammamet');
 
-INSERT INTO ville (id, code, nom, delegation_id) VALUES
-  ('55555555-5555-5555-5555-555555555001', 'V-TUNIS',    'Tunis Centre', '33333333-3333-3333-3333-333333333101'),
-  ('55555555-5555-5555-5555-555555555002', 'V-MARSA',    'La Marsa',     '33333333-3333-3333-3333-333333333102'),
-  ('55555555-5555-5555-5555-555555555003', 'V-NABEUL',   'Nabeul',       '33333333-3333-3333-3333-333333333201'),
-  ('55555555-5555-5555-5555-555555555004', 'V-HAMMAMET', 'Hammamet',     '33333333-3333-3333-3333-333333333202');
+-- Villes = imadas du référentiel (UUID stables pour le jeu démo)
+INSERT INTO ville (id, code, nom, delegation_id)
+SELECT v.id, v.code, v.nom, d.id
+FROM (VALUES
+  ('55555555-5555-5555-5555-555555555001'::uuid, '115351', 'Bab El Bhar',    '1153'),
+  ('55555555-5555-5555-5555-555555555002'::uuid, '117151', 'La Marsa Plage', '1171'),
+  ('55555555-5555-5555-5555-555555555003'::uuid, '155151', 'El Asouak',      '1551'),
+  ('55555555-5555-5555-5555-555555555004'::uuid, '156651', 'Sidi Djedidi',   '1566')
+) AS v(id, code, nom, del_code)
+JOIN delegation d ON d.code = v.del_code;
 
 INSERT INTO affectation_ville_zone (ville_id, zone_id, periode, autorise_par, motif)
 SELECT v.id, z.id, daterange(CURRENT_DATE - 365, NULL, '[)'),
