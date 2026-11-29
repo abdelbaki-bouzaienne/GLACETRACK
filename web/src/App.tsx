@@ -5,6 +5,16 @@ import { ParcMap } from "./ParcMap";
 const TOKEN_KEY = "glacetrack_token";
 const USER_KEY = "glacetrack_user";
 
+function persistSession(token: string, user: Utilisateur) {
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
+function clearSession() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+}
+
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) ?? "");
   const [user, setUser] = useState<Utilisateur | null>(() => {
@@ -25,36 +35,59 @@ export default function App() {
     setError(null);
     try {
       const data = await login(identifiant, motDePasse);
-      localStorage.setItem(TOKEN_KEY, data.access_token);
-      localStorage.setItem(USER_KEY, JSON.stringify(data.utilisateur));
+      persistSession(data.access_token, data.utilisateur);
       setToken(data.access_token);
       setUser(data.utilisateur);
-      const parc = await fetchCarteParc(data.access_token);
-      setPoints(parc);
+      try {
+        const parc = await fetchCarteParc(data.access_token);
+        setPoints(parc);
+      } catch (carteErr) {
+        // Login OK : on affiche quand même l'app ; la carte pourra être rechargée
+        setPoints([]);
+        setError(
+          carteErr instanceof Error
+            ? `Connecté, mais carte : ${carteErr.message}`
+            : "Connecté, mais impossible de charger la carte"
+        );
+      }
     } catch (err) {
+      clearSession();
+      setToken("");
+      setUser(null);
+      setPoints(null);
       setError(err instanceof Error ? err.message : "Erreur de connexion");
     } finally {
       setLoading(false);
     }
   }
 
-  async function ensureParc() {
-    if (!token || points) return;
-    const parc = await fetchCarteParc(token);
-    setPoints(parc);
-  }
-
   useEffect(() => {
-    if (connected) void ensureParc().catch(() => setError("Session expirée — reconnectez-vous"));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected]);
+    if (!connected || points !== null) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const parc = await fetchCarteParc(token);
+        if (!cancelled) setPoints(parc);
+      } catch {
+        if (!cancelled) {
+          setError("Session expirée — reconnectez-vous");
+          clearSession();
+          setToken("");
+          setUser(null);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [connected, token, points]);
 
   function logout() {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+    clearSession();
     setToken("");
     setUser(null);
     setPoints(null);
+    setError(null);
   }
 
   if (!connected) {
@@ -100,6 +133,11 @@ export default function App() {
           Déconnexion
         </button>
       </header>
+      {error && (
+        <div className="error" style={{ padding: "0.5rem 1.25rem", margin: 0 }}>
+          {error}
+        </div>
+      )}
       <div className="map-wrap">
         {points ? <ParcMap points={points} /> : <p style={{ padding: "1rem" }}>Chargement de la carte…</p>}
         <div className="legend">

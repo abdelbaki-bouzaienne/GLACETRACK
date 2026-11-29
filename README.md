@@ -74,7 +74,12 @@ Types de mutations supportés en v1 : `visite.create`, `reclamation.create`, `po
 
 ```bash
 cd web && npm install && npm run dev
+# proxy Vite → http://127.0.0.1:8001 (VITE_DEV_PROXY_TARGET)
 ```
+
+Si le front Docker (`:8080`) parle à un uvicorn sur l’hôte (`:8001`), nginx utilise
+`API_UPSTREAM=http://host.docker.internal:8001` (défaut Compose). Le backend autorise
+CORS `http://localhost:8080`.
 
 ## Mobile
 
