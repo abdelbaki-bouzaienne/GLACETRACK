@@ -303,6 +303,9 @@ async def update_intervention(
             ("statut", body.statut),
             ("date_realisation", body.date_realisation),
             ("rapport", body.rapport),
+            ("technicien_id", body.technicien_id),
+            ("type_intervention", body.type_intervention),
+            ("date_planifiee", body.date_planifiee),
         ]:
             if val is not None:
                 fields.append(f"{col} = ${n}")
@@ -322,3 +325,22 @@ async def update_intervention(
             int_id,
         )
     return InterventionOut(**dict(row))
+
+
+@router.delete("/interventions/{int_id}", status_code=204)
+async def delete_intervention(
+    int_id: UUID, user: Annotated[CurrentUser, Depends(require_societe)]
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil), user_id=user.id
+    ) as conn:
+        try:
+            row = await conn.fetchrow(
+                "DELETE FROM intervention WHERE id = $1 RETURNING id", int_id
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, f"Suppression impossible : {exc}"
+            ) from exc
+        if row is None:
+            raise HTTPException(404, "Intervention introuvable")

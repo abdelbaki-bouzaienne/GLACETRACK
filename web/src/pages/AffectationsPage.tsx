@@ -5,6 +5,7 @@ import {
   Refrigerateur,
   cloturerAffectation,
   createAffectation,
+  deleteAffectation,
   fetchAffectations,
   fetchPointsVente,
   fetchRefrigerateurs,
@@ -91,6 +92,17 @@ export function AffectationsPage() {
     }
   }
 
+  async function onDelete(a: Affectation) {
+    if (!canWriteReseau) return;
+    if (!confirm("Supprimer définitivement cette affectation ?")) return;
+    try {
+      await deleteAffectation(token, a.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Suppression impossible");
+    }
+  }
+
   return (
     <div className="page">
       <header className="page-head">
@@ -143,11 +155,20 @@ export function AffectationsPage() {
                 <td className="mono">{serie(r.refrigerateur_id)}</td>
                 <td>{pdvNom(r.point_vente_id)}</td>
                 <td>{r.periode_debut}</td>
-                <td>
+                <td className="row-actions">
                   {canWriteReseau && (
-                    <button type="button" className="btn-link" onClick={() => onCloture(r)}>
-                      Clôturer
-                    </button>
+                    <>
+                      <button type="button" className="btn-link" onClick={() => onCloture(r)}>
+                        Clôturer
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-link danger"
+                        onClick={() => onDelete(r)}
+                      >
+                        Supprimer
+                      </button>
+                    </>
                   )}
                 </td>
               </tr>

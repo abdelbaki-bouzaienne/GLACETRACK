@@ -16,6 +16,7 @@ export function AppShell() {
     { to: "/revendeurs-gros", label: "Revendeurs gros", show: canWriteSociete },
     { to: "/techniciens", label: "Techniciens", show: canWriteSociete },
     { to: "/interventions", label: "Interventions", show: canWriteSociete },
+    { to: "/profil", label: "Mon profil", show: true },
   ];
 
   return (

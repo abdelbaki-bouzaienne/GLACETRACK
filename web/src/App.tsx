@@ -8,6 +8,7 @@ import { FrigosPage } from "./pages/FrigosPage";
 import { InterventionsPage } from "./pages/InterventionsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PointsVentePage } from "./pages/PointsVentePage";
+import { ProfilPage } from "./pages/ProfilPage";
 import { ReclamationsPage } from "./pages/ReclamationsPage";
 import { RevendeursGrosPage } from "./pages/RevendeursGrosPage";
 import { TechniciensPage } from "./pages/TechniciensPage";
@@ -29,6 +30,7 @@ function PrivateRoutes() {
         <Route path="revendeurs-gros" element={<RevendeursGrosPage />} />
         <Route path="techniciens" element={<TechniciensPage />} />
         <Route path="interventions" element={<InterventionsPage />} />
+        <Route path="profil" element={<ProfilPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

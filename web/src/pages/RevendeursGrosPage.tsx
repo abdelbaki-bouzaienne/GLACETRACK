@@ -1,7 +1,23 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { RevendeurGros, createRevendeurGros, fetchRevendeursGros } from "../api";
+import {
+  RevendeurGros,
+  createRevendeurGros,
+  deleteRevendeurGros,
+  fetchRevendeursGros,
+  patchRevendeurGros,
+} from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
+
+const empty = {
+  code: "",
+  raison_sociale: "",
+  matricule_fiscal: "",
+  telephone: "",
+  email: "",
+  adresse: "",
+  actif: true,
+};
 
 export function RevendeursGrosPage() {
   const { token, canWriteSociete } = useSession();
@@ -10,14 +26,8 @@ export function RevendeursGrosPage() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({
-    code: "",
-    raison_sociale: "",
-    matricule_fiscal: "",
-    telephone: "",
-    email: "",
-    adresse: "",
-  });
+  const [editing, setEditing] = useState<RevendeurGros | null>(null);
+  const [form, setForm] = useState(empty);
 
   async function reload() {
     setRows(await fetchRevendeursGros(token));
@@ -38,25 +48,67 @@ export function RevendeursGrosPage() {
     );
   }, [rows, q]);
 
+  function openCreate() {
+    setEditing(null);
+    setForm(empty);
+    setOpen(true);
+  }
+
+  function openEdit(r: RevendeurGros) {
+    setEditing(r);
+    setForm({
+      code: r.code,
+      raison_sociale: r.raison_sociale,
+      matricule_fiscal: r.matricule_fiscal ?? "",
+      telephone: r.telephone ?? "",
+      email: r.email ?? "",
+      adresse: r.adresse ?? "",
+      actif: r.actif,
+    });
+    setOpen(true);
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await createRevendeurGros(token, {
-        code: form.code,
-        raison_sociale: form.raison_sociale,
-        matricule_fiscal: form.matricule_fiscal || null,
-        telephone: form.telephone || null,
-        email: form.email || null,
-        adresse: form.adresse || null,
-      });
+      if (editing) {
+        await patchRevendeurGros(token, editing.id, {
+          raison_sociale: form.raison_sociale,
+          matricule_fiscal: form.matricule_fiscal || null,
+          telephone: form.telephone || null,
+          email: form.email || null,
+          adresse: form.adresse || null,
+          actif: form.actif,
+        });
+      } else {
+        await createRevendeurGros(token, {
+          code: form.code,
+          raison_sociale: form.raison_sociale,
+          matricule_fiscal: form.matricule_fiscal || null,
+          telephone: form.telephone || null,
+          email: form.email || null,
+          adresse: form.adresse || null,
+        });
+      }
       setOpen(false);
+      setEditing(null);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Création impossible");
+      setError(err instanceof Error ? err.message : "Enregistrement impossible");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onDelete(r: RevendeurGros) {
+    if (!confirm(`Supprimer (désactiver) ${r.code} ?`)) return;
+    try {
+      await deleteRevendeurGros(token, r.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Suppression impossible");
     }
   }
 
@@ -72,7 +124,7 @@ export function RevendeursGrosPage() {
           <h2>Revendeurs gros</h2>
           <p className="lede">CRUD des partenaires grossistes du réseau.</p>
         </div>
-        <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+        <button type="button" className="btn-primary" onClick={openCreate}>
           Nouveau gros
         </button>
       </header>
@@ -91,6 +143,7 @@ export function RevendeursGrosPage() {
               <th>Téléphone</th>
               <th>Email</th>
               <th>Actif</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -101,6 +154,14 @@ export function RevendeursGrosPage() {
                 <td>{r.telephone ?? "—"}</td>
                 <td>{r.email ?? "—"}</td>
                 <td>{r.actif ? "Actif" : "Inactif"}</td>
+                <td className="row-actions">
+                  <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                    Modifier
+                  </button>
+                  <button type="button" className="btn-link danger" onClick={() => onDelete(r)}>
+                    Supprimer
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -110,15 +171,21 @@ export function RevendeursGrosPage() {
         <div className="drawer-backdrop" onClick={() => setOpen(false)}>
           <form className="drawer glass" onClick={(e) => e.stopPropagation()} onSubmit={onSubmit}>
             <header className="drawer-head">
-              <h3>Nouveau revendeur gros</h3>
+              <h3>{editing ? "Modifier le gros" : "Nouveau revendeur gros"}</h3>
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
                 Fermer
               </button>
             </header>
-            <label>
-              Code
-              <input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
-            </label>
+            {!editing && (
+              <label>
+                Code
+                <input
+                  required
+                  value={form.code}
+                  onChange={(e) => setForm({ ...form, code: e.target.value })}
+                />
+              </label>
+            )}
             <label>
               Raison sociale
               <input
@@ -155,8 +222,18 @@ export function RevendeursGrosPage() {
                 onChange={(e) => setForm({ ...form, adresse: e.target.value })}
               />
             </label>
+            {editing && (
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={form.actif}
+                  onChange={(e) => setForm({ ...form, actif: e.target.checked })}
+                />
+                Actif
+              </label>
+            )}
             <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? "Enregistrement…" : "Créer"}
+              {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}
             </button>
           </form>
         </div>

@@ -65,12 +65,25 @@ async def create_utilisateur(
 async def update_utilisateur(
     user_id: str,
     body: UtilisateurUpdate,
-    user: Annotated[CurrentUser, Depends(require_societe)],
+    user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
     from uuid import UUID
 
     uid = UUID(user_id)
-    async with acquire_with_context(societe_pool(), user_id=user.id) as conn:
+    # Société : tout compte ; sinon uniquement soi-même
+    if not user.est_societe and uid != user.id:
+        raise HTTPException(403, "Modification réservée à son propre profil ou à la société")
+    if body.actif is not None and not user.est_societe:
+        raise HTTPException(403, "Seul la société peut activer/désactiver un compte")
+    pool = societe_pool() if user.est_societe else pool_for_profil(user.profil)
+    # Auth password table : société only → use societe pool when changing password as non-societe via /auth/me
+    if body.mot_de_passe and not user.est_societe:
+        raise HTTPException(
+            400, "Utilisez PATCH /api/auth/me pour changer votre mot de passe"
+        )
+    async with acquire_with_context(
+        pool, user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
+    ) as conn:
         cur = await conn.fetchrow("SELECT id FROM utilisateur WHERE id = $1", uid)
         if cur is None:
             raise HTTPException(404, "Utilisateur introuvable")
@@ -106,3 +119,21 @@ async def update_utilisateur(
             uid,
         )
     return UtilisateurOut(**dict(row))
+
+
+@router.delete("/{user_id}", status_code=204)
+async def delete_utilisateur(
+    user_id: str, user: Annotated[CurrentUser, Depends(require_societe)]
+):
+    from uuid import UUID
+
+    uid = UUID(user_id)
+    if uid == user.id:
+        raise HTTPException(400, "Impossible de supprimer son propre compte")
+    async with acquire_with_context(societe_pool(), user_id=user.id) as conn:
+        row = await conn.fetchrow(
+            "UPDATE utilisateur SET actif = FALSE WHERE id = $1 RETURNING id",
+            uid,
+        )
+        if row is None:
+            raise HTTPException(404, "Utilisateur introuvable")

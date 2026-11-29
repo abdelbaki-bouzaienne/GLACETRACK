@@ -19,6 +19,7 @@ from ..schemas import (
     RevendeurDetailleUpdate,
     RevendeurGrosCreate,
     RevendeurGrosOut,
+    RevendeurGrosUpdate,
     VilleCreate,
     VilleOut,
     ZoneCreate,
@@ -187,6 +188,58 @@ async def create_revendeur_gros(
     return RevendeurGrosOut(**dict(row))
 
 
+@router.patch("/revendeurs-gros/{gros_id}", response_model=RevendeurGrosOut)
+async def update_revendeur_gros(
+    gros_id: UUID,
+    body: RevendeurGrosUpdate,
+    user: Annotated[CurrentUser, Depends(require_societe)],
+):
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        cur = await conn.fetchrow("SELECT id FROM revendeur_gros WHERE id = $1", gros_id)
+        if cur is None:
+            raise HTTPException(404, "Revendeur gros introuvable")
+        fields, args, n = [], [gros_id], 2
+        for col, val in [
+            ("raison_sociale", body.raison_sociale),
+            ("matricule_fiscal", body.matricule_fiscal),
+            ("adresse", body.adresse),
+            ("telephone", body.telephone),
+            ("email", body.email),
+            ("actif", body.actif),
+        ]:
+            if val is not None:
+                fields.append(f"{col} = ${n}")
+                args.append(val)
+                n += 1
+        if not fields:
+            raise HTTPException(400, "Aucune modification")
+        await conn.execute(
+            f"UPDATE revendeur_gros SET {', '.join(fields)} WHERE id = $1", *args
+        )
+        row = await conn.fetchrow(
+            """
+            SELECT id, code, raison_sociale, matricule_fiscal, adresse, telephone, email, actif
+            FROM revendeur_gros WHERE id = $1
+            """,
+            gros_id,
+        )
+    return RevendeurGrosOut(**dict(row))
+
+
+@router.delete("/revendeurs-gros/{gros_id}", status_code=204)
+async def delete_revendeur_gros(
+    gros_id: UUID, user: Annotated[CurrentUser, Depends(require_societe)]
+):
+    """Suppression logique (actif=false) pour conserver l'historique réseau."""
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        row = await conn.fetchrow(
+            "UPDATE revendeur_gros SET actif = FALSE WHERE id = $1 RETURNING id",
+            gros_id,
+        )
+        if row is None:
+            raise HTTPException(404, "Revendeur gros introuvable")
+
+
 @router.get("/revendeurs-detailles", response_model=list[RevendeurDetailleOut])
 async def list_revendeurs_detailles(user: Annotated[CurrentUser, Depends(get_current_user)]):
     async with acquire_with_context(
@@ -273,6 +326,22 @@ async def update_revendeur_detaille(
             client_id,
         )
     return RevendeurDetailleOut(**dict(row))
+
+
+@router.delete("/revendeurs-detailles/{client_id}", status_code=204)
+async def delete_revendeur_detaille(
+    client_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+):
+    async with acquire_with_context(
+        _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
+    ) as conn:
+        row = await conn.fetchrow(
+            "UPDATE revendeur_detaille SET actif = FALSE WHERE id = $1 RETURNING id",
+            client_id,
+        )
+        if row is None:
+            raise HTTPException(404, "Client introuvable")
 
 
 @router.get("/points-vente", response_model=list[PointVenteOut])
@@ -395,3 +464,19 @@ async def update_point_vente(
         )
         row = await conn.fetchrow(PV_SELECT + " WHERE id = $1", pv_id)
     return _pv_row(row)
+
+
+@router.delete("/points-vente/{pv_id}", status_code=204)
+async def delete_point_vente(
+    pv_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+):
+    async with acquire_with_context(
+        _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
+    ) as conn:
+        row = await conn.fetchrow(
+            "UPDATE point_vente SET actif = FALSE WHERE id = $1 RETURNING id",
+            pv_id,
+        )
+        if row is None:
+            raise HTTPException(404, "Point de vente introuvable")

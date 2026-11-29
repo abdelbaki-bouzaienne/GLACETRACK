@@ -1,5 +1,11 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { RevendeurDetaille, createClient, fetchClients, patchClient } from "../api";
+import {
+  RevendeurDetaille,
+  createClient,
+  deleteClient,
+  fetchClients,
+  patchClient,
+} from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
@@ -10,6 +16,7 @@ const empty = {
   adresse: "",
   telephone: "",
   email: "",
+  actif: true,
 };
 
 export function ClientsPage() {
@@ -18,6 +25,7 @@ export function ClientsPage() {
   const [q, setQ] = useState("");
   const [actif, setActif] = useState("");
   const [form, setForm] = useState(empty);
+  const [editing, setEditing] = useState<RevendeurDetaille | null>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,36 +50,69 @@ export function ClientsPage() {
     });
   }, [rows, q, actif]);
 
+  function openCreate() {
+    setEditing(null);
+    setForm(empty);
+    setOpen(true);
+  }
+
+  function openEdit(r: RevendeurDetaille) {
+    setEditing(r);
+    setForm({
+      code: r.code,
+      raison_sociale: r.raison_sociale,
+      responsable: r.responsable ?? "",
+      adresse: r.adresse ?? "",
+      telephone: r.telephone ?? "",
+      email: r.email ?? "",
+      actif: r.actif,
+    });
+    setOpen(true);
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await createClient(token, {
-        code: form.code,
-        raison_sociale: form.raison_sociale,
-        responsable: form.responsable || null,
-        adresse: form.adresse || null,
-        telephone: form.telephone || null,
-        email: form.email || null,
-      });
+      if (editing) {
+        await patchClient(token, editing.id, {
+          raison_sociale: form.raison_sociale,
+          responsable: form.responsable || null,
+          adresse: form.adresse || null,
+          telephone: form.telephone || null,
+          email: form.email || null,
+          actif: form.actif,
+        });
+      } else {
+        await createClient(token, {
+          code: form.code,
+          raison_sociale: form.raison_sociale,
+          responsable: form.responsable || null,
+          adresse: form.adresse || null,
+          telephone: form.telephone || null,
+          email: form.email || null,
+        });
+      }
       setForm(empty);
+      setEditing(null);
       setOpen(false);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Création impossible");
+      setError(err instanceof Error ? err.message : "Enregistrement impossible");
     } finally {
       setBusy(false);
     }
   }
 
-  async function toggleActif(r: RevendeurDetaille) {
+  async function onDelete(r: RevendeurDetaille) {
     if (!canWriteReseau) return;
+    if (!confirm(`Supprimer (désactiver) le client ${r.code} ?`)) return;
     try {
-      await patchClient(token, r.id, { actif: !r.actif });
+      await deleteClient(token, r.id);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Mise à jour impossible");
+      setError(err instanceof Error ? err.message : "Suppression impossible");
     }
   }
 
@@ -86,7 +127,7 @@ export function ClientsPage() {
           </p>
         </div>
         {canWriteReseau && (
-          <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+          <button type="button" className="btn-primary" onClick={openCreate}>
             Nouveau client
           </button>
         )}
@@ -119,6 +160,7 @@ export function ClientsPage() {
               <th>Responsable</th>
               <th>Téléphone</th>
               <th>Statut</th>
+              {canWriteReseau && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -128,17 +170,17 @@ export function ClientsPage() {
                 <td>{r.raison_sociale}</td>
                 <td>{r.responsable ?? "—"}</td>
                 <td>{r.telephone ?? "—"}</td>
-                <td>
-                  {canWriteReseau ? (
-                    <button type="button" className="btn-link" onClick={() => toggleActif(r)}>
-                      {r.actif ? "Actif" : "Inactif"}
+                <td>{r.actif ? "Actif" : "Inactif"}</td>
+                {canWriteReseau && (
+                  <td className="row-actions">
+                    <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                      Modifier
                     </button>
-                  ) : r.actif ? (
-                    "Actif"
-                  ) : (
-                    "Inactif"
-                  )}
-                </td>
+                    <button type="button" className="btn-link danger" onClick={() => onDelete(r)}>
+                      Supprimer
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -154,19 +196,21 @@ export function ClientsPage() {
             onSubmit={onSubmit}
           >
             <header className="drawer-head">
-              <h3>Nouveau client</h3>
+              <h3>{editing ? "Modifier le client" : "Nouveau client"}</h3>
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
                 Fermer
               </button>
             </header>
-            <label>
-              Code
-              <input
-                required
-                value={form.code}
-                onChange={(e) => setForm({ ...form, code: e.target.value })}
-              />
-            </label>
+            {!editing && (
+              <label>
+                Code
+                <input
+                  required
+                  value={form.code}
+                  onChange={(e) => setForm({ ...form, code: e.target.value })}
+                />
+              </label>
+            )}
             <label>
               Raison sociale
               <input
@@ -204,8 +248,18 @@ export function ClientsPage() {
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             </label>
+            {editing && (
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={form.actif}
+                  onChange={(e) => setForm({ ...form, actif: e.target.checked })}
+                />
+                Actif
+              </label>
+            )}
             <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? "Enregistrement…" : "Créer"}
+              {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}
             </button>
           </form>
         </div>

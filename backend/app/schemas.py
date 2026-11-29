@@ -111,6 +111,22 @@ class RevendeurGrosCreate(BaseModel):
     email: str | None = None
 
 
+class RevendeurGrosUpdate(BaseModel):
+    raison_sociale: str | None = None
+    matricule_fiscal: str | None = None
+    adresse: str | None = None
+    telephone: str | None = None
+    email: str | None = None
+    actif: bool | None = None
+
+
+class ProfilUpdate(BaseModel):
+    """Mise à jour du profil de l'utilisateur connecté."""
+
+    nom_complet: str | None = None
+    mot_de_passe: str | None = None
+
+
 class RevendeurDetailleOut(OrmModel):
     id: UUID
     code: str
@@ -220,6 +236,8 @@ class RefrigerateurCreate(BaseModel):
 
 class RefrigerateurUpdate(BaseModel):
     etat: str | None = None
+    date_acquisition: date | None = None
+    modele_id: UUID | None = None
     version: int
 
 
@@ -328,6 +346,9 @@ class InterventionUpdate(BaseModel):
     statut: str | None = None
     date_realisation: datetime | None = None
     rapport: str | None = None
+    technicien_id: UUID | None = None
+    type_intervention: str | None = None
+    date_planifiee: date | None = None
     version: int
 
 

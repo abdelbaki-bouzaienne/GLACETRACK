@@ -3,6 +3,7 @@ import {
   ModeleRefrigerateur,
   Refrigerateur,
   createRefrigerateur,
+  deleteRefrigerateur,
   fetchModeles,
   fetchRefrigerateurs,
   patchRefrigerateur,
@@ -27,6 +28,7 @@ export function FrigosPage() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Refrigerateur | null>(null);
   const [q, setQ] = useState("");
   const [etatF, setEtatF] = useState("");
   const [modeleF, setModeleF] = useState("");
@@ -68,33 +70,66 @@ export function FrigosPage() {
     });
   }, [rows, q, etatF, modeleF, modeles]);
 
+  function openCreate() {
+    setEditing(null);
+    setForm({
+      numero_serie: "",
+      modele_id: "",
+      date_acquisition: "",
+      etat: "FONCTIONNEL",
+    });
+    setOpen(true);
+  }
+
+  function openEdit(r: Refrigerateur) {
+    setEditing(r);
+    setForm({
+      numero_serie: r.numero_serie,
+      modele_id: r.modele_id,
+      date_acquisition: r.date_acquisition ?? "",
+      etat: r.etat,
+    });
+    setOpen(true);
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await createRefrigerateur(token, {
-        numero_serie: form.numero_serie,
-        modele_id: form.modele_id,
-        date_acquisition: form.date_acquisition || null,
-        etat: form.etat,
-      });
+      if (editing) {
+        await patchRefrigerateur(token, editing.id, {
+          etat: form.etat,
+          modele_id: form.modele_id,
+          date_acquisition: form.date_acquisition || null,
+          version: editing.version,
+        });
+      } else {
+        await createRefrigerateur(token, {
+          numero_serie: form.numero_serie,
+          modele_id: form.modele_id,
+          date_acquisition: form.date_acquisition || null,
+          etat: form.etat,
+        });
+      }
       setOpen(false);
+      setEditing(null);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Création impossible");
+      setError(err instanceof Error ? err.message : "Enregistrement impossible");
     } finally {
       setBusy(false);
     }
   }
 
-  async function changeEtat(r: Refrigerateur, etat: string) {
+  async function onDelete(r: Refrigerateur) {
     if (!canWriteReseau) return;
+    if (!confirm(`Supprimer le frigo ${r.numero_serie} ?`)) return;
     try {
-      await patchRefrigerateur(token, r.id, { etat, version: r.version });
+      await deleteRefrigerateur(token, r.id);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Mise à jour impossible");
+      setError(err instanceof Error ? err.message : "Suppression impossible");
     }
   }
 
@@ -107,7 +142,7 @@ export function FrigosPage() {
           <p className="lede">Frigos du réseau — CRUD revendeur gros, affectés aux PdV.</p>
         </div>
         {canWriteReseau && (
-          <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+          <button type="button" className="btn-primary" onClick={openCreate}>
             Nouveau frigo
           </button>
         )}
@@ -152,6 +187,7 @@ export function FrigosPage() {
               <th>Modèle</th>
               <th>Acquisition</th>
               <th>État</th>
+              {canWriteReseau && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -161,22 +197,18 @@ export function FrigosPage() {
                 <td>{modeleLabel(r.modele_id)}</td>
                 <td>{r.date_acquisition ?? "—"}</td>
                 <td>
-                  {canWriteReseau ? (
-                    <select
-                      className="inline-select"
-                      value={r.etat}
-                      onChange={(e) => changeEtat(r, e.target.value)}
-                    >
-                      {ETATS.map((e) => (
-                        <option key={e} value={e}>
-                          {etatLabel(e)}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <span className={`badge etat-${r.etat}`}>{etatLabel(r.etat)}</span>
-                  )}
+                  <span className={`badge etat-${r.etat}`}>{etatLabel(r.etat)}</span>
                 </td>
+                {canWriteReseau && (
+                  <td className="row-actions">
+                    <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                      Modifier
+                    </button>
+                    <button type="button" className="btn-link danger" onClick={() => onDelete(r)}>
+                      Supprimer
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -192,19 +224,24 @@ export function FrigosPage() {
             onSubmit={onSubmit}
           >
             <header className="drawer-head">
-              <h3>Nouveau réfrigérateur</h3>
+              <h3>{editing ? "Modifier le frigo" : "Nouveau réfrigérateur"}</h3>
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
                 Fermer
               </button>
             </header>
-            <label>
-              N° de série
-              <input
-                required
-                value={form.numero_serie}
-                onChange={(e) => setForm({ ...form, numero_serie: e.target.value })}
-              />
-            </label>
+            {!editing && (
+              <label>
+                N° de série
+                <input
+                  required
+                  value={form.numero_serie}
+                  onChange={(e) => setForm({ ...form, numero_serie: e.target.value })}
+                />
+              </label>
+            )}
+            {editing && (
+              <p className="mono muted">N° série : {editing.numero_serie}</p>
+            )}
             <label>
               Modèle
               <select
@@ -242,7 +279,7 @@ export function FrigosPage() {
               </select>
             </label>
             <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? "Enregistrement…" : "Créer"}
+              {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}
             </button>
           </form>
         </div>

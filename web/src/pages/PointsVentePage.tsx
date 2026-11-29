@@ -4,6 +4,7 @@ import {
   RevendeurDetaille,
   Ville,
   createPointVente,
+  deletePointVente,
   fetchClients,
   fetchPointsVente,
   fetchVilles,
@@ -14,6 +15,19 @@ import { useSession } from "../session";
 
 const TYPES = ["EPICERIE", "SUPERETTE", "SUPERMARCHE", "GRANDE_SURFACE", "AUTRE"];
 
+const emptyForm = {
+  code: "",
+  nom: "",
+  type_point_vente: "EPICERIE",
+  ville_id: "",
+  revendeur_detaille_id: "",
+  adresse: "",
+  telephone: "",
+  lon: "",
+  lat: "",
+  actif: true,
+};
+
 export function PointsVentePage() {
   const { token, canWriteReseau } = useSession();
   const [rows, setRows] = useState<PointVente[]>([]);
@@ -22,21 +36,12 @@ export function PointsVentePage() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<PointVente | null>(null);
   const [q, setQ] = useState("");
   const [typeF, setTypeF] = useState("");
   const [clientF, setClientF] = useState("");
   const [actifF, setActifF] = useState("");
-  const [form, setForm] = useState({
-    code: "",
-    nom: "",
-    type_point_vente: "EPICERIE",
-    ville_id: "",
-    revendeur_detaille_id: "",
-    adresse: "",
-    telephone: "",
-    lon: "",
-    lat: "",
-  });
+  const [form, setForm] = useState(emptyForm);
 
   async function reload() {
     const [pv, v, c] = await Promise.all([
@@ -71,40 +76,79 @@ export function PointsVentePage() {
     });
   }, [rows, q, typeF, clientF, actifF, villes, clients]);
 
+  function openCreate() {
+    setEditing(null);
+    setForm(emptyForm);
+    setOpen(true);
+  }
+
+  function openEdit(pv: PointVente) {
+    setEditing(pv);
+    setForm({
+      code: pv.code,
+      nom: pv.nom,
+      type_point_vente: pv.type_point_vente,
+      ville_id: pv.ville_id,
+      revendeur_detaille_id: pv.revendeur_detaille_id,
+      adresse: pv.adresse ?? "",
+      telephone: pv.telephone ?? "",
+      lon: pv.position?.lon != null ? String(pv.position.lon) : "",
+      lat: pv.position?.lat != null ? String(pv.position.lat) : "",
+      actif: pv.actif,
+    });
+    setOpen(true);
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const body: Record<string, unknown> = {
-        code: form.code,
-        nom: form.nom,
-        type_point_vente: form.type_point_vente,
-        ville_id: form.ville_id,
-        revendeur_detaille_id: form.revendeur_detaille_id,
-        adresse: form.adresse || null,
-        telephone: form.telephone || null,
-      };
-      if (form.lon && form.lat) {
-        body.position = { lon: Number(form.lon), lat: Number(form.lat) };
+      if (editing) {
+        const body: Record<string, unknown> = {
+          nom: form.nom,
+          adresse: form.adresse || null,
+          telephone: form.telephone || null,
+          actif: form.actif,
+          version: editing.version,
+        };
+        if (form.lon && form.lat) {
+          body.position = { lon: Number(form.lon), lat: Number(form.lat) };
+        }
+        await patchPointVente(token, editing.id, body);
+      } else {
+        const body: Record<string, unknown> = {
+          code: form.code,
+          nom: form.nom,
+          type_point_vente: form.type_point_vente,
+          ville_id: form.ville_id,
+          revendeur_detaille_id: form.revendeur_detaille_id,
+          adresse: form.adresse || null,
+          telephone: form.telephone || null,
+        };
+        if (form.lon && form.lat) {
+          body.position = { lon: Number(form.lon), lat: Number(form.lat) };
+        }
+        await createPointVente(token, body);
       }
-      await createPointVente(token, body);
       setOpen(false);
+      setEditing(null);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Création impossible");
+      setError(err instanceof Error ? err.message : "Enregistrement impossible");
     } finally {
       setBusy(false);
     }
   }
 
-  async function toggleActif(pv: PointVente) {
+  async function onDelete(pv: PointVente) {
     if (!canWriteReseau) return;
+    if (!confirm(`Supprimer (désactiver) le PdV ${pv.code} ?`)) return;
     try {
-      await patchPointVente(token, pv.id, { actif: !pv.actif, version: pv.version });
+      await deletePointVente(token, pv.id);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Mise à jour impossible");
+      setError(err instanceof Error ? err.message : "Suppression impossible");
     }
   }
 
@@ -117,7 +161,7 @@ export function PointsVentePage() {
           <p className="lede">PdV par client — gérés par le revendeur gros.</p>
         </div>
         {canWriteReseau && (
-          <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+          <button type="button" className="btn-primary" onClick={openCreate}>
             Nouveau PdV
           </button>
         )}
@@ -171,6 +215,7 @@ export function PointsVentePage() {
               <th>Ville</th>
               <th>Client</th>
               <th>Actif</th>
+              {canWriteReseau && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -181,17 +226,17 @@ export function PointsVentePage() {
                 <td>{r.type_point_vente}</td>
                 <td>{villeNom(r.ville_id)}</td>
                 <td>{clientNom(r.revendeur_detaille_id)}</td>
-                <td>
-                  {canWriteReseau ? (
-                    <button type="button" className="btn-link" onClick={() => toggleActif(r)}>
-                      {r.actif ? "Actif" : "Inactif"}
+                <td>{r.actif ? "Actif" : "Inactif"}</td>
+                {canWriteReseau && (
+                  <td className="row-actions">
+                    <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                      Modifier
                     </button>
-                  ) : r.actif ? (
-                    "Actif"
-                  ) : (
-                    "Inactif"
-                  )}
-                </td>
+                    <button type="button" className="btn-link danger" onClick={() => onDelete(r)}>
+                      Supprimer
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -207,19 +252,68 @@ export function PointsVentePage() {
             onSubmit={onSubmit}
           >
             <header className="drawer-head">
-              <h3>Nouveau point de vente</h3>
+              <h3>{editing ? "Modifier le PdV" : "Nouveau point de vente"}</h3>
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
                 Fermer
               </button>
             </header>
-            <label>
-              Code
-              <input
-                required
-                value={form.code}
-                onChange={(e) => setForm({ ...form, code: e.target.value })}
-              />
-            </label>
+            {!editing && (
+              <>
+                <label>
+                  Code
+                  <input
+                    required
+                    value={form.code}
+                    onChange={(e) => setForm({ ...form, code: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Type
+                  <select
+                    value={form.type_point_vente}
+                    onChange={(e) => setForm({ ...form, type_point_vente: e.target.value })}
+                  >
+                    {TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Ville
+                  <select
+                    required
+                    value={form.ville_id}
+                    onChange={(e) => setForm({ ...form, ville_id: e.target.value })}
+                  >
+                    <option value="">Choisir…</option>
+                    {villes.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.nom} ({v.code})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Client détaillant
+                  <select
+                    required
+                    value={form.revendeur_detaille_id}
+                    onChange={(e) =>
+                      setForm({ ...form, revendeur_detaille_id: e.target.value })
+                    }
+                  >
+                    <option value="">Choisir…</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.raison_sociale}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
             <label>
               Nom
               <input
@@ -227,51 +321,6 @@ export function PointsVentePage() {
                 value={form.nom}
                 onChange={(e) => setForm({ ...form, nom: e.target.value })}
               />
-            </label>
-            <label>
-              Type
-              <select
-                value={form.type_point_vente}
-                onChange={(e) => setForm({ ...form, type_point_vente: e.target.value })}
-              >
-                {TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Ville
-              <select
-                required
-                value={form.ville_id}
-                onChange={(e) => setForm({ ...form, ville_id: e.target.value })}
-              >
-                <option value="">Choisir…</option>
-                {villes.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.nom} ({v.code})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Client détaillant
-              <select
-                required
-                value={form.revendeur_detaille_id}
-                onChange={(e) =>
-                  setForm({ ...form, revendeur_detaille_id: e.target.value })
-                }
-              >
-                <option value="">Choisir…</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.raison_sociale}
-                  </option>
-                ))}
-              </select>
             </label>
             <label>
               Adresse
@@ -303,8 +352,18 @@ export function PointsVentePage() {
                 />
               </label>
             </div>
+            {editing && (
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={form.actif}
+                  onChange={(e) => setForm({ ...form, actif: e.target.checked })}
+                />
+                Actif
+              </label>
+            )}
             <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? "Enregistrement…" : "Créer"}
+              {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}
             </button>
           </form>
         </div>

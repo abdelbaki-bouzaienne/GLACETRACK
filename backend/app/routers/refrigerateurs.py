@@ -168,18 +168,62 @@ async def update_refrigerateur(
             raise HTTPException(404, "Réfrigérateur introuvable")
         if cur["version"] != body.version:
             raise HTTPException(status.HTTP_409_CONFLICT, "Conflit de version")
-        if body.etat is None:
+        fields, args, n = [], [frigo_id], 2
+        for col, val in [
+            ("etat", body.etat),
+            ("date_acquisition", body.date_acquisition),
+            ("modele_id", body.modele_id),
+        ]:
+            if val is not None:
+                fields.append(f"{col} = ${n}")
+                args.append(val)
+                n += 1
+        if not fields:
             raise HTTPException(400, "Aucune modification")
         row = await conn.fetchrow(
-            """
-            UPDATE refrigerateur SET etat = $2 WHERE id = $1
+            f"""
+            UPDATE refrigerateur SET {', '.join(fields)} WHERE id = $1
             RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
                       revendeur_gros_id
             """,
-            frigo_id,
-            body.etat,
+            *args,
         )
     return RefrigerateurOut(**dict(row), qr_payload=_qr_payload(row["numero_serie"]))
+
+
+@router.delete("/refrigerateurs/{frigo_id}", status_code=204)
+async def delete_refrigerateur(
+    frigo_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        active = await conn.fetchval(
+            """
+            SELECT 1 FROM affectation_equipement
+            WHERE refrigerateur_id = $1 AND periode @> CURRENT_DATE
+            """,
+            frigo_id,
+        )
+        if active:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Frigo encore affecté — clôturez l'affectation d'abord",
+            )
+        try:
+            row = await conn.fetchrow(
+                "DELETE FROM refrigerateur WHERE id = $1 RETURNING id", frigo_id
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"Suppression impossible (historique lié) : {exc}",
+            ) from exc
+        if row is None:
+            raise HTTPException(404, "Réfrigérateur introuvable")
 
 
 @router.get("/affectations", response_model=list[AffectationOut])
@@ -265,3 +309,27 @@ async def cloturer_affectation(
             body.date_fin,
         )
     return _aff_row(row)
+
+
+@router.delete("/affectations/{aff_id}", status_code=204)
+async def delete_affectation(
+    aff_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+):
+    """Supprime une affectation sans historique terrain ; sinon clôturer."""
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        try:
+            row = await conn.fetchrow(
+                "DELETE FROM affectation_equipement WHERE id = $1 RETURNING id", aff_id
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"Suppression impossible — clôturez plutôt : {exc}",
+            ) from exc
+        if row is None:
+            raise HTTPException(404, "Affectation introuvable")

@@ -283,6 +283,10 @@ export async function patchPointVente(
   });
 }
 
+export async function deletePointVente(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/points-vente/${id}`, token, { method: "DELETE" });
+}
+
 export async function fetchClients(token: string): Promise<RevendeurDetaille[]> {
   return apiFetch("/api/revendeurs-detailles", token);
 }
@@ -308,6 +312,10 @@ export async function patchClient(
   });
 }
 
+export async function deleteClient(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/revendeurs-detailles/${id}`, token, { method: "DELETE" });
+}
+
 export async function fetchRevendeursGros(token: string): Promise<RevendeurGros[]> {
   return apiFetch("/api/revendeurs-gros", token);
 }
@@ -320,6 +328,21 @@ export async function createRevendeurGros(
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export async function patchRevendeurGros(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<RevendeurGros> {
+  return apiFetch(`/api/revendeurs-gros/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteRevendeurGros(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/revendeurs-gros/${id}`, token, { method: "DELETE" });
 }
 
 export async function fetchUtilisateurs(token: string): Promise<Utilisateur[]> {
@@ -336,6 +359,35 @@ export async function createUtilisateur(
   });
 }
 
+export async function patchUtilisateur(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<Utilisateur> {
+  return apiFetch(`/api/utilisateurs/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteUtilisateur(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/utilisateurs/${id}`, token, { method: "DELETE" });
+}
+
+export async function fetchMe(token: string): Promise<Utilisateur> {
+  return apiFetch("/api/auth/me", token);
+}
+
+export async function patchMe(
+  token: string,
+  body: { nom_complet?: string; mot_de_passe?: string }
+): Promise<Utilisateur> {
+  return apiFetch("/api/auth/me", token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
 export async function fetchInterventions(token: string): Promise<Intervention[]> {
   return apiFetch("/api/interventions", token);
 }
@@ -348,6 +400,21 @@ export async function createIntervention(
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export async function patchIntervention(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<Intervention> {
+  return apiFetch(`/api/interventions/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteIntervention(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/interventions/${id}`, token, { method: "DELETE" });
 }
 
 export async function fetchRefrigerateurs(token: string): Promise<Refrigerateur[]> {
@@ -373,6 +440,10 @@ export async function patchRefrigerateur(
     method: "PATCH",
     body: JSON.stringify(body),
   });
+}
+
+export async function deleteRefrigerateur(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/refrigerateurs/${id}`, token, { method: "DELETE" });
 }
 
 export async function fetchModeles(token: string): Promise<ModeleRefrigerateur[]> {
@@ -405,6 +476,10 @@ export async function cloturerAffectation(
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export async function deleteAffectation(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/affectations/${id}`, token, { method: "DELETE" });
 }
 
 export async function fetchVilles(token: string): Promise<Ville[]> {

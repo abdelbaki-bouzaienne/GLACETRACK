@@ -7,15 +7,27 @@ import {
   Refrigerateur,
   Utilisateur,
   createIntervention,
+  deleteIntervention,
   fetchAffectations,
   fetchInterventions,
   fetchPointsVente,
   fetchReclamations,
   fetchRefrigerateurs,
   fetchUtilisateurs,
+  patchIntervention,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
+
+const emptyForm = {
+  reclamation_id: "",
+  affectation_id: "",
+  technicien_id: "",
+  type_intervention: "CORRECTIVE",
+  date_planifiee: new Date().toISOString().slice(0, 10),
+  statut: "PLANIFIEE",
+  rapport: "",
+};
 
 export function InterventionsPage() {
   const { token, canWriteSociete } = useSession();
@@ -30,13 +42,8 @@ export function InterventionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({
-    reclamation_id: "",
-    affectation_id: "",
-    technicien_id: "",
-    type_intervention: "CORRECTIVE",
-    date_planifiee: new Date().toISOString().slice(0, 10),
-  });
+  const [editing, setEditing] = useState<Intervention | null>(null);
+  const [form, setForm] = useState(emptyForm);
 
   async function reload() {
     const [i, u, a, r, f, p] = await Promise.all([
@@ -81,25 +88,70 @@ export function InterventionsPage() {
     });
   }, [rows, q, statutF, affs, frigos, pdvs, techs]);
 
+  function openCreate() {
+    setEditing(null);
+    setForm({
+      ...emptyForm,
+      date_planifiee: new Date().toISOString().slice(0, 10),
+    });
+    setOpen(true);
+  }
+
+  function openEdit(r: Intervention) {
+    setEditing(r);
+    setForm({
+      reclamation_id: r.reclamation_id ?? "",
+      affectation_id: r.affectation_id,
+      technicien_id: r.technicien_id,
+      type_intervention: r.type_intervention,
+      date_planifiee: r.date_planifiee,
+      statut: r.statut,
+      rapport: r.rapport ?? "",
+    });
+    setOpen(true);
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const rec = recs.find((r) => r.id === form.reclamation_id);
-      await createIntervention(token, {
-        reclamation_id: form.reclamation_id || null,
-        affectation_id: form.affectation_id || rec?.affectation_id,
-        technicien_id: form.technicien_id,
-        type_intervention: form.type_intervention,
-        date_planifiee: form.date_planifiee,
-      });
+      if (editing) {
+        await patchIntervention(token, editing.id, {
+          technicien_id: form.technicien_id,
+          type_intervention: form.type_intervention,
+          date_planifiee: form.date_planifiee,
+          statut: form.statut,
+          rapport: form.rapport || null,
+          version: editing.version,
+        });
+      } else {
+        const rec = recs.find((r) => r.id === form.reclamation_id);
+        await createIntervention(token, {
+          reclamation_id: form.reclamation_id || null,
+          affectation_id: form.affectation_id || rec?.affectation_id,
+          technicien_id: form.technicien_id,
+          type_intervention: form.type_intervention,
+          date_planifiee: form.date_planifiee,
+        });
+      }
       setOpen(false);
+      setEditing(null);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Création impossible");
+      setError(err instanceof Error ? err.message : "Enregistrement impossible");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onDelete(r: Intervention) {
+    if (!confirm("Supprimer cette intervention ?")) return;
+    try {
+      await deleteIntervention(token, r.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Suppression impossible");
     }
   }
 
@@ -115,7 +167,7 @@ export function InterventionsPage() {
           <h2>Interventions</h2>
           <p className="lede">Affectation des techniciens après validation des pannes.</p>
         </div>
-        <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+        <button type="button" className="btn-primary" onClick={openCreate}>
           Planifier
         </button>
       </header>
@@ -143,6 +195,7 @@ export function InterventionsPage() {
               <th>Technicien</th>
               <th>Planifiée</th>
               <th>Statut</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -153,6 +206,14 @@ export function InterventionsPage() {
                 <td>{techNom(r.technicien_id)}</td>
                 <td>{r.date_planifiee}</td>
                 <td>{r.statut}</td>
+                <td className="row-actions">
+                  <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                    Modifier
+                  </button>
+                  <button type="button" className="btn-link danger" onClick={() => onDelete(r)}>
+                    Supprimer
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -163,48 +224,52 @@ export function InterventionsPage() {
         <div className="drawer-backdrop" onClick={() => setOpen(false)}>
           <form className="drawer glass" onClick={(e) => e.stopPropagation()} onSubmit={onSubmit}>
             <header className="drawer-head">
-              <h3>Planifier une intervention</h3>
+              <h3>{editing ? "Modifier l'intervention" : "Planifier une intervention"}</h3>
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
                 Fermer
               </button>
             </header>
-            <label>
-              Réclamation (optionnel)
-              <select
-                value={form.reclamation_id}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  const rec = recs.find((r) => r.id === id);
-                  setForm({
-                    ...form,
-                    reclamation_id: id,
-                    affectation_id: rec?.affectation_id ?? form.affectation_id,
-                  });
-                }}
-              >
-                <option value="">—</option>
-                {recs.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.reference} · {r.statut}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Affectation
-              <select
-                required
-                value={form.affectation_id}
-                onChange={(e) => setForm({ ...form, affectation_id: e.target.value })}
-              >
-                <option value="">Choisir…</option>
-                {affs.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {affLabel(a.id)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!editing && (
+              <>
+                <label>
+                  Réclamation (optionnel)
+                  <select
+                    value={form.reclamation_id}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      const rec = recs.find((r) => r.id === id);
+                      setForm({
+                        ...form,
+                        reclamation_id: id,
+                        affectation_id: rec?.affectation_id ?? form.affectation_id,
+                      });
+                    }}
+                  >
+                    <option value="">—</option>
+                    {recs.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.reference} · {r.statut}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Affectation
+                  <select
+                    required
+                    value={form.affectation_id}
+                    onChange={(e) => setForm({ ...form, affectation_id: e.target.value })}
+                  >
+                    <option value="">Choisir…</option>
+                    {affs.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {affLabel(a.id)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
             <label>
               Technicien
               <select
@@ -241,8 +306,32 @@ export function InterventionsPage() {
                 onChange={(e) => setForm({ ...form, date_planifiee: e.target.value })}
               />
             </label>
+            {editing && (
+              <>
+                <label>
+                  Statut
+                  <select
+                    value={form.statut}
+                    onChange={(e) => setForm({ ...form, statut: e.target.value })}
+                  >
+                    <option value="PLANIFIEE">Planifiée</option>
+                    <option value="EN_COURS">En cours</option>
+                    <option value="REALISEE">Réalisée</option>
+                    <option value="ANNULEE">Annulée</option>
+                  </select>
+                </label>
+                <label>
+                  Rapport
+                  <textarea
+                    value={form.rapport}
+                    onChange={(e) => setForm({ ...form, rapport: e.target.value })}
+                    rows={3}
+                  />
+                </label>
+              </>
+            )}
             <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? "Enregistrement…" : "Planifier"}
+              {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Planifier"}
             </button>
           </form>
         </div>
