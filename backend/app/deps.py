@@ -52,5 +52,25 @@ def require_societe(user: Annotated[CurrentUser, Depends(get_current_user)]) -> 
     return user
 
 
+def require_gros_or_societe(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> CurrentUser:
+    if not (user.est_societe or user.est_gros):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès réservé à la société ou au revendeur gros",
+        )
+    return user
+
+
+def require_gros(user: Annotated[CurrentUser, Depends(get_current_user)]) -> CurrentUser:
+    if not user.est_gros:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès réservé au revendeur gros",
+        )
+    return user
+
+
 def user_pool(user: CurrentUser):
     return pool_for_profil(user.profil)

@@ -174,10 +174,14 @@ INSERT INTO visite_equipement (affectation_id, geom, precision_gps_m, date_visit
    ST_SetSRID(ST_MakePoint(10.7362, 36.4561), 4326)::geography, 12.0,
    NOW() - INTERVAL '3 days', '22222222-2222-2222-2222-222222222004', 'Remplissage correct');
 
+-- Réclamations élaborées côté détaillant (API) ; le gros valide puis notifie la société.
 INSERT INTO reclamation (id, reference, affectation_id, declaree_par, description, priorite, statut) VALUES
-  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbb001', 'R-SOC-20261101-0001',
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbb001', 'R-DET-20261101-0001',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa004', '22222222-2222-2222-2222-222222222004',
-   'Compresseur bruyant, température insuffisante', 'HAUTE', 'OUVERTE');
+   'Compresseur bruyant, température insuffisante (déclaré par le détaillant)', 'HAUTE', 'OUVERTE'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbb002', 'R-DET-20261115-0002',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa010', '22222222-2222-2222-2222-222222222003',
+   'Fuite d''eau sous le meuble froid — signalement client détaillant', 'NORMALE', 'OUVERTE');
 
 INSERT INTO modele_audit (id, code, nom, description) VALUES
   ('cccccccc-cccc-cccc-cccc-ccccccccc001', 'AUD-STD', 'Audit standard point de vente',

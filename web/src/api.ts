@@ -105,6 +105,32 @@ export type RevendeurDetaille = {
   telephone?: string | null;
   email?: string | null;
   actif: boolean;
+  revendeur_gros_id?: string | null;
+};
+
+export type RevendeurGros = {
+  id: string;
+  code: string;
+  raison_sociale: string;
+  matricule_fiscal?: string | null;
+  adresse?: string | null;
+  telephone?: string | null;
+  email?: string | null;
+  actif: boolean;
+};
+
+export type Intervention = {
+  id: string;
+  reclamation_id?: string | null;
+  affectation_id: string;
+  technicien_id: string;
+  type_intervention: string;
+  date_planifiee: string;
+  date_realisation?: string | null;
+  statut: string;
+  rapport?: string | null;
+  updated_at?: string | null;
+  version: number;
 };
 
 export type Refrigerateur = {
@@ -271,6 +297,59 @@ export async function createClient(
   });
 }
 
+export async function patchClient(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<RevendeurDetaille> {
+  return apiFetch(`/api/revendeurs-detailles/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchRevendeursGros(token: string): Promise<RevendeurGros[]> {
+  return apiFetch("/api/revendeurs-gros", token);
+}
+
+export async function createRevendeurGros(
+  token: string,
+  body: Record<string, unknown>
+): Promise<RevendeurGros> {
+  return apiFetch("/api/revendeurs-gros", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchUtilisateurs(token: string): Promise<Utilisateur[]> {
+  return apiFetch("/api/utilisateurs", token);
+}
+
+export async function createUtilisateur(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Utilisateur> {
+  return apiFetch("/api/utilisateurs", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchInterventions(token: string): Promise<Intervention[]> {
+  return apiFetch("/api/interventions", token);
+}
+
+export async function createIntervention(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Intervention> {
+  return apiFetch("/api/interventions", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export async function fetchRefrigerateurs(token: string): Promise<Refrigerateur[]> {
   return apiFetch("/api/refrigerateurs", token);
 }
@@ -281,6 +360,17 @@ export async function createRefrigerateur(
 ): Promise<Refrigerateur> {
   return apiFetch("/api/refrigerateurs", token, {
     method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function patchRefrigerateur(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<Refrigerateur> {
+  return apiFetch(`/api/refrigerateurs/${id}`, token, {
+    method: "PATCH",
     body: JSON.stringify(body),
   });
 }
@@ -343,6 +433,17 @@ export async function patchReclamation(
   return apiFetch(`/api/reclamations/${id}`, token, {
     method: "PATCH",
     body: JSON.stringify(body),
+  });
+}
+
+export async function validerReclamation(
+  token: string,
+  id: string,
+  motif?: string
+): Promise<Reclamation> {
+  return apiFetch(`/api/reclamations/${id}/valider`, token, {
+    method: "POST",
+    body: JSON.stringify({ motif: motif ?? null }),
   });
 }
 

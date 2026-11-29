@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   Affectation,
   PointVente,
@@ -9,13 +9,15 @@ import {
   fetchPointsVente,
   fetchReclamations,
   fetchRefrigerateurs,
-  patchReclamation,
+  validerReclamation,
 } from "../api";
+import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
 export function ReclamationsPage() {
-  const { token, estGros, canWriteMaster } = useSession();
-  const canWrite = estGros || canWriteMaster;
+  const { token, estGros, canWriteReseau, canWriteSociete } = useSession();
+  const canCreate = canWriteReseau; // API détaillant prête ; gros/société aussi
+  const canValider = estGros || canWriteSociete;
   const [rows, setRows] = useState<Reclamation[]>([]);
   const [affs, setAffs] = useState<Affectation[]>([]);
   const [frigos, setFrigos] = useState<Refrigerateur[]>([]);
@@ -23,6 +25,9 @@ export function ReclamationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+  const [statutF, setStatutF] = useState("");
+  const [prioF, setPrioF] = useState("");
   const [form, setForm] = useState({
     reference: "",
     affectation_id: "",
@@ -48,12 +53,24 @@ export function ReclamationsPage() {
   }, [token]);
 
   const affLabel = (id: string) => {
-    const a = affs.find((x) => x.id === id);
-    if (!a) return id.slice(0, 8);
-    const serie = frigos.find((f) => f.id === a.refrigerateur_id)?.numero_serie ?? "?";
-    const pv = pdvs.find((p) => p.id === a.point_vente_id);
+    const aff = affs.find((x) => x.id === id);
+    if (!aff) return id.slice(0, 8);
+    const serie = frigos.find((f) => f.id === aff.refrigerateur_id)?.numero_serie ?? "?";
+    const pv = pdvs.find((p) => p.id === aff.point_vente_id);
     return `${serie} @ ${pv?.code ?? "?"}`;
   };
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (statutF && r.statut !== statutF) return false;
+      if (prioF && r.priorite !== prioF) return false;
+      if (!needle) return true;
+      return `${r.reference} ${r.description} ${r.statut} ${affLabel(r.affectation_id)}`
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [rows, q, statutF, prioF, affs, frigos, pdvs]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -67,12 +84,6 @@ export function ReclamationsPage() {
         priorite: form.priorite,
       });
       setOpen(false);
-      setForm({
-        reference: `R-${Date.now()}`,
-        affectation_id: "",
-        description: "",
-        priorite: "NORMALE",
-      });
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Création impossible");
@@ -81,12 +92,13 @@ export function ReclamationsPage() {
     }
   }
 
-  async function setStatut(r: Reclamation, statut: string) {
+  async function onValider(r: Reclamation) {
+    if (!canValider) return;
     try {
-      await patchReclamation(token, r.id, { statut, version: r.version });
+      await validerReclamation(token, r.id, "Validée — transmission société pour intervention");
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Mise à jour impossible");
+      setError(err instanceof Error ? err.message : "Validation impossible");
     }
   }
 
@@ -97,26 +109,54 @@ export function ReclamationsPage() {
           <p className="eyebrow">Terrain</p>
           <h2>Réclamations</h2>
           <p className="lede">
-            Suivi des incidents sur le parc{estGros ? " de votre réseau" : ""}.
+            Élaboration détaillant (API) → validation gros → notification société.
           </p>
         </div>
-        {canWrite && (
+        {canCreate && (
           <button
             type="button"
             className="btn-primary"
             onClick={() => {
               setForm((f) => ({
                 ...f,
-                reference: `R-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${String(rows.length + 1).padStart(3, "0")}`,
+                reference: `R-DET-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${String(rows.length + 1).padStart(3, "0")}`,
               }));
               setOpen(true);
             }}
           >
-            Nouvelle réclamation
+            Simuler réclamation détaillant
           </button>
         )}
       </header>
       {error && <div className="error banner">{error}</div>}
+
+      <FilterBar resultCount={filtered.length} resultLabel="réclamations">
+        <FilterField label="Recherche">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Réf., description…"
+          />
+        </FilterField>
+        <FilterField label="Statut">
+          <select value={statutF} onChange={(e) => setStatutF(e.target.value)}>
+            <option value="">Tous</option>
+            <option value="OUVERTE">Ouverte (à valider)</option>
+            <option value="EN_COURS">Validée / en cours</option>
+            <option value="RESOLUE">Résolue</option>
+            <option value="CLOTUREE">Clôturée</option>
+          </select>
+        </FilterField>
+        <FilterField label="Priorité">
+          <select value={prioF} onChange={(e) => setPrioF(e.target.value)}>
+            <option value="">Toutes</option>
+            <option value="BASSE">Basse</option>
+            <option value="NORMALE">Normale</option>
+            <option value="HAUTE">Haute</option>
+            <option value="URGENTE">Urgente</option>
+          </select>
+        </FilterField>
+      </FilterBar>
 
       <div className="table-wrap">
         <table className="data-table">
@@ -127,35 +167,31 @@ export function ReclamationsPage() {
               <th>Priorité</th>
               <th>Statut</th>
               <th>Description</th>
+              <th />
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {filtered.map((r) => (
               <tr key={r.id}>
                 <td className="mono">{r.reference}</td>
                 <td>{affLabel(r.affectation_id)}</td>
                 <td>
                   <span className={`prio prio-${r.priorite}`}>{r.priorite}</span>
                 </td>
+                <td>{r.statut}</td>
+                <td className="clamp">{r.description}</td>
                 <td>
-                  {canWrite && r.statut === "OUVERTE" ? (
-                    <button
-                      type="button"
-                      className="btn-link"
-                      onClick={() => setStatut(r, "EN_COURS")}
-                    >
-                      {r.statut} →
+                  {canValider && r.statut === "OUVERTE" && (
+                    <button type="button" className="btn-link" onClick={() => onValider(r)}>
+                      Valider → société
                     </button>
-                  ) : (
-                    r.statut
                   )}
                 </td>
-                <td className="clamp">{r.description}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="empty-hint padded">Aucune réclamation.</p>}
+        {filtered.length === 0 && <p className="empty-hint padded">Aucune réclamation.</p>}
       </div>
 
       {open && (
@@ -166,11 +202,14 @@ export function ReclamationsPage() {
             onSubmit={onSubmit}
           >
             <header className="drawer-head">
-              <h3>Nouvelle réclamation</h3>
+              <h3>Réclamation (detaillant)</h3>
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
                 Fermer
               </button>
             </header>
+            <p className="muted">
+              Portail détaillant hors scope UI — endpoint API prêt ; simulation ici.
+            </p>
             <label>
               Référence
               <input
@@ -203,7 +242,7 @@ export function ReclamationsPage() {
                 <option value="BASSE">Basse</option>
                 <option value="NORMALE">Normale</option>
                 <option value="HAUTE">Haute</option>
-                <option value="CRITIQUE">Critique</option>
+                <option value="URGENTE">Urgente</option>
               </select>
             </label>
             <label>
@@ -216,7 +255,7 @@ export function ReclamationsPage() {
               />
             </label>
             <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? "Enregistrement…" : "Créer"}
+              {busy ? "Enregistrement…" : "Créer (statut OUVERTE)"}
             </button>
           </form>
         </div>

@@ -20,7 +20,10 @@ type SessionCtx = {
   token: string;
   user: Utilisateur | null;
   connected: boolean;
-  canWriteMaster: boolean;
+  /** CRUD clients / PdV / frigos / affectations (+ validation réclamations) */
+  canWriteReseau: boolean;
+  /** CRUD revendeurs gros, techniciens, interventions */
+  canWriteSociete: boolean;
   estGros: boolean;
   estSociete: boolean;
   setSession: (token: string, user: Utilisateur) => void;
@@ -47,13 +50,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<SessionCtx>(() => {
     const profil = user?.profil ?? "";
+    const societe = isSociete(profil);
+    const gros = isGros(profil);
     return {
       token,
       user,
       connected: Boolean(token && user),
-      canWriteMaster: isSociete(profil),
-      estGros: isGros(profil),
-      estSociete: isSociete(profil),
+      canWriteReseau: societe || gros,
+      canWriteSociete: societe,
+      estGros: gros,
+      estSociete: societe,
       setSession,
       logout,
     };

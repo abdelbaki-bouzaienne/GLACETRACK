@@ -17,6 +17,7 @@ Schéma PostgreSQL 16 + PostGIS v2.1, fourni **tel quel** (ne pas le réécrire)
 | `init/45_referentiel_tn.sh` | Charge `tn_geo` puis le pont vers le schéma métier |
 | `init/46_bridge_tn_geo_vers_glace.sql` | Sync `governorate→gouvernorat`, `delegation→delegation`, `imada→ville` |
 | `init/47_seed_tn_geo_echantillon.sql` | Échantillon INS Tunis/Nabeul (délégations + imadas) |
+| `init/48_rls_gestion_reseaux.sql` | Droits gros CRUD clients/PdV/frigos/affectations + validation réclamations |
 | `init/50_seed_demo.sql` | Jeu de données de démonstration Tunisie |
 
 ## Initialisation manuelle
@@ -37,6 +38,7 @@ APP_SOCIETE_PASSWORD=societe_dev APP_GROS_PASSWORD=gros_dev \
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/40_auth_backend.sql
 POSTGRES_DB=glacetrack ./init/45_referentiel_tn.sh
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/47_seed_tn_geo_echantillon.sql
+psql -v ON_ERROR_STOP=1 -d glacetrack -f init/48_rls_gestion_reseaux.sql
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/50_seed_demo.sql
 
 # Tests SQL (optionnel — tout est annulé)

@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from ..db import acquire_with_context, pool_for_profil
-from ..deps import CurrentUser, get_current_user, require_societe
+from ..deps import CurrentUser, get_current_user, require_gros_or_societe
 from ..schemas import (
     AffectationCloture,
     AffectationCreate,
@@ -15,6 +15,7 @@ from ..schemas import (
     ModeleRefrigerateurOut,
     RefrigerateurCreate,
     RefrigerateurOut,
+    RefrigerateurUpdate,
 )
 
 router = APIRouter(tags=["parc"])
@@ -63,7 +64,8 @@ async def list_refrigerateurs(user: Annotated[CurrentUser, Depends(get_current_u
     ) as conn:
         rows = await conn.fetch(
             """
-            SELECT id, numero_serie, modele_id, date_acquisition, etat, updated_at, version
+            SELECT id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
+                   revendeur_gros_id
             FROM refrigerateur ORDER BY numero_serie
             """
         )
@@ -83,7 +85,8 @@ async def get_refrigerateur(
     ) as conn:
         row = await conn.fetchrow(
             """
-            SELECT id, numero_serie, modele_id, date_acquisition, etat, updated_at, version
+            SELECT id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
+                   revendeur_gros_id
             FROM refrigerateur WHERE id = $1
             """,
             frigo_id,
@@ -117,22 +120,63 @@ async def qr_png(frigo_id: UUID, user: Annotated[CurrentUser, Depends(get_curren
 
 @router.post("/refrigerateurs", response_model=RefrigerateurOut, status_code=201)
 async def create_refrigerateur(
-    body: RefrigerateurCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+    body: RefrigerateurCreate,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
 ):
     rid = body.id or uuid4()
+    gros_id = user.revendeur_gros_id if user.est_gros else body.revendeur_gros_id
+    if user.est_gros and gros_id is None:
+        raise HTTPException(400, "revendeur_gros_id manquant pour le profil gros")
     async with acquire_with_context(
-        pool_for_profil(user.profil), user_id=user.id
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         row = await conn.fetchrow(
             """
-            INSERT INTO refrigerateur (id, numero_serie, modele_id, date_acquisition, etat)
-            VALUES ($1,$2,$3,$4,$5)
-            RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version
+            INSERT INTO refrigerateur
+              (id, numero_serie, modele_id, date_acquisition, etat, revendeur_gros_id)
+            VALUES ($1,$2,$3,$4,$5,$6)
+            RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
+                      revendeur_gros_id
             """,
             rid,
             body.numero_serie,
             body.modele_id,
             body.date_acquisition,
+            body.etat,
+            gros_id,
+        )
+    return RefrigerateurOut(**dict(row), qr_payload=_qr_payload(row["numero_serie"]))
+
+
+@router.patch("/refrigerateurs/{frigo_id}", response_model=RefrigerateurOut)
+async def update_refrigerateur(
+    frigo_id: UUID,
+    body: RefrigerateurUpdate,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        cur = await conn.fetchrow(
+            "SELECT version FROM refrigerateur WHERE id = $1", frigo_id
+        )
+        if cur is None:
+            raise HTTPException(404, "Réfrigérateur introuvable")
+        if cur["version"] != body.version:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Conflit de version")
+        if body.etat is None:
+            raise HTTPException(400, "Aucune modification")
+        row = await conn.fetchrow(
+            """
+            UPDATE refrigerateur SET etat = $2 WHERE id = $1
+            RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
+                      revendeur_gros_id
+            """,
+            frigo_id,
             body.etat,
         )
     return RefrigerateurOut(**dict(row), qr_payload=_qr_payload(row["numero_serie"]))
@@ -161,12 +205,15 @@ async def list_affectations(
 
 @router.post("/affectations", response_model=AffectationOut, status_code=201)
 async def create_affectation(
-    body: AffectationCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+    body: AffectationCreate,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
 ):
     aid = body.id or uuid4()
     debut = body.date_debut or date.today()
     async with acquire_with_context(
-        pool_for_profil(user.profil), user_id=user.id
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         try:
             row = await conn.fetchrow(
@@ -193,10 +240,12 @@ async def create_affectation(
 async def cloturer_affectation(
     aff_id: UUID,
     body: AffectationCloture,
-    user: Annotated[CurrentUser, Depends(require_societe)],
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
 ):
     async with acquire_with_context(
-        pool_for_profil(user.profil), user_id=user.id
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         cur = await conn.fetchrow(
             "SELECT version, periode FROM affectation_equipement WHERE id = $1", aff_id

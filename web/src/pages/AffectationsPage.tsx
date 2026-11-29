@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   Affectation,
   PointVente,
@@ -9,16 +9,19 @@ import {
   fetchPointsVente,
   fetchRefrigerateurs,
 } from "../api";
+import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
 export function AffectationsPage() {
-  const { token, canWriteMaster } = useSession();
+  const { token, canWriteReseau } = useSession();
   const [rows, setRows] = useState<Affectation[]>([]);
   const [frigos, setFrigos] = useState<Refrigerateur[]>([]);
   const [pdvs, setPdvs] = useState<PointVente[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+  const [pdvF, setPdvF] = useState("");
   const [form, setForm] = useState({
     refrigerateur_id: "",
     point_vente_id: "",
@@ -47,6 +50,17 @@ export function AffectationsPage() {
     return p ? `${p.code} — ${p.nom}` : id.slice(0, 8);
   };
 
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (pdvF && r.point_vente_id !== pdvF) return false;
+      if (!needle) return true;
+      return `${serie(r.refrigerateur_id)} ${pdvNom(r.point_vente_id)} ${r.periode_debut}`
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [rows, q, pdvF, frigos, pdvs]);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -67,7 +81,7 @@ export function AffectationsPage() {
   }
 
   async function onCloture(a: Affectation) {
-    if (!canWriteMaster) return;
+    if (!canWriteReseau) return;
     const date_fin = new Date().toISOString().slice(0, 10);
     try {
       await cloturerAffectation(token, a.id, { date_fin, version: a.version });
@@ -83,18 +97,35 @@ export function AffectationsPage() {
         <div>
           <p className="eyebrow">Parc</p>
           <h2>Affectations actives</h2>
-          <p className="lede">Lien frigo ↔ point de vente (période ouverte).</p>
+          <p className="lede">Frigo ↔ PdV — gérées par le revendeur gros.</p>
         </div>
-        {canWriteMaster && (
+        {canWriteReseau && (
           <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
             Nouvelle affectation
           </button>
         )}
       </header>
       {error && <div className="error banner">{error}</div>}
-      {!canWriteMaster && (
-        <p className="hint-bar">Lecture seule — affecter / clôturer réservé à la société.</p>
-      )}
+
+      <FilterBar resultCount={filtered.length} resultLabel="affectations">
+        <FilterField label="Recherche">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Série, PdV…"
+          />
+        </FilterField>
+        <FilterField label="Point de vente">
+          <select value={pdvF} onChange={(e) => setPdvF(e.target.value)}>
+            <option value="">Tous</option>
+            {pdvs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.code} — {p.nom}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+      </FilterBar>
 
       <div className="table-wrap">
         <table className="data-table">
@@ -107,13 +138,13 @@ export function AffectationsPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {filtered.map((r) => (
               <tr key={r.id}>
                 <td className="mono">{serie(r.refrigerateur_id)}</td>
                 <td>{pdvNom(r.point_vente_id)}</td>
                 <td>{r.periode_debut}</td>
                 <td>
-                  {canWriteMaster && (
+                  {canWriteReseau && (
                     <button type="button" className="btn-link" onClick={() => onCloture(r)}>
                       Clôturer
                     </button>
@@ -123,7 +154,7 @@ export function AffectationsPage() {
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="empty-hint padded">Aucune affectation active.</p>}
+        {filtered.length === 0 && <p className="empty-hint padded">Aucune affectation active.</p>}
       </div>
 
       {open && (

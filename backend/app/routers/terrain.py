@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from ..db import acquire_with_context, pool_for_profil
-from ..deps import CurrentUser, get_current_user, require_societe
+from ..deps import CurrentUser, get_current_user, require_gros_or_societe, require_societe
 from ..schemas import (
     GeoPoint,
     InterventionCreate,
@@ -15,6 +15,7 @@ from ..schemas import (
     ReclamationCreate,
     ReclamationOut,
     ReclamationUpdate,
+    ReclamationValider,
     VisiteCreate,
     VisiteOut,
 )
@@ -190,6 +191,50 @@ async def update_reclamation(
             rec_id,
         )
     return ReclamationOut(**dict(row))
+
+
+@router.post("/reclamations/{rec_id}/valider", response_model=ReclamationOut)
+async def valider_reclamation(
+    rec_id: UUID,
+    body: ReclamationValider,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+):
+    """Valide une réclamation de panne (créée par le détaillant) et notifie la société."""
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        try:
+            row = await conn.fetchrow(
+                """
+                SELECT id, reference, affectation_id, declaree_par, date_creation, description,
+                       priorite, statut, date_resolution, updated_at, version
+                FROM valider_reclamation_panne($1::uuid, $2::text)
+                """,
+                rec_id,
+                body.motif,
+            )
+        except Exception as exc:
+            msg = str(exc)
+            if "introuvable" in msg.lower():
+                raise HTTPException(404, "Réclamation introuvable") from exc
+            if "périmètre" in msg.lower() or "réservée" in msg.lower():
+                raise HTTPException(status.HTTP_403_FORBIDDEN, msg) from exc
+            raise HTTPException(400, msg) from exc
+    return ReclamationOut(
+        id=row["id"],
+        reference=row["reference"],
+        affectation_id=row["affectation_id"],
+        declaree_par=row["declaree_par"],
+        date_creation=row["date_creation"],
+        description=row["description"],
+        priorite=row["priorite"],
+        statut=row["statut"],
+        date_resolution=row["date_resolution"],
+        updated_at=row["updated_at"],
+        version=row["version"],
+    )
 
 
 @router.get("/interventions", response_model=list[InterventionOut])

@@ -217,6 +217,61 @@ code {
   font-size: 0.9rem;
 }
 
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin: 0 0 1.15rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.filter-bar-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 0.85rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.filter-field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 9rem;
+}
+
+.filter-field span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(20, 32, 40, 0.5);
+}
+
+.filter-field input,
+.filter-field select,
+.inline-select {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid rgba(20, 32, 40, 0.16);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  min-width: 10rem;
+}
+
+.filter-bar-count {
+  font-size: 0.82rem;
+  color: rgba(20, 32, 40, 0.55);
+  padding-bottom: 0.45rem;
+  white-space: nowrap;
+}
+
+.inline-select {
+  min-width: 8.5rem;
+  font-size: 0.85rem;
+}
+
 /* ---- App shell / glassy sidebar ---- */
 .shell {
   height: 100%;

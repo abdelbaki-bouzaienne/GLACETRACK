@@ -1,11 +1,13 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   ModeleRefrigerateur,
   Refrigerateur,
   createRefrigerateur,
   fetchModeles,
   fetchRefrigerateurs,
+  patchRefrigerateur,
 } from "../api";
+import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
 function etatLabel(etat: string): string {
@@ -16,13 +18,18 @@ function etatLabel(etat: string): string {
   return etat;
 }
 
+const ETATS = ["FONCTIONNEL", "EN_MAINTENANCE", "EN_PANNE", "HORS_SERVICE"];
+
 export function FrigosPage() {
-  const { token, canWriteMaster } = useSession();
+  const { token, canWriteReseau } = useSession();
   const [rows, setRows] = useState<Refrigerateur[]>([]);
   const [modeles, setModeles] = useState<ModeleRefrigerateur[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+  const [etatF, setEtatF] = useState("");
+  const [modeleF, setModeleF] = useState("");
   const [form, setForm] = useState({
     numero_serie: "",
     modele_id: "",
@@ -48,6 +55,19 @@ export function FrigosPage() {
     return m ? `${m.marque} ${m.modele}` : id.slice(0, 8);
   };
 
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (etatF && r.etat !== etatF) return false;
+      if (modeleF && r.modele_id !== modeleF) return false;
+      if (!needle) return true;
+      return [r.numero_serie, modeleLabel(r.modele_id), r.etat]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [rows, q, etatF, modeleF, modeles]);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -68,25 +88,61 @@ export function FrigosPage() {
     }
   }
 
+  async function changeEtat(r: Refrigerateur, etat: string) {
+    if (!canWriteReseau) return;
+    try {
+      await patchRefrigerateur(token, r.id, { etat, version: r.version });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Mise à jour impossible");
+    }
+  }
+
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <p className="eyebrow">Parc</p>
           <h2>Réfrigérateurs</h2>
-          <p className="lede">
-            {canWriteMaster
-              ? "Stock société et unités affectées."
-              : "Unités affectées sur votre réseau (filtre RLS)."}
-          </p>
+          <p className="lede">Frigos du réseau — CRUD revendeur gros, affectés aux PdV.</p>
         </div>
-        {canWriteMaster && (
+        {canWriteReseau && (
           <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
             Nouveau frigo
           </button>
         )}
       </header>
       {error && <div className="error banner">{error}</div>}
+
+      <FilterBar resultCount={filtered.length} resultLabel="frigos">
+        <FilterField label="Recherche">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="N° série, modèle…"
+          />
+        </FilterField>
+        <FilterField label="État">
+          <select value={etatF} onChange={(e) => setEtatF(e.target.value)}>
+            <option value="">Tous</option>
+            {ETATS.map((e) => (
+              <option key={e} value={e}>
+                {etatLabel(e)}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+        <FilterField label="Modèle">
+          <select value={modeleF} onChange={(e) => setModeleF(e.target.value)}>
+            <option value="">Tous</option>
+            {modeles.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.marque} {m.modele}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+      </FilterBar>
 
       <div className="table-wrap">
         <table className="data-table">
@@ -99,19 +155,33 @@ export function FrigosPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {filtered.map((r) => (
               <tr key={r.id}>
                 <td className="mono">{r.numero_serie}</td>
                 <td>{modeleLabel(r.modele_id)}</td>
                 <td>{r.date_acquisition ?? "—"}</td>
                 <td>
-                  <span className={`badge etat-${r.etat}`}>{etatLabel(r.etat)}</span>
+                  {canWriteReseau ? (
+                    <select
+                      className="inline-select"
+                      value={r.etat}
+                      onChange={(e) => changeEtat(r, e.target.value)}
+                    >
+                      {ETATS.map((e) => (
+                        <option key={e} value={e}>
+                          {etatLabel(e)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className={`badge etat-${r.etat}`}>{etatLabel(r.etat)}</span>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="empty-hint padded">Aucun réfrigérateur.</p>}
+        {filtered.length === 0 && <p className="empty-hint padded">Aucun réfrigérateur.</p>}
       </div>
 
       {open && (
@@ -164,10 +234,11 @@ export function FrigosPage() {
                 value={form.etat}
                 onChange={(e) => setForm({ ...form, etat: e.target.value })}
               >
-                <option value="FONCTIONNEL">Fonctionnel</option>
-                <option value="EN_MAINTENANCE">Maintenance</option>
-                <option value="EN_PANNE">En panne</option>
-                <option value="HORS_SERVICE">Hors service</option>
+                {ETATS.map((e) => (
+                  <option key={e} value={e}>
+                    {etatLabel(e)}
+                  </option>
+                ))}
               </select>
             </label>
             <button type="submit" className="btn-primary" disabled={busy}>

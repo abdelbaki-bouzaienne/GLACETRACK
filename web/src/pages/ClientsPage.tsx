@@ -1,5 +1,6 @@
-import { FormEvent, useEffect, useState } from "react";
-import { RevendeurDetaille, createClient, fetchClients } from "../api";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { RevendeurDetaille, createClient, fetchClients, patchClient } from "../api";
+import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
 const empty = {
@@ -12,8 +13,10 @@ const empty = {
 };
 
 export function ClientsPage() {
-  const { token, canWriteMaster } = useSession();
+  const { token, canWriteReseau } = useSession();
   const [rows, setRows] = useState<RevendeurDetaille[]>([]);
+  const [q, setQ] = useState("");
+  const [actif, setActif] = useState("");
   const [form, setForm] = useState(empty);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +29,18 @@ export function ClientsPage() {
   useEffect(() => {
     reload().catch((e) => setError(e instanceof Error ? e.message : "Erreur"));
   }, [token]);
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (actif === "1" && !r.actif) return false;
+      if (actif === "0" && r.actif) return false;
+      if (!needle) return true;
+      return [r.code, r.raison_sociale, r.responsable, r.telephone, r.email]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(needle));
+    });
+  }, [rows, q, actif]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -50,24 +65,50 @@ export function ClientsPage() {
     }
   }
 
+  async function toggleActif(r: RevendeurDetaille) {
+    if (!canWriteReseau) return;
+    try {
+      await patchClient(token, r.id, { actif: !r.actif });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Mise à jour impossible");
+    }
+  }
+
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <p className="eyebrow">Clients</p>
           <h2>Revendeurs détaillants</h2>
-          <p className="lede">Commerces rattachés aux points de vente de votre périmètre.</p>
+          <p className="lede">
+            Clients du réseau — CRUD par le revendeur gros (périmètre RLS).
+          </p>
         </div>
-        {canWriteMaster && (
+        {canWriteReseau && (
           <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
             Nouveau client
           </button>
         )}
       </header>
       {error && <div className="error banner">{error}</div>}
-      {!canWriteMaster && (
-        <p className="hint-bar">Lecture seule — création réservée à la société (RLS).</p>
-      )}
+
+      <FilterBar resultCount={filtered.length} resultLabel="clients">
+        <FilterField label="Recherche">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Code, nom, responsable…"
+          />
+        </FilterField>
+        <FilterField label="Statut">
+          <select value={actif} onChange={(e) => setActif(e.target.value)}>
+            <option value="">Tous</option>
+            <option value="1">Actifs</option>
+            <option value="0">Inactifs</option>
+          </select>
+        </FilterField>
+      </FilterBar>
 
       <div className="table-wrap">
         <table className="data-table">
@@ -81,18 +122,28 @@ export function ClientsPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {filtered.map((r) => (
               <tr key={r.id}>
                 <td className="mono">{r.code}</td>
                 <td>{r.raison_sociale}</td>
                 <td>{r.responsable ?? "—"}</td>
                 <td>{r.telephone ?? "—"}</td>
-                <td>{r.actif ? "Actif" : "Inactif"}</td>
+                <td>
+                  {canWriteReseau ? (
+                    <button type="button" className="btn-link" onClick={() => toggleActif(r)}>
+                      {r.actif ? "Actif" : "Inactif"}
+                    </button>
+                  ) : r.actif ? (
+                    "Actif"
+                  ) : (
+                    "Inactif"
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="empty-hint padded">Aucun client.</p>}
+        {filtered.length === 0 && <p className="empty-hint padded">Aucun client.</p>}
       </div>
 
       {open && (

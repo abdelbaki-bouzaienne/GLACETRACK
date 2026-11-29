@@ -2,18 +2,21 @@ import { NavLink, Outlet } from "react-router-dom";
 import { profilLabel } from "../auth";
 import { useSession } from "../session";
 
-const NAV = [
-  { to: "/", label: "Dashboard", end: true },
-  { to: "/carte", label: "Carte" },
-  { to: "/clients", label: "Clients" },
-  { to: "/points-vente", label: "Points de vente" },
-  { to: "/frigos", label: "Réfrigérateurs" },
-  { to: "/affectations", label: "Affectations" },
-  { to: "/reclamations", label: "Réclamations" },
-];
-
 export function AppShell() {
-  const { user, logout, estGros, canWriteMaster } = useSession();
+  const { user, logout, estGros, canWriteSociete, canWriteReseau } = useSession();
+
+  const nav = [
+    { to: "/", label: "Dashboard", end: true, show: true },
+    { to: "/carte", label: "Carte", show: true },
+    { to: "/clients", label: "Clients", show: true },
+    { to: "/points-vente", label: "Points de vente", show: true },
+    { to: "/frigos", label: "Réfrigérateurs", show: true },
+    { to: "/affectations", label: "Affectations", show: true },
+    { to: "/reclamations", label: "Réclamations", show: true },
+    { to: "/revendeurs-gros", label: "Revendeurs gros", show: canWriteSociete },
+    { to: "/techniciens", label: "Techniciens", show: canWriteSociete },
+    { to: "/interventions", label: "Interventions", show: canWriteSociete },
+  ];
 
   return (
     <div className="shell">
@@ -23,18 +26,20 @@ export function AppShell() {
           <h1 className="brand">GLACETRACK</h1>
         </div>
         <nav className="sidebar-nav" aria-label="Navigation principale">
-          {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                isActive ? "nav-link active" : "nav-link"
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {nav
+            .filter((item) => item.show)
+            .map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  isActive ? "nav-link active" : "nav-link"
+                }
+              >
+                {item.label}
+              </NavLink>
+            ))}
         </nav>
         <div className="sidebar-foot">
           <div className="user-chip">
@@ -42,10 +47,12 @@ export function AppShell() {
             <span>{user ? profilLabel(user.profil) : ""}</span>
             <span className="scope-hint">
               {estGros
-                ? "Périmètre RLS · votre réseau"
-                : canWriteMaster
-                  ? "Vue société · écriture maître"
-                  : "Lecture"}
+                ? "CRUD réseau · validation pannes"
+                : canWriteSociete
+                  ? "Société · gros, tech, interventions"
+                  : canWriteReseau
+                    ? "Gestion réseau"
+                    : "Lecture"}
             </span>
           </div>
           <button type="button" className="btn-ghost" onClick={logout}>

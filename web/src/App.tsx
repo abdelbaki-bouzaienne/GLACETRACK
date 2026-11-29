@@ -5,9 +5,12 @@ import { CartePage } from "./pages/CartePage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { DashboardPage } from "./pages/Dashboard";
 import { FrigosPage } from "./pages/FrigosPage";
+import { InterventionsPage } from "./pages/InterventionsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PointsVentePage } from "./pages/PointsVentePage";
 import { ReclamationsPage } from "./pages/ReclamationsPage";
+import { RevendeursGrosPage } from "./pages/RevendeursGrosPage";
+import { TechniciensPage } from "./pages/TechniciensPage";
 import { SessionProvider, useSession } from "./session";
 
 function PrivateRoutes() {
@@ -23,6 +26,9 @@ function PrivateRoutes() {
         <Route path="frigos" element={<FrigosPage />} />
         <Route path="affectations" element={<AffectationsPage />} />
         <Route path="reclamations" element={<ReclamationsPage />} />
+        <Route path="revendeurs-gros" element={<RevendeursGrosPage />} />
+        <Route path="techniciens" element={<TechniciensPage />} />
+        <Route path="interventions" element={<InterventionsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

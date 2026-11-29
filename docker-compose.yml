@@ -19,6 +19,7 @@ services:
       - ./db/init/45_referentiel_tn.sh:/docker-entrypoint-initdb.d/45_referentiel_tn.sh:ro
       - ./db/init/46_bridge_tn_geo_vers_glace.sql:/docker-entrypoint-initdb.d/46_bridge_tn_geo_vers_glace.sql:ro
       - ./db/init/47_seed_tn_geo_echantillon.sql:/docker-entrypoint-initdb.d/47_seed_tn_geo_echantillon.sql:ro
+      - ./db/init/48_rls_gestion_reseaux.sql:/docker-entrypoint-initdb.d/48_rls_gestion_reseaux.sql:ro
       - ./db/init/50_seed_demo.sql:/docker-entrypoint-initdb.d/50_seed_demo.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d glacetrack"]

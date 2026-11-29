@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from ..db import acquire_with_context, pool_for_profil
-from ..deps import CurrentUser, get_current_user, require_societe
+from ..deps import CurrentUser, get_current_user, require_gros_or_societe, require_societe
 from ..schemas import (
     DelegationOut,
     GouvernoratOut,
@@ -16,6 +16,7 @@ from ..schemas import (
     PointVenteUpdate,
     RevendeurDetailleCreate,
     RevendeurDetailleOut,
+    RevendeurDetailleUpdate,
     RevendeurGrosCreate,
     RevendeurGrosOut,
     VilleCreate,
@@ -193,7 +194,8 @@ async def list_revendeurs_detailles(user: Annotated[CurrentUser, Depends(get_cur
     ) as conn:
         rows = await conn.fetch(
             """
-            SELECT id, code, raison_sociale, responsable, adresse, telephone, email, actif
+            SELECT id, code, raison_sociale, responsable, adresse, telephone, email, actif,
+                   revendeur_gros_id
             FROM revendeur_detaille ORDER BY code
             """
         )
@@ -202,15 +204,22 @@ async def list_revendeurs_detailles(user: Annotated[CurrentUser, Depends(get_cur
 
 @router.post("/revendeurs-detailles", response_model=RevendeurDetailleOut, status_code=201)
 async def create_revendeur_detaille(
-    body: RevendeurDetailleCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+    body: RevendeurDetailleCreate,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
 ):
-    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+    gros_id = user.revendeur_gros_id if user.est_gros else body.revendeur_gros_id
+    if user.est_gros and gros_id is None:
+        raise HTTPException(400, "revendeur_gros_id manquant pour le profil gros")
+    async with acquire_with_context(
+        _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
+    ) as conn:
         row = await conn.fetchrow(
             """
             INSERT INTO revendeur_detaille
-              (code, raison_sociale, responsable, adresse, telephone, email)
-            VALUES ($1,$2,$3,$4,$5,$6)
-            RETURNING id, code, raison_sociale, responsable, adresse, telephone, email, actif
+              (code, raison_sociale, responsable, adresse, telephone, email, revendeur_gros_id)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)
+            RETURNING id, code, raison_sociale, responsable, adresse, telephone, email, actif,
+                      revendeur_gros_id
             """,
             body.code,
             body.raison_sociale,
@@ -218,6 +227,50 @@ async def create_revendeur_detaille(
             body.adresse,
             body.telephone,
             body.email,
+            gros_id,
+        )
+    return RevendeurDetailleOut(**dict(row))
+
+
+@router.patch("/revendeurs-detailles/{client_id}", response_model=RevendeurDetailleOut)
+async def update_revendeur_detaille(
+    client_id: UUID,
+    body: RevendeurDetailleUpdate,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+):
+    async with acquire_with_context(
+        _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
+    ) as conn:
+        cur = await conn.fetchrow(
+            "SELECT id FROM revendeur_detaille WHERE id = $1", client_id
+        )
+        if cur is None:
+            raise HTTPException(404, "Client introuvable")
+        fields, args, n = [], [client_id], 2
+        for col, val in [
+            ("raison_sociale", body.raison_sociale),
+            ("responsable", body.responsable),
+            ("adresse", body.adresse),
+            ("telephone", body.telephone),
+            ("email", body.email),
+            ("actif", body.actif),
+        ]:
+            if val is not None:
+                fields.append(f"{col} = ${n}")
+                args.append(val)
+                n += 1
+        if not fields:
+            raise HTTPException(400, "Aucune modification")
+        await conn.execute(
+            f"UPDATE revendeur_detaille SET {', '.join(fields)} WHERE id = $1", *args
+        )
+        row = await conn.fetchrow(
+            """
+            SELECT id, code, raison_sociale, responsable, adresse, telephone, email, actif,
+                   revendeur_gros_id
+            FROM revendeur_detaille WHERE id = $1
+            """,
+            client_id,
         )
     return RevendeurDetailleOut(**dict(row))
 
@@ -246,10 +299,13 @@ async def get_point_vente(
 
 @router.post("/points-vente", response_model=PointVenteOut, status_code=201)
 async def create_point_vente(
-    body: PointVenteCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+    body: PointVenteCreate,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
 ):
     pv_id = body.id or uuid4()
-    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+    async with acquire_with_context(
+        _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
+    ) as conn:
         if body.position:
             await conn.execute(
                 """
@@ -299,9 +355,11 @@ async def create_point_vente(
 async def update_point_vente(
     pv_id: UUID,
     body: PointVenteUpdate,
-    user: Annotated[CurrentUser, Depends(require_societe)],
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
 ):
-    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+    async with acquire_with_context(
+        _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
+    ) as conn:
         cur = await conn.fetchrow(
             "SELECT version FROM point_vente WHERE id = $1", pv_id
         )

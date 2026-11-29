@@ -120,6 +120,7 @@ class RevendeurDetailleOut(OrmModel):
     telephone: str | None = None
     email: str | None = None
     actif: bool = True
+    revendeur_gros_id: UUID | None = None
 
 
 class RevendeurDetailleCreate(BaseModel):
@@ -129,6 +130,16 @@ class RevendeurDetailleCreate(BaseModel):
     adresse: str | None = None
     telephone: str | None = None
     email: str | None = None
+    revendeur_gros_id: UUID | None = None
+
+
+class RevendeurDetailleUpdate(BaseModel):
+    raison_sociale: str | None = None
+    responsable: str | None = None
+    adresse: str | None = None
+    telephone: str | None = None
+    email: str | None = None
+    actif: bool | None = None
 
 
 class GeoPoint(BaseModel):
@@ -195,6 +206,7 @@ class RefrigerateurOut(OrmModel):
     updated_at: datetime | None = None
     version: int = 1
     qr_payload: str | None = None
+    revendeur_gros_id: UUID | None = None
 
 
 class RefrigerateurCreate(BaseModel):
@@ -203,6 +215,12 @@ class RefrigerateurCreate(BaseModel):
     date_acquisition: date | None = None
     etat: str = "FONCTIONNEL"
     id: UUID | None = None
+    revendeur_gros_id: UUID | None = None
+
+
+class RefrigerateurUpdate(BaseModel):
+    etat: str | None = None
+    version: int
 
 
 class AffectationOut(OrmModel):
@@ -276,6 +294,10 @@ class ReclamationUpdate(BaseModel):
     priorite: str | None = None
     date_resolution: datetime | None = None
     version: int
+
+
+class ReclamationValider(BaseModel):
+    motif: str | None = None
 
 
 class InterventionCreate(BaseModel):
