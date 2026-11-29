@@ -4,12 +4,11 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { CartePointVente } from "./api";
 import { fetchRoute } from "./api";
 import { EMPTY_FILTERS, filterPointsVente, MapFilters, uniqueOptions } from "./filters";
+import { DevicePosition, GeolocationError, getDevicePosition } from "./geolocation";
 
 type Props = {
   pointsVente: CartePointVente[];
 };
-
-type LonLat = { lon: number; lat: number; label: string };
 
 function etatLabel(etat: string): string {
   if (etat === "FONCTIONNEL") return "Fonctionnel";
@@ -58,10 +57,9 @@ export function ParcMap({ pointsVente }: Props) {
   const [ready, setReady] = useState(false);
   const [filters, setFilters] = useState<MapFilters>(EMPTY_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [routeMode, setRouteMode] = useState(false);
-  const [routeFrom, setRouteFrom] = useState<LonLat | null>(null);
-  const [routeTo, setRouteTo] = useState<LonLat | null>(null);
+  const [userPos, setUserPos] = useState<DevicePosition | null>(null);
   const [routeInfo, setRouteInfo] = useState<string | null>(null);
+  const [routeError, setRouteError] = useState<string | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
 
   const filtered = useMemo(
@@ -228,6 +226,32 @@ export function ParcMap({ pointsVente }: Props) {
         },
       });
 
+      map.addSource("user-pos", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "user-pos-halo",
+        type: "circle",
+        source: "user-pos",
+        paint: {
+          "circle-radius": 14,
+          "circle-color": "#0f6e7c",
+          "circle-opacity": 0.2,
+        },
+      });
+      map.addLayer({
+        id: "user-pos-dot",
+        type: "circle",
+        source: "user-pos",
+        paint: {
+          "circle-radius": 7,
+          "circle-color": "#0f6e7c",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#fff",
+        },
+      });
+
       setReady(true);
     });
 
@@ -299,12 +323,35 @@ export function ParcMap({ pointsVente }: Props) {
     }
   }, [selectedId, pointsVente, ready, filtered]);
 
-  async function tracerItineraire() {
-    if (!routeFrom || !routeTo || !mapRef.current) return;
+  function setUserPosOnMap(pos: DevicePosition) {
+    setUserPos(pos);
+    const map = mapRef.current;
+    if (!map?.getSource("user-pos")) return;
+    (map.getSource("user-pos") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: {},
+          geometry: { type: "Point", coordinates: [pos.lon, pos.lat] },
+        },
+      ],
+    });
+  }
+
+  /** Départ = GPS appareil, arrivée = PdV sélectionné (OSRM). */
+  async function itineraryToSelected(pv: CartePointVente) {
+    if (!mapRef.current) return;
     setRouteBusy(true);
     setRouteInfo(null);
+    setRouteError(null);
     try {
-      const route = await fetchRoute(routeFrom, routeTo);
+      const pos = await getDevicePosition();
+      setUserPosOnMap(pos);
+      const route = await fetchRoute(
+        { lon: pos.lon, lat: pos.lat },
+        { lon: pv.lon, lat: pv.lat }
+      );
       const source = mapRef.current.getSource("route") as GeoJSONSource;
       source.setData({
         type: "FeatureCollection",
@@ -319,21 +366,28 @@ export function ParcMap({ pointsVente }: Props) {
       const bounds = new LngLatBounds();
       route.coordinates.forEach((c) => bounds.extend(c as [number, number]));
       mapRef.current.fitBounds(bounds, { padding: 60, duration: 800 });
+      const acc =
+        pos.accuracy_m != null ? ` (±${Math.round(pos.accuracy_m)} m)` : "";
       setRouteInfo(
-        `${routeFrom.label} → ${routeTo.label} · ${formatKm(route.distance_m)} · ${formatMin(route.duration_s)}`
+        `Ma position${acc} → ${pv.nom} · ${formatKm(route.distance_m)} · ${formatMin(route.duration_s)}`
       );
     } catch (err) {
-      setRouteInfo(err instanceof Error ? err.message : "Itinéraire impossible");
+      const msg =
+        err instanceof GeolocationError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Itinéraire impossible";
+      setRouteError(msg);
+      setRouteInfo(null);
     } finally {
       setRouteBusy(false);
     }
   }
 
   function clearRoute() {
-    setRouteFrom(null);
-    setRouteTo(null);
     setRouteInfo(null);
-    setRouteMode(false);
+    setRouteError(null);
     const map = mapRef.current;
     if (map?.getSource("route")) {
       (map.getSource("route") as GeoJSONSource).setData({
@@ -341,21 +395,6 @@ export function ParcMap({ pointsVente }: Props) {
         features: [],
       });
     }
-  }
-
-  function pickForRoute(pv: CartePointVente) {
-    const point: LonLat = { lon: pv.lon, lat: pv.lat, label: pv.nom };
-    if (!routeFrom) {
-      setRouteFrom(point);
-      return;
-    }
-    if (!routeTo) {
-      setRouteTo(point);
-      return;
-    }
-    setRouteFrom(point);
-    setRouteTo(null);
-    setRouteInfo(null);
   }
 
   function setFilter<K extends keyof MapFilters>(key: K, value: MapFilters[K]) {
@@ -408,18 +447,14 @@ export function ParcMap({ pointsVente }: Props) {
           <option value="EN_MAINTENANCE">Avec frigo en maintenance</option>
           <option value="EN_PANNE">Avec frigo en panne</option>
         </select>
-        <button
-          type="button"
-          className={routeMode ? "btn-route active" : "btn-route"}
-          onClick={() => {
-            if (routeMode) clearRoute();
-            else setRouteMode(true);
-          }}
-        >
-          {routeMode ? "Annuler itinéraire" : "Itinéraire"}
-        </button>
+        {(routeInfo || routeError) && (
+          <button type="button" className="btn-route active" onClick={clearRoute}>
+            Effacer itinéraire
+          </button>
+        )}
         <span className="filter-count">
           {filtered.length} PdV · {filtered.reduce((n, p) => n + p.nb_total, 0)} frigos
+          {userPos ? " · GPS OK" : ""}
         </span>
       </div>
 
@@ -478,29 +513,25 @@ export function ParcMap({ pointsVente }: Props) {
                   </li>
                 ))}
               </ul>
-              {routeMode && (
-                <div className="route-actions">
-                  <button type="button" onClick={() => pickForRoute(selected)}>
-                    {!routeFrom
-                      ? "Définir comme départ"
-                      : !routeTo
-                        ? "Définir comme arrivée"
-                        : "Redéfinir départ"}
-                  </button>
-                  {routeFrom && routeTo && (
-                    <button type="button" disabled={routeBusy} onClick={() => void tracerItineraire()}>
-                      {routeBusy ? "Calcul…" : "Tracer le trajet"}
-                    </button>
-                  )}
-                </div>
-              )}
+              <div className="route-actions">
+                <button
+                  type="button"
+                  disabled={routeBusy}
+                  onClick={() => void itineraryToSelected(selected)}
+                >
+                  {routeBusy ? "Localisation / calcul…" : "Itinéraire depuis ma position"}
+                </button>
+                <p className="route-hint">
+                  Départ = GPS de cet appareil · Arrivée = ce point de vente (OSRM).
+                </p>
+              </div>
             </>
           ) : (
             <div className="detail-empty">
               <h2>Réseau de points de vente</h2>
               <p>
-                Cliquez un marqueur ou une ligne ci-dessous. En zoom arrière, les PdV proches sont
-                agrégés — le marqueur reste à sa position GPS (panneau latéral).
+                Cliquez un marqueur ou une ligne ci-dessous. L’itinéraire part de votre position
+                GPS vers le PdV choisi.
               </p>
               <ul className="pdv-quicklist">
                 {filtered.slice(0, 12).map((pv) => (
@@ -515,25 +546,9 @@ export function ParcMap({ pointsVente }: Props) {
                   </li>
                 ))}
               </ul>
-              {routeMode && (
-                <p className="route-hint">
-                  Mode itinéraire : ouvrez un PdV puis choisissez départ / arrivée.
-                  {routeFrom ? (
-                    <>
-                      <br />
-                      Départ : <strong>{routeFrom.label}</strong>
-                    </>
-                  ) : null}
-                  {routeTo ? (
-                    <>
-                      <br />
-                      Arrivée : <strong>{routeTo.label}</strong>
-                    </>
-                  ) : null}
-                </p>
-              )}
             </div>
           )}
+          {routeError && <p className="route-error">{routeError}</p>}
           {routeInfo && <p className="route-info">{routeInfo}</p>}
         </aside>
 

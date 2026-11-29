@@ -404,6 +404,23 @@ button {
   font-weight: 600;
 }
 
+.route-error {
+  margin-top: 0.85rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 3px;
+  background: rgba(163, 59, 43, 0.1);
+  color: var(--bad);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.route-actions .route-hint {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  font-size: 0.8rem;
+}
+
 .legend {
   position: absolute;
   z-index: 2;
