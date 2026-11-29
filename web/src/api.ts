@@ -14,6 +14,15 @@ export type Utilisateur = {
   profil: string;
 };
 
+export type CarteFrigo = {
+  refrigerateur_id: string;
+  numero_serie: string;
+  etat: string;
+  marque?: string;
+  modele?: string;
+  volume_litres?: number;
+};
+
 export type CartePoint = {
   refrigerateur_id: string;
   numero_serie: string;
@@ -26,6 +35,41 @@ export type CartePoint = {
   marque?: string;
   modele?: string;
   volume_litres?: number;
+  zone_id?: string | null;
+  zone_code?: string | null;
+  zone_nom?: string | null;
+  ville_id?: string | null;
+  ville_nom?: string | null;
+  revendeur_gros_id?: string | null;
+  revendeur_gros_code?: string | null;
+  revendeur_gros_nom?: string | null;
+  revendeur_detaille_id?: string | null;
+  revendeur_detaille_nom?: string | null;
+};
+
+export type CartePointVente = {
+  point_vente_id: string;
+  code: string;
+  nom: string;
+  type_point_vente?: string | null;
+  adresse?: string | null;
+  lon: number;
+  lat: number;
+  zone_id?: string | null;
+  zone_code?: string | null;
+  zone_nom?: string | null;
+  ville_id?: string | null;
+  ville_nom?: string | null;
+  revendeur_gros_id?: string | null;
+  revendeur_gros_code?: string | null;
+  revendeur_gros_nom?: string | null;
+  revendeur_detaille_id?: string | null;
+  revendeur_detaille_nom?: string | null;
+  nb_fonctionnel: number;
+  nb_maintenance: number;
+  nb_panne: number;
+  nb_total: number;
+  refrigerateurs: CarteFrigo[];
 };
 
 export type LoginResult = {
@@ -44,9 +88,6 @@ async function readError(r: Response): Promise<string> {
     if (typeof data?.detail === "string") return data.detail;
   } catch {
     /* ignore */
-  }
-  if (r.status === 0 || r.type === "opaque") {
-    return "Réseau / CORS : impossible de joindre l'API";
   }
   return `Erreur HTTP ${r.status}`;
 }
@@ -75,17 +116,44 @@ export async function login(identifiant: string, motDePasse: string): Promise<Lo
 }
 
 export async function fetchCarteParc(token: string): Promise<CartePoint[]> {
-  let r: Response;
-  try {
-    r = await fetch(apiUrl("/api/carte/parc"), {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-  } catch {
-    throw new Error("Impossible de charger la carte (réseau)");
-  }
+  const r = await fetch(apiUrl("/api/carte/parc"), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
   if (r.status === 401) throw new Error("Session expirée");
   if (!r.ok) throw new Error(await readError(r));
   return r.json();
+}
+
+export async function fetchCartePointsVente(token: string): Promise<CartePointVente[]> {
+  const r = await fetch(apiUrl("/api/carte/points-vente"), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (r.status === 401) throw new Error("Session expirée");
+  if (!r.ok) throw new Error(await readError(r));
+  return r.json();
+}
+
+/** Itinéraire voiture via OSRM public (open). */
+export async function fetchRoute(
+  from: { lon: number; lat: number },
+  to: { lon: number; lat: number }
+): Promise<{ coordinates: [number, number][]; distance_m: number; duration_s: number }> {
+  const url =
+    `https://router.project-osrm.org/route/v1/driving/` +
+    `${from.lon},${from.lat};${to.lon},${to.lat}` +
+    `?overview=full&geometries=geojson`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("Itinéraire OSRM indisponible");
+  const data = await r.json();
+  const route = data.routes?.[0];
+  if (!route?.geometry?.coordinates?.length) {
+    throw new Error("Aucun itinéraire trouvé");
+  }
+  return {
+    coordinates: route.geometry.coordinates as [number, number][],
+    distance_m: route.distance,
+    duration_s: route.duration,
+  };
 }
 
 export function authHeaders(token: string): HeadersInit {

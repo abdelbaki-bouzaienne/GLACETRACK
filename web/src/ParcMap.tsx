@@ -1,82 +1,556 @@
-import { useEffect, useRef } from "react";
-import maplibregl from "maplibre-gl";
+import { useEffect, useMemo, useRef, useState } from "react";
+import maplibregl, { GeoJSONSource, LngLatBounds, Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { CartePoint } from "./api";
+import type { CartePointVente } from "./api";
+import { fetchRoute } from "./api";
+import { EMPTY_FILTERS, filterPointsVente, MapFilters, uniqueOptions } from "./filters";
 
-function colorForEtat(etat: string): string {
-  if (etat === "FONCTIONNEL") return "#2f7d4a";
-  if (etat === "EN_MAINTENANCE") return "#b8860b";
-  return "#a33b2b";
+type Props = {
+  pointsVente: CartePointVente[];
+};
+
+type LonLat = { lon: number; lat: number; label: string };
+
+function etatLabel(etat: string): string {
+  if (etat === "FONCTIONNEL") return "Fonctionnel";
+  if (etat === "EN_MAINTENANCE") return "Maintenance";
+  if (etat === "EN_PANNE") return "En panne";
+  if (etat === "HORS_SERVICE") return "Hors service";
+  return etat;
 }
 
-export function ParcMap({ points }: { points: CartePoint[] }) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<maplibregl.Map | null>(null);
+function formatKm(m: number): string {
+  return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
+}
 
+function formatMin(s: number): string {
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+function toFeatureCollection(items: CartePointVente[]): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: items.map((pv) => ({
+      type: "Feature",
+      id: pv.point_vente_id,
+      geometry: { type: "Point", coordinates: [pv.lon, pv.lat] },
+      properties: {
+        id: pv.point_vente_id,
+        code: pv.code,
+        nom: pv.nom,
+        nb_total: pv.nb_total,
+        nb_fonctionnel: pv.nb_fonctionnel,
+        nb_maintenance: pv.nb_maintenance,
+        nb_panne: pv.nb_panne,
+        zone_nom: pv.zone_nom ?? "",
+        // Couleur dominante selon l'état le plus critique
+        severity: pv.nb_panne > 0 ? 2 : pv.nb_maintenance > 0 ? 1 : 0,
+      },
+    })),
+  };
+}
+
+export function ParcMap({ pointsVente }: Props) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const [ready, setReady] = useState(false);
+  const [filters, setFilters] = useState<MapFilters>(EMPTY_FILTERS);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [routeMode, setRouteMode] = useState(false);
+  const [routeFrom, setRouteFrom] = useState<LonLat | null>(null);
+  const [routeTo, setRouteTo] = useState<LonLat | null>(null);
+  const [routeInfo, setRouteInfo] = useState<string | null>(null);
+  const [routeBusy, setRouteBusy] = useState(false);
+
+  const filtered = useMemo(
+    () => filterPointsVente(pointsVente, filters),
+    [pointsVente, filters]
+  );
+  const selected = useMemo(
+    () => filtered.find((p) => p.point_vente_id === selectedId) ?? null,
+    [filtered, selectedId]
+  );
+
+  const zones = useMemo(
+    () => uniqueOptions(pointsVente, "zone_id", "zone_nom"),
+    [pointsVente]
+  );
+  const villes = useMemo(() => {
+    const base = filters.zoneId
+      ? pointsVente.filter((p) => p.zone_id === filters.zoneId)
+      : pointsVente;
+    return uniqueOptions(base, "ville_id", "ville_nom");
+  }, [pointsVente, filters.zoneId]);
+  const revendeurs = useMemo(
+    () => uniqueOptions(pointsVente, "revendeur_gros_id", "revendeur_gros_nom"),
+    [pointsVente]
+  );
+
+  // Init carte
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
-
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: "https://demotiles.maplibre.org/style.json",
+      style: {
+        version: 8,
+        sources: {
+          osm: {
+            type: "raster",
+            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            attribution: "© OpenStreetMap",
+            maxzoom: 19,
+          },
+        },
+        layers: [{ id: "osm", type: "raster", source: "osm" }],
+      },
       center: [10.3, 36.65],
       zoom: 8.2,
     });
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "top-right");
-    mapRef.current = map;
+    map.addControl(new maplibregl.ScaleControl({ maxWidth: 120 }), "bottom-left");
 
+    map.on("load", () => {
+      map.addSource("pdv", {
+        type: "geojson",
+        data: toFeatureCollection([]),
+        promoteId: "id",
+        cluster: true,
+        clusterMaxZoom: 12,
+        clusterRadius: 48,
+        clusterProperties: {
+          sum_total: ["+", ["get", "nb_total"]],
+          sum_panne: ["+", ["get", "nb_panne"]],
+        },
+      });
+
+      map.addLayer({
+        id: "pdv-clusters",
+        type: "circle",
+        source: "pdv",
+        filter: ["has", "point_count"],
+        paint: {
+          "circle-color": [
+            "case",
+            [">", ["get", "sum_panne"], 0],
+            "#a33b2b",
+            "#0f6e7c",
+          ],
+          "circle-radius": ["step", ["get", "point_count"], 18, 3, 22, 6, 28],
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#fff",
+          "circle-opacity": 0.92,
+        },
+      });
+
+      map.addLayer({
+        id: "pdv-cluster-count",
+        type: "symbol",
+        source: "pdv",
+        filter: ["has", "point_count"],
+        layout: {
+          "text-field": ["concat", ["to-string", ["get", "point_count"]], " PdV"],
+          "text-size": 11,
+        },
+        paint: { "text-color": "#fff" },
+      });
+
+      map.addLayer({
+        id: "pdv-hit",
+        type: "circle",
+        source: "pdv",
+        filter: ["!", ["has", "point_count"]],
+        paint: {
+          "circle-radius": 22,
+          "circle-color": "#000",
+          "circle-opacity": 0,
+        },
+      });
+
+      map.addLayer({
+        id: "pdv-points",
+        type: "circle",
+        source: "pdv",
+        filter: ["!", ["has", "point_count"]],
+        paint: {
+          "circle-color": [
+            "match",
+            ["get", "severity"],
+            2,
+            "#a33b2b",
+            1,
+            "#b8860b",
+            "#2f7d4a",
+          ],
+          "circle-radius": 14,
+          "circle-stroke-width": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false],
+            3,
+            2,
+          ],
+          "circle-stroke-color": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false],
+            "#1a2332",
+            "#fff",
+          ],
+        },
+      });
+
+      map.addLayer({
+        id: "pdv-labels",
+        type: "symbol",
+        source: "pdv",
+        filter: ["!", ["has", "point_count"]],
+        layout: {
+          "text-field": ["to-string", ["get", "nb_total"]],
+          "text-size": 11,
+          "text-allow-overlap": true,
+        },
+        paint: { "text-color": "#fff" },
+      });
+
+      map.addSource("route", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "route-line",
+        type: "line",
+        source: "route",
+        paint: {
+          "line-color": "#0f6e7c",
+          "line-width": 4,
+          "line-opacity": 0.85,
+        },
+      });
+
+      setReady(true);
+    });
+
+    map.on("click", "pdv-clusters", async (e) => {
+      const features = map.queryRenderedFeatures(e.point, { layers: ["pdv-clusters"] });
+      const clusterId = features[0]?.properties?.cluster_id;
+      const source = map.getSource("pdv") as GeoJSONSource;
+      if (clusterId == null) return;
+      const zoom = await source.getClusterExpansionZoom(clusterId);
+      const coords = (features[0].geometry as GeoJSON.Point).coordinates as [number, number];
+      map.easeTo({ center: coords, zoom });
+    });
+
+    const onPointClick = (e: MapMouseEvent) => {
+      const f = map.queryRenderedFeatures(e.point, {
+        layers: ["pdv-hit", "pdv-points"],
+      })[0];
+      if (!f?.properties?.id) return;
+      e.originalEvent.stopPropagation();
+      setSelectedId(String(f.properties.id));
+    };
+    map.on("click", "pdv-hit", onPointClick);
+    map.on("click", "pdv-points", onPointClick);
+    for (const layer of ["pdv-hit", "pdv-points", "pdv-clusters"]) {
+      map.on("mouseenter", layer, () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", layer, () => {
+        map.getCanvas().style.cursor = "";
+      });
+    }
+
+    mapRef.current = map;
     return () => {
       map.remove();
       mapRef.current = null;
+      setReady(false);
     };
   }, []);
 
+  // Mettre à jour les données filtrées
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !ready) return;
+    const source = map.getSource("pdv") as GeoJSONSource | undefined;
+    if (!source) return;
+    source.setData(toFeatureCollection(filtered));
 
-    const markers: maplibregl.Marker[] = [];
-    const add = () => {
-      for (const p of points) {
-        const el = document.createElement("div");
-        el.style.width = "14px";
-        el.style.height = "14px";
-        el.style.borderRadius = "50%";
-        el.style.background = colorForEtat(p.etat);
-        el.style.border = "2px solid #fff";
-        el.style.boxShadow = "0 2px 6px rgba(0,0,0,0.25)";
-        el.style.cursor = "pointer";
-        el.style.transition = "transform 0.2s ease";
-        el.onmouseenter = () => {
-          el.style.transform = "scale(1.35)";
-        };
-        el.onmouseleave = () => {
-          el.style.transform = "scale(1)";
-        };
+    if (filtered.length) {
+      const bounds = new LngLatBounds();
+      filtered.forEach((p) => bounds.extend([p.lon, p.lat]));
+      map.fitBounds(bounds, { padding: 70, maxZoom: 12, duration: 700 });
+    }
+  }, [filtered, ready]);
 
-        const popup = new maplibregl.Popup({ offset: 12 }).setHTML(
-          `<strong>${p.numero_serie}</strong><br/>${p.point_vente_nom}<br/>` +
-            `${p.marque ?? ""} ${p.modele ?? ""} · ${p.volume_litres ?? "?"} L<br/>` +
-            `<em>${p.etat}</em>`
+  // Sélection : feature-state (le marqueur reste à sa position GPS)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    for (const pv of pointsVente) {
+      try {
+        map.setFeatureState(
+          { source: "pdv", id: pv.point_vente_id },
+          { selected: pv.point_vente_id === selectedId }
         );
-        markers.push(
-          new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).setPopup(popup).addTo(map)
-        );
+      } catch {
+        /* feature absente du filtre */
       }
-      if (points.length) {
-        const bounds = new maplibregl.LngLatBounds();
-        points.forEach((p) => bounds.extend([p.lon, p.lat]));
-        map.fitBounds(bounds, { padding: 60, maxZoom: 12, duration: 900 });
-      }
-    };
+    }
+  }, [selectedId, pointsVente, ready, filtered]);
 
-    if (map.isStyleLoaded()) add();
-    else map.once("load", add);
+  async function tracerItineraire() {
+    if (!routeFrom || !routeTo || !mapRef.current) return;
+    setRouteBusy(true);
+    setRouteInfo(null);
+    try {
+      const route = await fetchRoute(routeFrom, routeTo);
+      const source = mapRef.current.getSource("route") as GeoJSONSource;
+      source.setData({
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            properties: {},
+            geometry: { type: "LineString", coordinates: route.coordinates },
+          },
+        ],
+      });
+      const bounds = new LngLatBounds();
+      route.coordinates.forEach((c) => bounds.extend(c as [number, number]));
+      mapRef.current.fitBounds(bounds, { padding: 60, duration: 800 });
+      setRouteInfo(
+        `${routeFrom.label} → ${routeTo.label} · ${formatKm(route.distance_m)} · ${formatMin(route.duration_s)}`
+      );
+    } catch (err) {
+      setRouteInfo(err instanceof Error ? err.message : "Itinéraire impossible");
+    } finally {
+      setRouteBusy(false);
+    }
+  }
 
-    return () => {
-      markers.forEach((m) => m.remove());
-    };
-  }, [points]);
+  function clearRoute() {
+    setRouteFrom(null);
+    setRouteTo(null);
+    setRouteInfo(null);
+    setRouteMode(false);
+    const map = mapRef.current;
+    if (map?.getSource("route")) {
+      (map.getSource("route") as GeoJSONSource).setData({
+        type: "FeatureCollection",
+        features: [],
+      });
+    }
+  }
 
-  return <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />;
+  function pickForRoute(pv: CartePointVente) {
+    const point: LonLat = { lon: pv.lon, lat: pv.lat, label: pv.nom };
+    if (!routeFrom) {
+      setRouteFrom(point);
+      return;
+    }
+    if (!routeTo) {
+      setRouteTo(point);
+      return;
+    }
+    setRouteFrom(point);
+    setRouteTo(null);
+    setRouteInfo(null);
+  }
+
+  function setFilter<K extends keyof MapFilters>(key: K, value: MapFilters[K]) {
+    setFilters((prev) => {
+      const next = { ...prev, [key]: value };
+      if (key === "zoneId") next.villeId = "";
+      return next;
+    });
+  }
+
+  return (
+    <div className="map-shell">
+      <div className="map-filters">
+        <input
+          className="filter-search"
+          placeholder="Rechercher PdV, frigo, ville…"
+          value={filters.q}
+          onChange={(e) => setFilter("q", e.target.value)}
+        />
+        <select value={filters.zoneId} onChange={(e) => setFilter("zoneId", e.target.value)}>
+          <option value="">Toutes les zones</option>
+          {zones.map((z) => (
+            <option key={z.id} value={z.id}>
+              {z.label}
+            </option>
+          ))}
+        </select>
+        <select value={filters.villeId} onChange={(e) => setFilter("villeId", e.target.value)}>
+          <option value="">Toutes les villes</option>
+          {villes.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.label}
+            </option>
+          ))}
+        </select>
+        <select
+          value={filters.revendeurId}
+          onChange={(e) => setFilter("revendeurId", e.target.value)}
+        >
+          <option value="">Tous les revendeurs</option>
+          {revendeurs.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+            </option>
+          ))}
+        </select>
+        <select value={filters.etat} onChange={(e) => setFilter("etat", e.target.value)}>
+          <option value="">Tous les états frigo</option>
+          <option value="FONCTIONNEL">Avec frigo fonctionnel</option>
+          <option value="EN_MAINTENANCE">Avec frigo en maintenance</option>
+          <option value="EN_PANNE">Avec frigo en panne</option>
+        </select>
+        <button
+          type="button"
+          className={routeMode ? "btn-route active" : "btn-route"}
+          onClick={() => {
+            if (routeMode) clearRoute();
+            else setRouteMode(true);
+          }}
+        >
+          {routeMode ? "Annuler itinéraire" : "Itinéraire"}
+        </button>
+        <span className="filter-count">
+          {filtered.length} PdV · {filtered.reduce((n, p) => n + p.nb_total, 0)} frigos
+        </span>
+      </div>
+
+      <div className="map-body">
+        <div ref={containerRef} className="map-canvas" />
+
+        <aside className={`detail-panel ${selected ? "open" : ""}`}>
+          {selected ? (
+            <>
+              <header className="detail-head">
+                <div>
+                  <div className="detail-code">{selected.code}</div>
+                  <h2>{selected.nom}</h2>
+                </div>
+                <button type="button" className="detail-close" onClick={() => setSelectedId(null)}>
+                  ×
+                </button>
+              </header>
+              <p className="detail-meta">
+                {selected.ville_nom ?? "—"} · {selected.zone_nom ?? "—"}
+                <br />
+                {selected.revendeur_gros_nom ?? "Revendeur non rattaché"}
+                {selected.adresse ? (
+                  <>
+                    <br />
+                    {selected.adresse}
+                  </>
+                ) : null}
+              </p>
+              <div className="counters">
+                <div className="counter ok">
+                  <strong>{selected.nb_fonctionnel}</strong>
+                  <span>Fonctionnel</span>
+                </div>
+                <div className="counter warn">
+                  <strong>{selected.nb_maintenance}</strong>
+                  <span>Maintenance</span>
+                </div>
+                <div className="counter bad">
+                  <strong>{selected.nb_panne}</strong>
+                  <span>Panne</span>
+                </div>
+              </div>
+              <h3>Réfrigérateurs ({selected.nb_total})</h3>
+              <ul className="frigo-list">
+                {selected.refrigerateurs.map((f) => (
+                  <li key={f.refrigerateur_id}>
+                    <div>
+                      <strong>{f.numero_serie}</strong>
+                      <div className="muted">
+                        {f.marque} {f.modele}
+                        {f.volume_litres ? ` · ${f.volume_litres} L` : ""}
+                      </div>
+                    </div>
+                    <span className={`badge etat-${f.etat}`}>{etatLabel(f.etat)}</span>
+                  </li>
+                ))}
+              </ul>
+              {routeMode && (
+                <div className="route-actions">
+                  <button type="button" onClick={() => pickForRoute(selected)}>
+                    {!routeFrom
+                      ? "Définir comme départ"
+                      : !routeTo
+                        ? "Définir comme arrivée"
+                        : "Redéfinir départ"}
+                  </button>
+                  {routeFrom && routeTo && (
+                    <button type="button" disabled={routeBusy} onClick={() => void tracerItineraire()}>
+                      {routeBusy ? "Calcul…" : "Tracer le trajet"}
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="detail-empty">
+              <h2>Réseau de points de vente</h2>
+              <p>
+                Cliquez un marqueur ou une ligne ci-dessous. En zoom arrière, les PdV proches sont
+                agrégés — le marqueur reste à sa position GPS (panneau latéral).
+              </p>
+              <ul className="pdv-quicklist">
+                {filtered.slice(0, 12).map((pv) => (
+                  <li key={pv.point_vente_id}>
+                    <button type="button" onClick={() => setSelectedId(pv.point_vente_id)}>
+                      <strong>{pv.nom}</strong>
+                      <span className="muted">
+                        {pv.code} · {pv.nb_total} frigo{pv.nb_total > 1 ? "s" : ""}
+                        {pv.nb_panne ? ` · ${pv.nb_panne} panne` : ""}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {routeMode && (
+                <p className="route-hint">
+                  Mode itinéraire : ouvrez un PdV puis choisissez départ / arrivée.
+                  {routeFrom ? (
+                    <>
+                      <br />
+                      Départ : <strong>{routeFrom.label}</strong>
+                    </>
+                  ) : null}
+                  {routeTo ? (
+                    <>
+                      <br />
+                      Arrivée : <strong>{routeTo.label}</strong>
+                    </>
+                  ) : null}
+                </p>
+              )}
+            </div>
+          )}
+          {routeInfo && <p className="route-info">{routeInfo}</p>}
+        </aside>
+
+        <div className="legend">
+          <strong>Points de vente</strong>
+          <span>
+            <i className="dot ok" /> OK
+          </span>
+          <span>
+            <i className="dot warn" /> Maint.
+          </span>
+          <span>
+            <i className="dot bad" /> Panne
+          </span>
+          <span className="legend-note">Chiffre = nb frigos · clusters au zoom arrière</span>
+        </div>
+      </div>
+    </div>
+  );
 }

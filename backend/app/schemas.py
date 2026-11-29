@@ -493,6 +493,15 @@ class AppareilOut(OrmModel):
 
 
 # ---- Carte ----
+class CarteFrigoOut(BaseModel):
+    refrigerateur_id: UUID
+    numero_serie: str
+    etat: str
+    marque: str | None = None
+    modele: str | None = None
+    volume_litres: int | None = None
+
+
 class CartePointOut(BaseModel):
     refrigerateur_id: UUID
     numero_serie: str
@@ -505,6 +514,41 @@ class CartePointOut(BaseModel):
     marque: str | None = None
     modele: str | None = None
     volume_litres: int | None = None
+    zone_id: UUID | None = None
+    zone_code: str | None = None
+    zone_nom: str | None = None
+    ville_id: UUID | None = None
+    ville_nom: str | None = None
+    revendeur_gros_id: UUID | None = None
+    revendeur_gros_code: str | None = None
+    revendeur_gros_nom: str | None = None
+    revendeur_detaille_id: UUID | None = None
+    revendeur_detaille_nom: str | None = None
+
+
+class CartePointVenteOut(BaseModel):
+    point_vente_id: UUID
+    code: str
+    nom: str
+    type_point_vente: str | None = None
+    adresse: str | None = None
+    lon: float
+    lat: float
+    zone_id: UUID | None = None
+    zone_code: str | None = None
+    zone_nom: str | None = None
+    ville_id: UUID | None = None
+    ville_nom: str | None = None
+    revendeur_gros_id: UUID | None = None
+    revendeur_gros_code: str | None = None
+    revendeur_gros_nom: str | None = None
+    revendeur_detaille_id: UUID | None = None
+    revendeur_detaille_nom: str | None = None
+    nb_fonctionnel: int = 0
+    nb_maintenance: int = 0
+    nb_panne: int = 0
+    nb_total: int = 0
+    refrigerateurs: list[CarteFrigoOut] = []
 
 
 class MessageOut(BaseModel):

@@ -1,5 +1,10 @@
 import { FormEvent, useEffect, useState } from "react";
-import { CartePoint, Utilisateur, fetchCarteParc, login } from "./api";
+import {
+  CartePointVente,
+  Utilisateur,
+  fetchCartePointsVente,
+  login,
+} from "./api";
 import { ParcMap } from "./ParcMap";
 
 const TOKEN_KEY = "glacetrack_token";
@@ -25,9 +30,14 @@ export default function App() {
   const [motDePasse, setMotDePasse] = useState("admin123");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [points, setPoints] = useState<CartePoint[] | null>(null);
+  const [pointsVente, setPointsVente] = useState<CartePointVente[] | null>(null);
 
   const connected = Boolean(token && user);
+
+  async function loadCarte(accessToken: string) {
+    const data = await fetchCartePointsVente(accessToken);
+    setPointsVente(data);
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -39,11 +49,9 @@ export default function App() {
       setToken(data.access_token);
       setUser(data.utilisateur);
       try {
-        const parc = await fetchCarteParc(data.access_token);
-        setPoints(parc);
+        await loadCarte(data.access_token);
       } catch (carteErr) {
-        // Login OK : on affiche quand même l'app ; la carte pourra être rechargée
-        setPoints([]);
+        setPointsVente([]);
         setError(
           carteErr instanceof Error
             ? `Connecté, mais carte : ${carteErr.message}`
@@ -54,7 +62,7 @@ export default function App() {
       clearSession();
       setToken("");
       setUser(null);
-      setPoints(null);
+      setPointsVente(null);
       setError(err instanceof Error ? err.message : "Erreur de connexion");
     } finally {
       setLoading(false);
@@ -62,12 +70,11 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!connected || points !== null) return;
+    if (!connected || pointsVente !== null) return;
     let cancelled = false;
     (async () => {
       try {
-        const parc = await fetchCarteParc(token);
-        if (!cancelled) setPoints(parc);
+        await loadCarte(token);
       } catch {
         if (!cancelled) {
           setError("Session expirée — reconnectez-vous");
@@ -80,13 +87,13 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [connected, token, points]);
+  }, [connected, token, pointsVente]);
 
   function logout() {
     clearSession();
     setToken("");
     setUser(null);
-    setPoints(null);
+    setPointsVente(null);
     setError(null);
   }
 
@@ -95,7 +102,7 @@ export default function App() {
       <div className="login-shell">
         <form className="login-card" onSubmit={onSubmit}>
           <h1 className="brand">GLACETRACK</h1>
-          <p>Cartographie du parc de réfrigérateurs prêtés aux points de vente.</p>
+          <p>Cartographie du réseau de points de vente et du parc de réfrigérateurs.</p>
           {error && <div className="error">{error}</div>}
           <label htmlFor="id">Identifiant</label>
           <input
@@ -120,13 +127,16 @@ export default function App() {
     );
   }
 
+  const nbFrigos = pointsVente?.reduce((n, p) => n + p.nb_total, 0) ?? 0;
+
   return (
     <div className="app-shell">
       <header className="toolbar">
         <div>
           <h1 className="brand">GLACETRACK</h1>
           <div className="meta">
-            {user?.nom_complet} · {points?.length ?? "…"} équipements cartographiés
+            {user?.nom_complet} · {pointsVente?.length ?? "…"} points de vente · {nbFrigos}{" "}
+            réfrigérateurs
           </div>
         </div>
         <button type="button" onClick={logout}>
@@ -139,13 +149,11 @@ export default function App() {
         </div>
       )}
       <div className="map-wrap">
-        {points ? <ParcMap points={points} /> : <p style={{ padding: "1rem" }}>Chargement de la carte…</p>}
-        <div className="legend">
-          <strong>État du parc</strong>
-          <span><i className="dot ok" /> Fonctionnel</span>
-          <span><i className="dot warn" /> Maintenance</span>
-          <span><i className="dot bad" /> Panne / hors service</span>
-        </div>
+        {pointsVente ? (
+          <ParcMap pointsVente={pointsVente} />
+        ) : (
+          <p style={{ padding: "1rem" }}>Chargement de la carte…</p>
+        )}
       </div>
     </div>
   );

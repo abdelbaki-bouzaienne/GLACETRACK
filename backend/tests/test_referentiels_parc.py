@@ -50,6 +50,18 @@ async def test_carte_parc(client: AsyncClient, token_admin: str):
     points = r.json()
     assert len(points) >= 4
     assert "lon" in points[0] and "lat" in points[0]
+    assert points[0].get("zone_nom")
+
+
+@pytest.mark.asyncio
+async def test_carte_points_vente(client: AsyncClient, token_admin: str):
+    r = await client.get("/api/carte/points-vente", headers=auth(token_admin))
+    assert r.status_code == 200
+    pvs = r.json()
+    assert len(pvs) >= 4
+    assert pvs[0]["nb_total"] >= 1
+    assert "refrigerateurs" in pvs[0]
+    assert pvs[0].get("zone_nom")
 
 
 @pytest.mark.asyncio
