@@ -1,0 +1,63 @@
+import { FormEvent, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { login } from "../api";
+import { useSession } from "../session";
+
+export function LoginPage() {
+  const { setSession } = useSession();
+  const navigate = useNavigate();
+  const [identifiant, setIdentifiant] = useState("resp.rgtun01");
+  const [motDePasse, setMotDePasse] = useState("gros123");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await login(identifiant, motDePasse);
+      setSession(data.access_token, data.utilisateur);
+      navigate("/", { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erreur de connexion");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="login-shell">
+      <form className="login-card glass" onSubmit={onSubmit}>
+        <p className="eyebrow">Réseau glacier Tunisie</p>
+        <h1 className="brand">GLACETRACK</h1>
+        <p>
+          Tableau de bord, carte et gestion du parc — périmètre société ou revendeur gros.
+        </p>
+        {error && <div className="error">{error}</div>}
+        <label htmlFor="id">Identifiant</label>
+        <input
+          id="id"
+          value={identifiant}
+          onChange={(e) => setIdentifiant(e.target.value)}
+          autoComplete="username"
+        />
+        <label htmlFor="pw">Mot de passe</label>
+        <input
+          id="pw"
+          type="password"
+          value={motDePasse}
+          onChange={(e) => setMotDePasse(e.target.value)}
+          autoComplete="current-password"
+        />
+        <button type="submit" className="btn-primary" disabled={loading}>
+          {loading ? "Connexion…" : "Se connecter"}
+        </button>
+        <p className="login-hint muted">
+          Démo gros : <code>resp.rgtun01</code> / <code>gros123</code> · société :{" "}
+          <code>admin</code> / <code>admin123</code>
+        </p>
+      </form>
+    </div>
+  );
+}

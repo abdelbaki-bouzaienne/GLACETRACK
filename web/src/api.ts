@@ -12,6 +12,8 @@ export type Utilisateur = {
   identifiant: string;
   nom_complet: string;
   profil: string;
+  revendeur_gros_id?: string | null;
+  actif?: boolean;
 };
 
 export type CarteFrigo = {
@@ -77,6 +79,84 @@ export type LoginResult = {
   utilisateur: Utilisateur;
 };
 
+export type PointVente = {
+  id: string;
+  code: string;
+  nom: string;
+  type_point_vente: string;
+  adresse?: string | null;
+  ville_id: string;
+  revendeur_detaille_id: string;
+  telephone?: string | null;
+  email?: string | null;
+  superficie?: number | null;
+  actif: boolean;
+  position?: { lon: number; lat: number } | null;
+  updated_at?: string | null;
+  version: number;
+};
+
+export type RevendeurDetaille = {
+  id: string;
+  code: string;
+  raison_sociale: string;
+  responsable?: string | null;
+  adresse?: string | null;
+  telephone?: string | null;
+  email?: string | null;
+  actif: boolean;
+};
+
+export type Refrigerateur = {
+  id: string;
+  numero_serie: string;
+  modele_id: string;
+  date_acquisition?: string | null;
+  etat: string;
+  updated_at?: string | null;
+  version: number;
+  qr_payload?: string | null;
+};
+
+export type ModeleRefrigerateur = {
+  id: string;
+  marque: string;
+  modele: string;
+  volume_litres: number;
+};
+
+export type Affectation = {
+  id: string;
+  refrigerateur_id: string;
+  point_vente_id: string;
+  periode_debut: string;
+  periode_fin?: string | null;
+  updated_at?: string | null;
+  version: number;
+};
+
+export type Ville = {
+  id: string;
+  code: string;
+  nom: string;
+  delegation_id: string;
+  zone_id?: string | null;
+};
+
+export type Reclamation = {
+  id: string;
+  reference: string;
+  affectation_id: string;
+  declaree_par: string;
+  date_creation: string;
+  description: string;
+  priorite: string;
+  statut: string;
+  date_resolution?: string | null;
+  updated_at?: string | null;
+  version: number;
+};
+
 function apiUrl(path: string): string {
   const p = path.startsWith("/") ? path : `/${path}`;
   return `${API_BASE}${p}`;
@@ -86,10 +166,39 @@ async function readError(r: Response): Promise<string> {
   try {
     const data = await r.json();
     if (typeof data?.detail === "string") return data.detail;
+    if (Array.isArray(data?.detail)) {
+      return data.detail.map((d: { msg?: string }) => d.msg ?? JSON.stringify(d)).join("; ");
+    }
   } catch {
     /* ignore */
   }
   return `Erreur HTTP ${r.status}`;
+}
+
+async function apiFetch<T>(
+  path: string,
+  token: string,
+  init?: RequestInit
+): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(apiUrl(path), {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new Error(
+      `Impossible de joindre l'API (${API_BASE || window.location.origin}).`
+    );
+  }
+  if (r.status === 401) throw new Error("Session expirée");
+  if (!r.ok) throw new Error(await readError(r));
+  if (r.status === 204) return undefined as T;
+  return r.json() as Promise<T>;
 }
 
 export async function login(identifiant: string, motDePasse: string): Promise<LoginResult> {
@@ -116,21 +225,125 @@ export async function login(identifiant: string, motDePasse: string): Promise<Lo
 }
 
 export async function fetchCarteParc(token: string): Promise<CartePoint[]> {
-  const r = await fetch(apiUrl("/api/carte/parc"), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (r.status === 401) throw new Error("Session expirée");
-  if (!r.ok) throw new Error(await readError(r));
-  return r.json();
+  return apiFetch("/api/carte/parc", token);
 }
 
 export async function fetchCartePointsVente(token: string): Promise<CartePointVente[]> {
-  const r = await fetch(apiUrl("/api/carte/points-vente"), {
-    headers: { Authorization: `Bearer ${token}` },
+  return apiFetch("/api/carte/points-vente", token);
+}
+
+export async function fetchPointsVente(token: string): Promise<PointVente[]> {
+  return apiFetch("/api/points-vente", token);
+}
+
+export async function createPointVente(
+  token: string,
+  body: Record<string, unknown>
+): Promise<PointVente> {
+  return apiFetch("/api/points-vente", token, {
+    method: "POST",
+    body: JSON.stringify(body),
   });
-  if (r.status === 401) throw new Error("Session expirée");
-  if (!r.ok) throw new Error(await readError(r));
-  return r.json();
+}
+
+export async function patchPointVente(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<PointVente> {
+  return apiFetch(`/api/points-vente/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchClients(token: string): Promise<RevendeurDetaille[]> {
+  return apiFetch("/api/revendeurs-detailles", token);
+}
+
+export async function createClient(
+  token: string,
+  body: Record<string, unknown>
+): Promise<RevendeurDetaille> {
+  return apiFetch("/api/revendeurs-detailles", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchRefrigerateurs(token: string): Promise<Refrigerateur[]> {
+  return apiFetch("/api/refrigerateurs", token);
+}
+
+export async function createRefrigerateur(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Refrigerateur> {
+  return apiFetch("/api/refrigerateurs", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchModeles(token: string): Promise<ModeleRefrigerateur[]> {
+  return apiFetch("/api/modeles-refrigerateur", token);
+}
+
+export async function fetchAffectations(
+  token: string,
+  actives = true
+): Promise<Affectation[]> {
+  return apiFetch(`/api/affectations?actives=${actives}`, token);
+}
+
+export async function createAffectation(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Affectation> {
+  return apiFetch("/api/affectations", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function cloturerAffectation(
+  token: string,
+  id: string,
+  body: { date_fin: string; version: number }
+): Promise<Affectation> {
+  return apiFetch(`/api/affectations/${id}/cloturer`, token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchVilles(token: string): Promise<Ville[]> {
+  return apiFetch("/api/villes", token);
+}
+
+export async function fetchReclamations(token: string): Promise<Reclamation[]> {
+  return apiFetch("/api/reclamations", token);
+}
+
+export async function createReclamation(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Reclamation> {
+  return apiFetch("/api/reclamations", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function patchReclamation(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<Reclamation> {
+  return apiFetch(`/api/reclamations/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
 }
 
 /** Itinéraire voiture via OSRM public (open). */

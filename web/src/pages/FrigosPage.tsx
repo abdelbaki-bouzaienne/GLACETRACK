@@ -1,0 +1,181 @@
+import { FormEvent, useEffect, useState } from "react";
+import {
+  ModeleRefrigerateur,
+  Refrigerateur,
+  createRefrigerateur,
+  fetchModeles,
+  fetchRefrigerateurs,
+} from "../api";
+import { useSession } from "../session";
+
+function etatLabel(etat: string): string {
+  if (etat === "FONCTIONNEL") return "Fonctionnel";
+  if (etat === "EN_MAINTENANCE") return "Maintenance";
+  if (etat === "EN_PANNE") return "En panne";
+  if (etat === "HORS_SERVICE") return "Hors service";
+  return etat;
+}
+
+export function FrigosPage() {
+  const { token, canWriteMaster } = useSession();
+  const [rows, setRows] = useState<Refrigerateur[]>([]);
+  const [modeles, setModeles] = useState<ModeleRefrigerateur[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({
+    numero_serie: "",
+    modele_id: "",
+    date_acquisition: "",
+    etat: "FONCTIONNEL",
+  });
+
+  async function reload() {
+    const [r, m] = await Promise.all([
+      fetchRefrigerateurs(token),
+      fetchModeles(token),
+    ]);
+    setRows(r);
+    setModeles(m);
+  }
+
+  useEffect(() => {
+    reload().catch((e) => setError(e instanceof Error ? e.message : "Erreur"));
+  }, [token]);
+
+  const modeleLabel = (id: string) => {
+    const m = modeles.find((x) => x.id === id);
+    return m ? `${m.marque} ${m.modele}` : id.slice(0, 8);
+  };
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await createRefrigerateur(token, {
+        numero_serie: form.numero_serie,
+        modele_id: form.modele_id,
+        date_acquisition: form.date_acquisition || null,
+        etat: form.etat,
+      });
+      setOpen(false);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Création impossible");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">Parc</p>
+          <h2>Réfrigérateurs</h2>
+          <p className="lede">
+            {canWriteMaster
+              ? "Stock société et unités affectées."
+              : "Unités affectées sur votre réseau (filtre RLS)."}
+          </p>
+        </div>
+        {canWriteMaster && (
+          <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+            Nouveau frigo
+          </button>
+        )}
+      </header>
+      {error && <div className="error banner">{error}</div>}
+
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>N° série</th>
+              <th>Modèle</th>
+              <th>Acquisition</th>
+              <th>État</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td className="mono">{r.numero_serie}</td>
+                <td>{modeleLabel(r.modele_id)}</td>
+                <td>{r.date_acquisition ?? "—"}</td>
+                <td>
+                  <span className={`badge etat-${r.etat}`}>{etatLabel(r.etat)}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows.length === 0 && <p className="empty-hint padded">Aucun réfrigérateur.</p>}
+      </div>
+
+      {open && (
+        <div className="drawer-backdrop" onClick={() => setOpen(false)}>
+          <form
+            className="drawer glass"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={onSubmit}
+          >
+            <header className="drawer-head">
+              <h3>Nouveau réfrigérateur</h3>
+              <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+                Fermer
+              </button>
+            </header>
+            <label>
+              N° de série
+              <input
+                required
+                value={form.numero_serie}
+                onChange={(e) => setForm({ ...form, numero_serie: e.target.value })}
+              />
+            </label>
+            <label>
+              Modèle
+              <select
+                required
+                value={form.modele_id}
+                onChange={(e) => setForm({ ...form, modele_id: e.target.value })}
+              >
+                <option value="">Choisir…</option>
+                {modeles.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.marque} {m.modele} ({m.volume_litres} L)
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Date d&apos;acquisition
+              <input
+                type="date"
+                value={form.date_acquisition}
+                onChange={(e) => setForm({ ...form, date_acquisition: e.target.value })}
+              />
+            </label>
+            <label>
+              État
+              <select
+                value={form.etat}
+                onChange={(e) => setForm({ ...form, etat: e.target.value })}
+              >
+                <option value="FONCTIONNEL">Fonctionnel</option>
+                <option value="EN_MAINTENANCE">Maintenance</option>
+                <option value="EN_PANNE">En panne</option>
+                <option value="HORS_SERVICE">Hors service</option>
+              </select>
+            </label>
+            <button type="submit" className="btn-primary" disabled={busy}>
+              {busy ? "Enregistrement…" : "Créer"}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
