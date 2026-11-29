@@ -1,0 +1,60 @@
+# Base de données GLACETRACK
+
+Schéma PostgreSQL 16 + PostGIS v2.1, fourni **tel quel** (ne pas le réécrire).
+
+## Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `schema_reseau_glace_v2_1.sql` | Schéma consolidé v2.1 (tables, RLS, fonctions, vues) |
+| `migration_v2_vers_v2_1.sql` | Migration v2 → v2.1 (sync hors-ligne : `appareil`, `mutation_recue`, index) |
+| `tests_reseau_glace_v2_1.sql` | Suite de tests SQL (ROLLBACK en fin) |
+| `init/00_extensions.sql` | Extensions (déjà créées par le schéma ; garde-fou Docker) |
+| `init/10_schema.sh` | Applique schéma + migration dans l'ordre |
+| `init/30_roles_login.sh` | Rend `app_societe` / `app_gros` connectables |
+| `init/40_auth_backend.sql` | Table `utilisateur_auth` (condensats JWT) — additif backend |
+| `init/50_seed_demo.sql` | Jeu de données de démonstration Tunisie |
+
+## Initialisation manuelle
+
+```bash
+# Créer la base
+sudo -u postgres createdb glacetrack
+sudo -u postgres psql -d glacetrack -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+sudo -u postgres psql -d glacetrack -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+
+# Schéma + migration (ordre obligatoire)
+psql -v ON_ERROR_STOP=1 -d glacetrack -f schema_reseau_glace_v2_1.sql
+psql -v ON_ERROR_STOP=1 -d glacetrack -f migration_v2_vers_v2_1.sql
+
+# Compléments backend + seed
+APP_SOCIETE_PASSWORD=societe_dev APP_GROS_PASSWORD=gros_dev \
+  POSTGRES_DB=glacetrack ./init/30_roles_login.sh
+psql -v ON_ERROR_STOP=1 -d glacetrack -f init/40_auth_backend.sql
+psql -v ON_ERROR_STOP=1 -d glacetrack -f init/50_seed_demo.sql
+
+# Tests SQL (optionnel — tout est annulé)
+psql -v ON_ERROR_STOP=1 -d glacetrack -f tests_reseau_glace_v2_1.sql
+```
+
+Avec Docker Compose, le dossier `init/` est monté dans `docker-entrypoint-initdb.d` : l'initialisation est automatique au premier démarrage.
+
+## Comptes de démonstration
+
+| Identifiant | Mot de passe | Profil |
+|---|---|---|
+| `admin` | `admin123` | ADMIN_SOCIETE |
+| `resp.societe` | `societe123` | RESPONSABLE_SOCIETE |
+| `resp.rgtun01` | `gros123` | RESPONSABLE_REVENDEUR_GROS (Tunis) |
+| `resp.rgnab01` | `gros123` | RESPONSABLE_REVENDEUR_GROS (Nabeul) |
+| `auditeur` | `audit123` | AUDITEUR |
+| `technicien` | `tech123` | TECHNICIEN |
+
+## Contexte de session (RLS)
+
+Le backend pose dans **chaque** transaction :
+
+```sql
+SELECT set_config('app.user_id', '<uuid>', true);
+SELECT set_config('app.revendeur_gros_id', '<uuid>', true);  -- rôle app_gros uniquement
+```

@@ -1,0 +1,161 @@
+-- =====================================================================
+-- Jeu de données de démonstration GLACETRACK (Tunisie — Tunis / Nabeul)
+-- Mots de passe (demo) — condensats PBKDF2-SHA256 :
+--   admin / admin123
+--   resp.societe / societe123
+--   resp.rgtun01 / gros123
+--   resp.rgnab01 / gros123
+--   auditeur / audit123
+--   technicien / tech123
+-- =====================================================================
+BEGIN;
+
+INSERT INTO revendeur_gros (id, code, raison_sociale, matricule_fiscal, adresse, telephone, email) VALUES
+  ('11111111-1111-1111-1111-111111111001', 'RG-TUN-01', 'Distribution Glace Tunis SA',
+   '1234567/A/M/000', '12 Av. Habib Bourguiba, Tunis', '+21671123456', 'contact@dgtun.tn'),
+  ('11111111-1111-1111-1111-111111111002', 'RG-NAB-01', 'Cap Bon Froid SARL',
+   '7654321/B/A/000', '8 Rue de la République, Nabeul', '+21672234567', 'info@capbonfroid.tn');
+
+INSERT INTO utilisateur (id, identifiant, nom_complet, profil, revendeur_gros_id) VALUES
+  ('22222222-2222-2222-2222-222222222001', 'admin',         'Administrateur Société',   'ADMIN_SOCIETE',              NULL),
+  ('22222222-2222-2222-2222-222222222002', 'resp.societe',  'Responsable Réseau',        'RESPONSABLE_SOCIETE',        NULL),
+  ('22222222-2222-2222-2222-222222222003', 'resp.rgtun01',  'Karim Ben Salah',           'RESPONSABLE_REVENDEUR_GROS', '11111111-1111-1111-1111-111111111001'),
+  ('22222222-2222-2222-2222-222222222004', 'resp.rgnab01',  'Sami Trabelsi',             'RESPONSABLE_REVENDEUR_GROS', '11111111-1111-1111-1111-111111111002'),
+  ('22222222-2222-2222-2222-222222222005', 'auditeur',      'Nadia Jebali',              'AUDITEUR',                   NULL),
+  ('22222222-2222-2222-2222-222222222006', 'technicien',    'Mohamed Khelifi',           'TECHNICIEN',                 NULL);
+
+INSERT INTO utilisateur_auth (utilisateur_id, mot_de_passe_hash) VALUES
+  ('22222222-2222-2222-2222-222222222001', 'pbkdf2_sha256$600000$427ac007a6b3ae778dbbc771bb964a02$86a525cdec1bbcb8a56f0a68a91b9a6e1f9d97f4381a752eab2d94bad77e7ba3'),
+  ('22222222-2222-2222-2222-222222222002', 'pbkdf2_sha256$600000$1faf81ad2be5a5f7417e4cf448acc3cd$3703cb194fbc076cc10bf9a51a2d790cb78c885546a12253f1d5ac2c3ddeee96'),
+  ('22222222-2222-2222-2222-222222222003', 'pbkdf2_sha256$600000$c0cc5234d33dac0879f86863edf3f59a$2ada7c73fb61a31d1f19deff795ffad5550f23a7dea7bc6962e45eef364ea12e'),
+  ('22222222-2222-2222-2222-222222222004', 'pbkdf2_sha256$600000$d822cf37ddca5d6c471ad039460ce0a7$28c4481e0baf0fd24c37b421292da13df75af08e43e8c5c7f0c4cb5164c964fb'),
+  ('22222222-2222-2222-2222-222222222005', 'pbkdf2_sha256$600000$572932a3be6817fd177ec79bcc79fa0c$6035a5ae5b309e788462846f7b37a5697f5ad12a9ad86d10b000e80e1ec721c7'),
+  ('22222222-2222-2222-2222-222222222006', 'pbkdf2_sha256$600000$fad7b06bb8f34e923ee07aef2c6fec86$24af738d272436437bad5768cbadf1447b36f121cd692c8c42ae57218e60d52f');
+
+INSERT INTO gouvernorat (id, code, nom) VALUES
+  ('33333333-3333-3333-3333-333333333001', 'TN-11', 'Tunis'),
+  ('33333333-3333-3333-3333-333333333002', 'TN-21', 'Nabeul');
+
+INSERT INTO delegation (id, code, nom, gouvernorat_id) VALUES
+  ('33333333-3333-3333-3333-333333333101', 'TN-11-01', 'Bab Bhar',   '33333333-3333-3333-3333-333333333001'),
+  ('33333333-3333-3333-3333-333333333102', 'TN-11-02', 'La Marsa',   '33333333-3333-3333-3333-333333333001'),
+  ('33333333-3333-3333-3333-333333333201', 'TN-21-01', 'Nabeul',     '33333333-3333-3333-3333-333333333002'),
+  ('33333333-3333-3333-3333-333333333202', 'TN-21-02', 'Hammamet',   '33333333-3333-3333-3333-333333333002');
+
+INSERT INTO zone (id, code, nom, description) VALUES
+  ('44444444-4444-4444-4444-444444444001', 'Z-TUNIS',  'Zone Tunis',  'Grand Tunis'),
+  ('44444444-4444-4444-4444-444444444002', 'Z-CAPBON', 'Zone Cap Bon', 'Nabeul et Hammamet');
+
+INSERT INTO ville (id, code, nom, delegation_id) VALUES
+  ('55555555-5555-5555-5555-555555555001', 'V-TUNIS',    'Tunis Centre', '33333333-3333-3333-3333-333333333101'),
+  ('55555555-5555-5555-5555-555555555002', 'V-MARSA',    'La Marsa',     '33333333-3333-3333-3333-333333333102'),
+  ('55555555-5555-5555-5555-555555555003', 'V-NABEUL',   'Nabeul',       '33333333-3333-3333-3333-333333333201'),
+  ('55555555-5555-5555-5555-555555555004', 'V-HAMMAMET', 'Hammamet',     '33333333-3333-3333-3333-333333333202');
+
+INSERT INTO affectation_ville_zone (ville_id, zone_id, periode, autorise_par, motif)
+SELECT v.id, z.id, daterange(CURRENT_DATE - 365, NULL, '[)'),
+       '22222222-2222-2222-2222-222222222001', 'Initialisation démo'
+FROM (VALUES
+  ('55555555-5555-5555-5555-555555555001'::uuid, '44444444-4444-4444-4444-444444444001'::uuid),
+  ('55555555-5555-5555-5555-555555555002'::uuid, '44444444-4444-4444-4444-444444444001'::uuid),
+  ('55555555-5555-5555-5555-555555555003'::uuid, '44444444-4444-4444-4444-444444444002'::uuid),
+  ('55555555-5555-5555-5555-555555555004'::uuid, '44444444-4444-4444-4444-444444444002'::uuid)
+) AS m(vid, zid)
+JOIN ville v ON v.id = m.vid
+JOIN zone z ON z.id = m.zid;
+
+INSERT INTO affectation_zone_gros (zone_id, revendeur_gros_id, periode, autorise_par, motif) VALUES
+  ('44444444-4444-4444-4444-444444444001', '11111111-1111-1111-1111-111111111001',
+   daterange(CURRENT_DATE - 365, NULL, '[)'), '22222222-2222-2222-2222-222222222001', 'Initialisation démo'),
+  ('44444444-4444-4444-4444-444444444002', '11111111-1111-1111-1111-111111111002',
+   daterange(CURRENT_DATE - 365, NULL, '[)'), '22222222-2222-2222-2222-222222222001', 'Initialisation démo');
+
+INSERT INTO revendeur_detaille (id, code, raison_sociale, responsable, adresse, telephone) VALUES
+  ('66666666-6666-6666-6666-666666666001', 'RD-TUN-01', 'Épiceries du Centre', 'Ali Mejri',
+   '5 Rue de Marseille, Tunis', '+21698111222'),
+  ('66666666-6666-6666-6666-666666666002', 'RD-TUN-02', 'Superette La Marsa', 'Fatma Said',
+   'Avenue Taieb Mhiri, La Marsa', '+21698222333'),
+  ('66666666-6666-6666-6666-666666666003', 'RD-NAB-01', 'Commerce Cap Bon', 'Hedi Mansouri',
+   'Avenue Habib Thameur, Nabeul', '+21698333444');
+
+INSERT INTO point_vente (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id, geom, telephone) VALUES
+  ('77777777-7777-7777-7777-777777777001', 'PV-TUN-001', 'Épicerie Bourguiba',
+   'EPICERIE', '10 Av. Habib Bourguiba, Tunis',
+   '55555555-5555-5555-5555-555555555001', '66666666-6666-6666-6666-666666666001',
+   ST_SetSRID(ST_MakePoint(10.1815, 36.8065), 4326)::geography, '+21671100001'),
+  ('77777777-7777-7777-7777-777777777002', 'PV-TUN-002', 'Superette Marsa Plage',
+   'SUPERETTE', 'Corniche, La Marsa',
+   '55555555-5555-5555-5555-555555555002', '66666666-6666-6666-6666-666666666002',
+   ST_SetSRID(ST_MakePoint(10.3250, 36.8780), 4326)::geography, '+21671100002'),
+  ('77777777-7777-7777-7777-777777777003', 'PV-NAB-001', 'Magasin Médina Nabeul',
+   'EPICERIE', 'Médina, Nabeul',
+   '55555555-5555-5555-5555-555555555003', '66666666-6666-6666-6666-666666666003',
+   ST_SetSRID(ST_MakePoint(10.7360, 36.4560), 4326)::geography, '+21672200001'),
+  ('77777777-7777-7777-7777-777777777004', 'PV-HAM-001', 'Boutique Hammamet Sud',
+   'SUPERETTE', 'Zone touristique, Hammamet',
+   '55555555-5555-5555-5555-555555555004', '66666666-6666-6666-6666-666666666003',
+   ST_SetSRID(ST_MakePoint(10.6160, 36.4000), 4326)::geography, '+21672200002');
+
+INSERT INTO modele_refrigerateur (id, marque, modele, volume_litres) VALUES
+  ('88888888-8888-8888-8888-888888888001', 'Liebherr', 'GT 3032', 300),
+  ('88888888-8888-8888-8888-888888888002', 'AHT',      'Paris 210', 210),
+  ('88888888-8888-8888-8888-888888888003', 'Carrier',  'VISTA 185', 185);
+
+INSERT INTO refrigerateur (id, numero_serie, modele_id, date_acquisition, etat) VALUES
+  ('99999999-9999-9999-9999-999999999001', 'SN-LIEB-2024-0001', '88888888-8888-8888-8888-888888888001', '2024-03-15', 'FONCTIONNEL'),
+  ('99999999-9999-9999-9999-999999999002', 'SN-AHT-2024-0002',  '88888888-8888-8888-8888-888888888002', '2024-05-20', 'FONCTIONNEL'),
+  ('99999999-9999-9999-9999-999999999003', 'SN-CAR-2024-0003',  '88888888-8888-8888-8888-888888888003', '2024-06-10', 'FONCTIONNEL'),
+  ('99999999-9999-9999-9999-999999999004', 'SN-LIEB-2024-0004', '88888888-8888-8888-8888-888888888001', '2024-08-01', 'EN_PANNE'),
+  ('99999999-9999-9999-9999-999999999005', 'SN-AHT-2025-0005',  '88888888-8888-8888-8888-888888888002', '2025-01-12', 'FONCTIONNEL');
+
+INSERT INTO affectation_equipement (id, refrigerateur_id, point_vente_id, periode) VALUES
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa001', '99999999-9999-9999-9999-999999999001',
+   '77777777-7777-7777-7777-777777777001', daterange(CURRENT_DATE - 180, NULL, '[)')),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa002', '99999999-9999-9999-9999-999999999002',
+   '77777777-7777-7777-7777-777777777002', daterange(CURRENT_DATE - 150, NULL, '[)')),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa003', '99999999-9999-9999-9999-999999999003',
+   '77777777-7777-7777-7777-777777777003', daterange(CURRENT_DATE - 120, NULL, '[)')),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa004', '99999999-9999-9999-9999-999999999004',
+   '77777777-7777-7777-7777-777777777004', daterange(CURRENT_DATE - 90, NULL, '[)'));
+-- SN-AHT-2025-0005 reste en stock (pas d'affectation)
+
+INSERT INTO visite_equipement (affectation_id, geom, precision_gps_m, date_visite, utilisateur_id, commentaire) VALUES
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa001',
+   ST_SetSRID(ST_MakePoint(10.1817, 36.8067), 4326)::geography, 8.5,
+   NOW() - INTERVAL '7 days', '22222222-2222-2222-2222-222222222003', 'Visite de routine — OK'),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa003',
+   ST_SetSRID(ST_MakePoint(10.7362, 36.4561), 4326)::geography, 12.0,
+   NOW() - INTERVAL '3 days', '22222222-2222-2222-2222-222222222004', 'Remplissage correct');
+
+INSERT INTO reclamation (id, reference, affectation_id, declaree_par, description, priorite, statut) VALUES
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbb001', 'R-SOC-20261101-0001',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa004', '22222222-2222-2222-2222-222222222004',
+   'Compresseur bruyant, température insuffisante', 'HAUTE', 'OUVERTE');
+
+INSERT INTO modele_audit (id, code, nom, description) VALUES
+  ('cccccccc-cccc-cccc-cccc-ccccccccc001', 'AUD-STD', 'Audit standard point de vente',
+   'Contrôle conformité contrat et état du matériel');
+
+INSERT INTO critere_audit (id, modele_id, code, libelle, ordre, obligatoire, photo_requise) VALUES
+  ('cccccccc-cccc-cccc-cccc-ccccccccc101', 'cccccccc-cccc-cccc-cccc-ccccccccc001',
+   'C01', 'Réfrigérateur propre et bien entretenu', 1, TRUE, TRUE),
+  ('cccccccc-cccc-cccc-cccc-ccccccccc102', 'cccccccc-cccc-cccc-cccc-ccccccccc001',
+   'C02', 'Présence exclusive des produits de la marque', 2, TRUE, FALSE),
+  ('cccccccc-cccc-cccc-cccc-ccccccccc103', 'cccccccc-cccc-cccc-cccc-ccccccccc001',
+   'C03', 'Remplissage suffisant en saison', 3, TRUE, FALSE),
+  ('cccccccc-cccc-cccc-cccc-ccccccccc104', 'cccccccc-cccc-cccc-cccc-ccccccccc001',
+   'C04', 'Affichage tarifaire visible', 4, FALSE, FALSE);
+
+INSERT INTO contrat (id, reference, type_contrat, revendeur_gros_id, date_signature, date_fin, statut) VALUES
+  ('dddddddd-dddd-dddd-dddd-ddddddddd001', 'CTR-RG-TUN-2024', 'REVENDEUR_GROS',
+   '11111111-1111-1111-1111-111111111001', '2024-01-15', '2026-12-31', 'ACTIF'),
+  ('dddddddd-dddd-dddd-dddd-ddddddddd002', 'CTR-RG-NAB-2024', 'REVENDEUR_GROS',
+   '11111111-1111-1111-1111-111111111002', '2024-02-01', '2026-12-31', 'ACTIF');
+
+INSERT INTO appareil (id, code, utilisateur_id, libelle, plateforme, version_appli) VALUES
+  ('eeeeeeee-eeee-eeee-eeee-eeeeeeeee001', 'A001',
+   '22222222-2222-2222-2222-222222222003', 'Tablette Karim', 'ANDROID', '1.0.0'),
+  ('eeeeeeee-eeee-eeee-eeee-eeeeeeeee002', 'A002',
+   '22222222-2222-2222-2222-222222222004', 'iPhone Sami', 'IOS', '1.0.0');
+
+COMMIT;
