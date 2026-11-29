@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: glacetrack
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      APP_SOCIETE_PASSWORD: societe_dev
+      APP_GROS_PASSWORD: gros_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db:/db:ro
+      - ./db/init/00_extensions.sql:/docker-entrypoint-initdb.d/00_extensions.sql:ro
+      - ./db/init/10_schema.sh:/docker-entrypoint-initdb.d/10_schema.sh:ro
+      - ./db/init/30_roles_login.sh:/docker-entrypoint-initdb.d/30_roles_login.sh:ro
+      - ./db/init/40_auth_backend.sql:/docker-entrypoint-initdb.d/40_auth_backend.sql:ro
+      - ./db/init/50_seed_demo.sql:/docker-entrypoint-initdb.d/50_seed_demo.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d glacetrack"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/glacetrack
+      DB_SOCIETE_URL: postgresql://app_societe:societe_dev@db:5432/glacetrack
+      DB_GROS_URL: postgresql://app_gros:gros_dev@db:5432/glacetrack
+      JWT_SECRET: glacetrack-dev-secret-change-me
+      CORS_ORIGINS: http://localhost:5173,http://localhost:8080,http://web
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_API_URL: ""
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
