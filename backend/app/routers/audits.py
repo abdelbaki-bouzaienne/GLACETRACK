@@ -1,0 +1,276 @@
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from ..db import acquire_with_context, pool_for_profil
+from ..deps import CurrentUser, get_current_user, require_societe
+from ..schemas import (
+    ActionCorrectiveCreate,
+    ActionCorrectiveOut,
+    ActionCorrectiveUpdate,
+    AuditCreate,
+    AuditOut,
+    AuditUpdate,
+    CritereAuditOut,
+    ModeleAuditOut,
+    ResultatAuditCreate,
+    ResultatAuditOut,
+)
+
+router = APIRouter(tags=["audits"])
+
+
+@router.get("/modeles-audit", response_model=list[ModeleAuditOut])
+async def list_modeles_audit(user: Annotated[CurrentUser, Depends(get_current_user)]):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        rows = await conn.fetch(
+            "SELECT id, code, nom, description, actif FROM modele_audit ORDER BY code"
+        )
+    return [ModeleAuditOut(**dict(r)) for r in rows]
+
+
+@router.get("/modeles-audit/{modele_id}/criteres", response_model=list[CritereAuditOut])
+async def list_criteres(
+    modele_id: UUID, user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, modele_id, code, libelle, ordre, obligatoire, photo_requise
+            FROM critere_audit WHERE modele_id = $1 ORDER BY ordre, code
+            """,
+            modele_id,
+        )
+    return [CritereAuditOut(**dict(r)) for r in rows]
+
+
+@router.get("/audits", response_model=list[AuditOut])
+async def list_audits(user: Annotated[CurrentUser, Depends(get_current_user)]):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, reference, modele_id, point_vente_id, auditeur_id,
+                   date_planifiee, date_realisation, statut, commentaire, updated_at, version
+            FROM audit ORDER BY date_planifiee DESC
+            """
+        )
+    return [AuditOut(**dict(r)) for r in rows]
+
+
+@router.post("/audits", response_model=AuditOut, status_code=201)
+async def create_audit(
+    body: AuditCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+):
+    aid = body.id or uuid4()
+    async with acquire_with_context(
+        pool_for_profil(user.profil), user_id=user.id
+    ) as conn:
+        row = await conn.fetchrow(
+            """
+            INSERT INTO audit
+              (id, reference, modele_id, point_vente_id, auditeur_id, date_planifiee)
+            VALUES ($1,$2,$3,$4,$5,$6)
+            RETURNING id, reference, modele_id, point_vente_id, auditeur_id,
+                      date_planifiee, date_realisation, statut, commentaire, updated_at, version
+            """,
+            aid,
+            body.reference,
+            body.modele_id,
+            body.point_vente_id,
+            body.auditeur_id,
+            body.date_planifiee,
+        )
+    return AuditOut(**dict(row))
+
+
+@router.patch("/audits/{audit_id}", response_model=AuditOut)
+async def update_audit(
+    audit_id: UUID,
+    body: AuditUpdate,
+    user: Annotated[CurrentUser, Depends(require_societe)],
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil), user_id=user.id
+    ) as conn:
+        cur = await conn.fetchrow("SELECT version FROM audit WHERE id = $1", audit_id)
+        if cur is None:
+            raise HTTPException(404, "Audit introuvable")
+        if cur["version"] != body.version:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Conflit de version")
+        fields, args, n = [], [audit_id], 2
+        for col, val in [
+            ("statut", body.statut),
+            ("commentaire", body.commentaire),
+            ("date_realisation", body.date_realisation),
+        ]:
+            if val is not None:
+                fields.append(f"{col} = ${n}")
+                args.append(val)
+                n += 1
+        if not fields:
+            raise HTTPException(400, "Aucune modification")
+        try:
+            await conn.execute(
+                f"UPDATE audit SET {', '.join(fields)} WHERE id = $1", *args
+            )
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
+        row = await conn.fetchrow(
+            """
+            SELECT id, reference, modele_id, point_vente_id, auditeur_id,
+                   date_planifiee, date_realisation, statut, commentaire, updated_at, version
+            FROM audit WHERE id = $1
+            """,
+            audit_id,
+        )
+    return AuditOut(**dict(row))
+
+
+@router.post("/resultats-audit", response_model=ResultatAuditOut, status_code=201)
+async def create_resultat(
+    body: ResultatAuditCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+):
+    rid = body.id or uuid4()
+    async with acquire_with_context(
+        pool_for_profil(user.profil), user_id=user.id
+    ) as conn:
+        row = await conn.fetchrow(
+            """
+            INSERT INTO resultat_audit
+              (id, audit_id, critere_id, resultat, gravite, commentaire, client_cree_le)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)
+            RETURNING id, audit_id, modele_id, critere_id, resultat, gravite,
+                      commentaire, updated_at, version
+            """,
+            rid,
+            body.audit_id,
+            body.critere_id,
+            body.resultat,
+            body.gravite,
+            body.commentaire,
+            body.client_cree_le,
+        )
+    return ResultatAuditOut(**dict(row))
+
+
+@router.get("/audits/{audit_id}/resultats", response_model=list[ResultatAuditOut])
+async def list_resultats(
+    audit_id: UUID, user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, audit_id, modele_id, critere_id, resultat, gravite,
+                   commentaire, updated_at, version
+            FROM resultat_audit WHERE audit_id = $1
+            """,
+            audit_id,
+        )
+    return [ResultatAuditOut(**dict(r)) for r in rows]
+
+
+@router.post("/actions-correctives", response_model=ActionCorrectiveOut, status_code=201)
+async def create_action(
+    body: ActionCorrectiveCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+):
+    aid = body.id or uuid4()
+    async with acquire_with_context(
+        pool_for_profil(user.profil), user_id=user.id
+    ) as conn:
+        row = await conn.fetchrow(
+            """
+            INSERT INTO action_corrective
+              (id, resultat_id, description, responsable_id, echeance, client_cree_le)
+            VALUES ($1,$2,$3,$4,$5,$6)
+            RETURNING id, resultat_id, description, responsable_id, echeance, statut,
+                      date_realisation, verifiee_par, commentaire, updated_at, version
+            """,
+            aid,
+            body.resultat_id,
+            body.description,
+            body.responsable_id,
+            body.echeance,
+            body.client_cree_le,
+        )
+    return ActionCorrectiveOut(**dict(row))
+
+
+@router.get("/actions-correctives", response_model=list[ActionCorrectiveOut])
+async def list_actions(user: Annotated[CurrentUser, Depends(get_current_user)]):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, resultat_id, description, responsable_id, echeance, statut,
+                   date_realisation, verifiee_par, commentaire, updated_at, version
+            FROM action_corrective ORDER BY echeance
+            """
+        )
+    return [ActionCorrectiveOut(**dict(r)) for r in rows]
+
+
+@router.patch("/actions-correctives/{action_id}", response_model=ActionCorrectiveOut)
+async def update_action(
+    action_id: UUID,
+    body: ActionCorrectiveUpdate,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        cur = await conn.fetchrow(
+            "SELECT version FROM action_corrective WHERE id = $1", action_id
+        )
+        if cur is None:
+            raise HTTPException(404, "Action introuvable")
+        if cur["version"] != body.version:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Conflit de version")
+        fields, args, n = [], [action_id], 2
+        for col, val in [
+            ("statut", body.statut),
+            ("date_realisation", body.date_realisation),
+            ("commentaire", body.commentaire),
+            ("verifiee_par", body.verifiee_par),
+        ]:
+            if val is not None:
+                fields.append(f"{col} = ${n}")
+                args.append(val)
+                n += 1
+        if not fields:
+            raise HTTPException(400, "Aucune modification")
+        await conn.execute(
+            f"UPDATE action_corrective SET {', '.join(fields)} WHERE id = $1", *args
+        )
+        row = await conn.fetchrow(
+            """
+            SELECT id, resultat_id, description, responsable_id, echeance, statut,
+                   date_realisation, verifiee_par, commentaire, updated_at, version
+            FROM action_corrective WHERE id = $1
+            """,
+            action_id,
+        )
+    return ActionCorrectiveOut(**dict(row))

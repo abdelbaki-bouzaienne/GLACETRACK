@@ -1,0 +1,279 @@
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from ..db import acquire_with_context, pool_for_profil
+from ..deps import CurrentUser, get_current_user, require_societe
+from ..schemas import (
+    GeoPoint,
+    InterventionCreate,
+    InterventionOut,
+    InterventionUpdate,
+    ReclamationCreate,
+    ReclamationOut,
+    ReclamationUpdate,
+    VisiteCreate,
+    VisiteOut,
+)
+
+router = APIRouter(tags=["terrain"])
+
+
+def _visite(row) -> VisiteOut:
+    return VisiteOut(
+        id=row["id"],
+        affectation_id=row["affectation_id"],
+        position=GeoPoint(lon=float(row["lon"]), lat=float(row["lat"])),
+        precision_gps_m=float(row["precision_gps_m"]) if row["precision_gps_m"] is not None else None,
+        date_visite=row["date_visite"],
+        recu_le=row["recu_le"],
+        utilisateur_id=row["utilisateur_id"],
+        commentaire=row["commentaire"],
+    )
+
+
+@router.get("/visites", response_model=list[VisiteOut])
+async def list_visites(user: Annotated[CurrentUser, Depends(get_current_user)]):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, affectation_id, precision_gps_m, date_visite, recu_le,
+                   utilisateur_id, commentaire,
+                   ST_X(geom::geometry) AS lon, ST_Y(geom::geometry) AS lat
+            FROM visite_equipement ORDER BY date_visite DESC LIMIT 500
+            """
+        )
+    return [_visite(r) for r in rows]
+
+
+@router.post("/visites", response_model=VisiteOut, status_code=201)
+async def create_visite(
+    body: VisiteCreate, user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    vid = body.id or uuid4()
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        await conn.execute(
+            """
+            INSERT INTO visite_equipement
+              (id, affectation_id, geom, precision_gps_m, date_visite, utilisateur_id, commentaire)
+            VALUES ($1,$2, ST_SetSRID(ST_MakePoint($3,$4),4326)::geography, $5,$6,$7,$8)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            vid,
+            body.affectation_id,
+            body.position.lon,
+            body.position.lat,
+            body.precision_gps_m,
+            body.date_visite,
+            user.id,
+            body.commentaire,
+        )
+        row = await conn.fetchrow(
+            """
+            SELECT id, affectation_id, precision_gps_m, date_visite, recu_le,
+                   utilisateur_id, commentaire,
+                   ST_X(geom::geometry) AS lon, ST_Y(geom::geometry) AS lat
+            FROM visite_equipement WHERE id = $1
+            """,
+            vid,
+        )
+    if row is None:
+        raise HTTPException(400, "Visite non créée")
+    return _visite(row)
+
+
+@router.get("/reclamations", response_model=list[ReclamationOut])
+async def list_reclamations(user: Annotated[CurrentUser, Depends(get_current_user)]):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, reference, affectation_id, declaree_par, date_creation, description,
+                   priorite, statut, date_resolution, updated_at, version
+            FROM reclamation ORDER BY date_creation DESC
+            """
+        )
+    return [ReclamationOut(**dict(r)) for r in rows]
+
+
+@router.post("/reclamations", response_model=ReclamationOut, status_code=201)
+async def create_reclamation(
+    body: ReclamationCreate, user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    rid = body.id or uuid4()
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        await conn.execute(
+            """
+            INSERT INTO reclamation
+              (id, reference, affectation_id, declaree_par, description, priorite, client_cree_le)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            rid,
+            body.reference,
+            body.affectation_id,
+            user.id,
+            body.description,
+            body.priorite,
+            body.client_cree_le,
+        )
+        row = await conn.fetchrow(
+            """
+            SELECT id, reference, affectation_id, declaree_par, date_creation, description,
+                   priorite, statut, date_resolution, updated_at, version
+            FROM reclamation WHERE id = $1
+            """,
+            rid,
+        )
+    if row is None:
+        raise HTTPException(400, "Réclamation non créée (périmètre ou conflit)")
+    return ReclamationOut(**dict(row))
+
+
+@router.patch("/reclamations/{rec_id}", response_model=ReclamationOut)
+async def update_reclamation(
+    rec_id: UUID,
+    body: ReclamationUpdate,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        cur = await conn.fetchrow(
+            "SELECT version FROM reclamation WHERE id = $1", rec_id
+        )
+        if cur is None:
+            raise HTTPException(404, "Réclamation introuvable")
+        if cur["version"] != body.version:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Conflit de version")
+        fields, args, n = [], [rec_id], 2
+        for col, val in [
+            ("statut", body.statut),
+            ("priorite", body.priorite),
+            ("date_resolution", body.date_resolution),
+        ]:
+            if val is not None:
+                fields.append(f"{col} = ${n}")
+                args.append(val)
+                n += 1
+        if not fields:
+            raise HTTPException(400, "Aucune modification")
+        await conn.execute(
+            f"UPDATE reclamation SET {', '.join(fields)} WHERE id = $1", *args
+        )
+        row = await conn.fetchrow(
+            """
+            SELECT id, reference, affectation_id, declaree_par, date_creation, description,
+                   priorite, statut, date_resolution, updated_at, version
+            FROM reclamation WHERE id = $1
+            """,
+            rec_id,
+        )
+    return ReclamationOut(**dict(row))
+
+
+@router.get("/interventions", response_model=list[InterventionOut])
+async def list_interventions(user: Annotated[CurrentUser, Depends(get_current_user)]):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, reclamation_id, affectation_id, technicien_id, type_intervention,
+                   date_planifiee, date_realisation, statut, rapport, updated_at, version
+            FROM intervention ORDER BY date_planifiee DESC
+            """
+        )
+    return [InterventionOut(**dict(r)) for r in rows]
+
+
+@router.post("/interventions", response_model=InterventionOut, status_code=201)
+async def create_intervention(
+    body: InterventionCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+):
+    iid = body.id or uuid4()
+    async with acquire_with_context(
+        pool_for_profil(user.profil), user_id=user.id
+    ) as conn:
+        row = await conn.fetchrow(
+            """
+            INSERT INTO intervention
+              (id, reclamation_id, affectation_id, technicien_id, type_intervention,
+               date_planifiee, client_cree_le)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)
+            RETURNING id, reclamation_id, affectation_id, technicien_id, type_intervention,
+                      date_planifiee, date_realisation, statut, rapport, updated_at, version
+            """,
+            iid,
+            body.reclamation_id,
+            body.affectation_id,
+            body.technicien_id,
+            body.type_intervention,
+            body.date_planifiee,
+            body.client_cree_le,
+        )
+    return InterventionOut(**dict(row))
+
+
+@router.patch("/interventions/{int_id}", response_model=InterventionOut)
+async def update_intervention(
+    int_id: UUID,
+    body: InterventionUpdate,
+    user: Annotated[CurrentUser, Depends(require_societe)],
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil), user_id=user.id
+    ) as conn:
+        cur = await conn.fetchrow(
+            "SELECT version FROM intervention WHERE id = $1", int_id
+        )
+        if cur is None:
+            raise HTTPException(404, "Intervention introuvable")
+        if cur["version"] != body.version:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Conflit de version")
+        fields, args, n = [], [int_id], 2
+        for col, val in [
+            ("statut", body.statut),
+            ("date_realisation", body.date_realisation),
+            ("rapport", body.rapport),
+        ]:
+            if val is not None:
+                fields.append(f"{col} = ${n}")
+                args.append(val)
+                n += 1
+        if not fields:
+            raise HTTPException(400, "Aucune modification")
+        await conn.execute(
+            f"UPDATE intervention SET {', '.join(fields)} WHERE id = $1", *args
+        )
+        row = await conn.fetchrow(
+            """
+            SELECT id, reclamation_id, affectation_id, technicien_id, type_intervention,
+                   date_planifiee, date_realisation, statut, rapport, updated_at, version
+            FROM intervention WHERE id = $1
+            """,
+            int_id,
+        )
+    return InterventionOut(**dict(row))

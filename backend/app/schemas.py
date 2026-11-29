@@ -1,0 +1,511 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class OrmModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---- Auth ----
+class LoginRequest(BaseModel):
+    identifiant: str
+    mot_de_passe: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    utilisateur: "UtilisateurOut"
+
+
+class UtilisateurOut(OrmModel):
+    id: UUID
+    identifiant: str
+    nom_complet: str
+    profil: str
+    revendeur_gros_id: UUID | None = None
+    actif: bool = True
+
+
+class UtilisateurCreate(BaseModel):
+    identifiant: str
+    nom_complet: str
+    profil: str
+    mot_de_passe: str
+    revendeur_gros_id: UUID | None = None
+
+
+class UtilisateurUpdate(BaseModel):
+    nom_complet: str | None = None
+    actif: bool | None = None
+    mot_de_passe: str | None = None
+
+
+# ---- Référentiels ----
+class ZoneOut(OrmModel):
+    id: UUID
+    code: str
+    nom: str
+    description: str | None = None
+    actif: bool = True
+
+
+class ZoneCreate(BaseModel):
+    code: str
+    nom: str
+    description: str | None = None
+
+
+class VilleOut(OrmModel):
+    id: UUID
+    code: str
+    nom: str
+    delegation_id: UUID
+    zone_id: UUID | None = None
+
+
+class VilleCreate(BaseModel):
+    code: str
+    nom: str
+    delegation_id: UUID
+    zone_id: UUID
+    date_debut: date | None = None
+    motif: str = "Création via API"
+
+
+class GouvernoratOut(OrmModel):
+    id: UUID
+    code: str
+    nom: str
+
+
+class DelegationOut(OrmModel):
+    id: UUID
+    code: str
+    nom: str
+    gouvernorat_id: UUID
+
+
+class RevendeurGrosOut(OrmModel):
+    id: UUID
+    code: str
+    raison_sociale: str
+    matricule_fiscal: str | None = None
+    adresse: str | None = None
+    telephone: str | None = None
+    email: str | None = None
+    actif: bool = True
+
+
+class RevendeurGrosCreate(BaseModel):
+    code: str
+    raison_sociale: str
+    matricule_fiscal: str | None = None
+    adresse: str | None = None
+    telephone: str | None = None
+    email: str | None = None
+
+
+class RevendeurDetailleOut(OrmModel):
+    id: UUID
+    code: str
+    raison_sociale: str
+    responsable: str | None = None
+    adresse: str | None = None
+    telephone: str | None = None
+    email: str | None = None
+    actif: bool = True
+
+
+class RevendeurDetailleCreate(BaseModel):
+    code: str
+    raison_sociale: str
+    responsable: str | None = None
+    adresse: str | None = None
+    telephone: str | None = None
+    email: str | None = None
+
+
+class GeoPoint(BaseModel):
+    lon: float
+    lat: float
+
+
+class PointVenteOut(OrmModel):
+    id: UUID
+    code: str
+    nom: str
+    type_point_vente: str
+    adresse: str | None = None
+    ville_id: UUID
+    revendeur_detaille_id: UUID
+    telephone: str | None = None
+    email: str | None = None
+    superficie: float | None = None
+    actif: bool = True
+    position: GeoPoint | None = None
+    updated_at: datetime | None = None
+    version: int = 1
+
+
+class PointVenteCreate(BaseModel):
+    code: str
+    nom: str
+    type_point_vente: str
+    ville_id: UUID
+    revendeur_detaille_id: UUID
+    adresse: str | None = None
+    telephone: str | None = None
+    email: str | None = None
+    superficie: float | None = None
+    position: GeoPoint | None = None
+    id: UUID | None = None
+
+
+class PointVenteUpdate(BaseModel):
+    nom: str | None = None
+    adresse: str | None = None
+    telephone: str | None = None
+    email: str | None = None
+    superficie: float | None = None
+    position: GeoPoint | None = None
+    actif: bool | None = None
+    version: int
+
+
+# ---- Parc ----
+class ModeleRefrigerateurOut(OrmModel):
+    id: UUID
+    marque: str
+    modele: str
+    volume_litres: int
+
+
+class RefrigerateurOut(OrmModel):
+    id: UUID
+    numero_serie: str
+    modele_id: UUID
+    date_acquisition: date | None = None
+    etat: str
+    updated_at: datetime | None = None
+    version: int = 1
+    qr_payload: str | None = None
+
+
+class RefrigerateurCreate(BaseModel):
+    numero_serie: str
+    modele_id: UUID
+    date_acquisition: date | None = None
+    etat: str = "FONCTIONNEL"
+    id: UUID | None = None
+
+
+class AffectationOut(OrmModel):
+    id: UUID
+    refrigerateur_id: UUID
+    point_vente_id: UUID
+    periode_debut: date
+    periode_fin: date | None = None
+    updated_at: datetime | None = None
+    version: int = 1
+
+
+class AffectationCreate(BaseModel):
+    refrigerateur_id: UUID
+    point_vente_id: UUID
+    date_debut: date | None = None
+    id: UUID | None = None
+
+
+class AffectationCloture(BaseModel):
+    date_fin: date
+    version: int
+
+
+# ---- Visites / réclamations / interventions ----
+class VisiteCreate(BaseModel):
+    id: UUID | None = None
+    affectation_id: UUID
+    position: GeoPoint
+    precision_gps_m: float | None = None
+    date_visite: datetime
+    commentaire: str | None = None
+
+
+class VisiteOut(OrmModel):
+    id: UUID
+    affectation_id: UUID
+    position: GeoPoint
+    precision_gps_m: float | None = None
+    date_visite: datetime
+    recu_le: datetime
+    utilisateur_id: UUID
+    commentaire: str | None = None
+
+
+class ReclamationCreate(BaseModel):
+    id: UUID | None = None
+    reference: str
+    affectation_id: UUID
+    description: str
+    priorite: str = "NORMALE"
+    client_cree_le: datetime | None = None
+
+
+class ReclamationOut(OrmModel):
+    id: UUID
+    reference: str
+    affectation_id: UUID
+    declaree_par: UUID
+    date_creation: datetime
+    description: str
+    priorite: str
+    statut: str
+    date_resolution: datetime | None = None
+    updated_at: datetime | None = None
+    version: int = 1
+
+
+class ReclamationUpdate(BaseModel):
+    statut: str | None = None
+    priorite: str | None = None
+    date_resolution: datetime | None = None
+    version: int
+
+
+class InterventionCreate(BaseModel):
+    id: UUID | None = None
+    reclamation_id: UUID | None = None
+    affectation_id: UUID
+    technicien_id: UUID
+    type_intervention: str
+    date_planifiee: date
+    client_cree_le: datetime | None = None
+
+
+class InterventionOut(OrmModel):
+    id: UUID
+    reclamation_id: UUID | None = None
+    affectation_id: UUID
+    technicien_id: UUID
+    type_intervention: str
+    date_planifiee: date
+    date_realisation: datetime | None = None
+    statut: str
+    rapport: str | None = None
+    updated_at: datetime | None = None
+    version: int = 1
+
+
+class InterventionUpdate(BaseModel):
+    statut: str | None = None
+    date_realisation: datetime | None = None
+    rapport: str | None = None
+    version: int
+
+
+# ---- Audits ----
+class ModeleAuditOut(OrmModel):
+    id: UUID
+    code: str
+    nom: str
+    description: str | None = None
+    actif: bool = True
+
+
+class CritereAuditOut(OrmModel):
+    id: UUID
+    modele_id: UUID
+    code: str
+    libelle: str
+    ordre: int
+    obligatoire: bool
+    photo_requise: bool
+
+
+class AuditCreate(BaseModel):
+    id: UUID | None = None
+    reference: str
+    modele_id: UUID
+    point_vente_id: UUID
+    auditeur_id: UUID
+    date_planifiee: date
+
+
+class AuditOut(OrmModel):
+    id: UUID
+    reference: str
+    modele_id: UUID
+    point_vente_id: UUID
+    auditeur_id: UUID
+    date_planifiee: date
+    date_realisation: datetime | None = None
+    statut: str
+    commentaire: str | None = None
+    updated_at: datetime | None = None
+    version: int = 1
+
+
+class AuditUpdate(BaseModel):
+    statut: str | None = None
+    commentaire: str | None = None
+    date_realisation: datetime | None = None
+    version: int
+
+
+class ResultatAuditCreate(BaseModel):
+    id: UUID | None = None
+    audit_id: UUID
+    critere_id: UUID
+    resultat: str
+    gravite: str | None = None
+    commentaire: str | None = None
+    client_cree_le: datetime | None = None
+
+
+class ResultatAuditOut(OrmModel):
+    id: UUID
+    audit_id: UUID
+    modele_id: UUID
+    critere_id: UUID
+    resultat: str
+    gravite: str | None = None
+    commentaire: str | None = None
+    updated_at: datetime | None = None
+    version: int = 1
+
+
+class ActionCorrectiveCreate(BaseModel):
+    id: UUID | None = None
+    resultat_id: UUID
+    description: str
+    responsable_id: UUID | None = None
+    echeance: date
+    client_cree_le: datetime | None = None
+
+
+class ActionCorrectiveOut(OrmModel):
+    id: UUID
+    resultat_id: UUID
+    description: str
+    responsable_id: UUID | None = None
+    echeance: date
+    statut: str
+    date_realisation: datetime | None = None
+    verifiee_par: UUID | None = None
+    commentaire: str | None = None
+    updated_at: datetime | None = None
+    version: int = 1
+
+
+class ActionCorrectiveUpdate(BaseModel):
+    statut: str | None = None
+    date_realisation: datetime | None = None
+    commentaire: str | None = None
+    verifiee_par: UUID | None = None
+    version: int
+
+
+# ---- Contrats ----
+class ContratCreate(BaseModel):
+    id: UUID | None = None
+    reference: str
+    type_contrat: str
+    revendeur_gros_id: UUID | None = None
+    revendeur_detaille_id: UUID | None = None
+    date_signature: date | None = None
+    date_fin: date | None = None
+    statut: str = "BROUILLON"
+
+
+class ContratOut(OrmModel):
+    id: UUID
+    reference: str
+    type_contrat: str
+    revendeur_gros_id: UUID | None = None
+    revendeur_detaille_id: UUID | None = None
+    date_signature: date | None = None
+    date_fin: date | None = None
+    statut: str
+    document_id: UUID | None = None
+    updated_at: datetime | None = None
+    version: int = 1
+
+
+# ---- Sync ----
+class SyncPullRequest(BaseModel):
+    since: datetime | None = None
+    appareil_id: UUID | None = None
+
+
+class SyncMutation(BaseModel):
+    cle: UUID
+    type: str
+    payload: dict[str, Any]
+    client_cree_le: datetime | None = None
+
+
+class SyncPushRequest(BaseModel):
+    appareil_id: UUID
+    mutations: list[SyncMutation] = Field(default_factory=list)
+    horloge_appareil: datetime | None = None
+    version_appli: str | None = None
+
+
+class SyncMutationResult(BaseModel):
+    cle: UUID
+    statut: str  # acceptee | deja_recue | conflit | rejetee
+    detail: str | None = None
+    resultat: dict[str, Any] | None = None
+
+
+class SyncPushResponse(BaseModel):
+    resultats: list[SyncMutationResult]
+    serveur_maintenant: datetime
+
+
+class SyncPullResponse(BaseModel):
+    curseur: datetime
+    tables: dict[str, list[dict[str, Any]]]
+
+
+class AppareilCreate(BaseModel):
+    code: str
+    libelle: str | None = None
+    plateforme: str
+    version_appli: str | None = None
+
+
+class AppareilOut(OrmModel):
+    id: UUID
+    code: str
+    utilisateur_id: UUID
+    libelle: str | None = None
+    plateforme: str
+    version_appli: str | None = None
+    statut: str
+    dernier_sync: datetime | None = None
+
+
+# ---- Carte ----
+class CartePointOut(BaseModel):
+    refrigerateur_id: UUID
+    numero_serie: str
+    etat: str
+    point_vente_id: UUID
+    point_vente_code: str
+    point_vente_nom: str
+    lon: float
+    lat: float
+    marque: str | None = None
+    modele: str | None = None
+    volume_litres: int | None = None
+
+
+class MessageOut(BaseModel):
+    detail: str

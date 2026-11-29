@@ -1,0 +1,398 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from typing import Annotated, Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from ..config import get_settings
+from ..db import acquire_with_context, pool_for_profil
+from ..deps import CurrentUser, get_current_user
+from ..schemas import (
+    AppareilCreate,
+    AppareilOut,
+    SyncMutationResult,
+    SyncPullResponse,
+    SyncPushRequest,
+    SyncPushResponse,
+)
+
+router = APIRouter(prefix="/sync", tags=["sync"])
+
+# Tables synchronisées (hors commandes/livraisons/stock — exclus du v1 applicatif)
+SYNC_TABLES = [
+    "point_vente",
+    "refrigerateur",
+    "affectation_equipement",
+    "reclamation",
+    "intervention",
+    "audit",
+    "resultat_audit",
+    "action_corrective",
+    "piece_jointe",
+    "contrat",
+]
+
+
+def _serialize_row(row) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in dict(row).items():
+        if v is None or isinstance(v, (bool, int, float)):
+            out[k] = v
+        elif isinstance(v, datetime):
+            out[k] = v.isoformat()
+        elif isinstance(v, UUID):
+            out[k] = str(v)
+        elif isinstance(v, str):
+            out[k] = v
+        elif type(v).__name__ == "Range" or (
+            hasattr(v, "lower")
+            and hasattr(v, "upper")
+            and not callable(getattr(v, "lower", None))
+        ):
+            debut = v.lower.isoformat() if v.lower else None
+            fin = (
+                None
+                if getattr(v, "upper_inf", True)
+                else (v.upper.isoformat() if v.upper else None)
+            )
+            out[k] = {"debut": debut, "fin": fin}
+        elif isinstance(v, (dict, list)):
+            out[k] = v
+        else:
+            try:
+                json.dumps(v)
+                out[k] = v
+            except TypeError:
+                out[k] = str(v)
+    return out
+
+
+@router.post("/appareils", response_model=AppareilOut, status_code=201)
+async def register_appareil(
+    body: AppareilCreate, user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        try:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO appareil (code, utilisateur_id, libelle, plateforme, version_appli)
+                VALUES ($1,$2,$3,$4,$5)
+                RETURNING id, code, utilisateur_id, libelle, plateforme, version_appli,
+                          statut, dernier_sync
+                """,
+                body.code.upper(),
+                user.id,
+                body.libelle,
+                body.plateforme,
+                body.version_appli,
+            )
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
+    return AppareilOut(**dict(row))
+
+
+@router.get("/appareils", response_model=list[AppareilOut])
+async def list_appareils(user: Annotated[CurrentUser, Depends(get_current_user)]):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, code, utilisateur_id, libelle, plateforme, version_appli,
+                   statut, dernier_sync
+            FROM appareil ORDER BY code
+            """
+        )
+    return [AppareilOut(**dict(r)) for r in rows]
+
+
+@router.get("/pull", response_model=SyncPullResponse)
+async def sync_pull(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    since: datetime | None = None,
+    appareil_id: UUID | None = None,
+):
+    settings = get_settings()
+    overlap = settings.sync_overlap_seconds
+    now = datetime.now(timezone.utc)
+    curseur_sql = since
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        if appareil_id:
+            statut = await conn.fetchval(
+                "SELECT statut FROM appareil WHERE id = $1", appareil_id
+            )
+            if statut is None:
+                raise HTTPException(404, "Appareil introuvable")
+            if statut == "REVOQUE":
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "Appareil révoqué")
+
+        tables: dict[str, list[dict[str, Any]]] = {}
+        for table in SYNC_TABLES:
+            if curseur_sql is None:
+                rows = await conn.fetch(f"SELECT * FROM {table}")
+            else:
+                rows = await conn.fetch(
+                    f"""
+                    SELECT * FROM {table}
+                    WHERE updated_at > ($1::timestamptz - make_interval(secs => $2))
+                    ORDER BY updated_at, id
+                    """,
+                    curseur_sql,
+                    overlap,
+                )
+            tables[table] = [_serialize_row(r) for r in rows]
+
+        # Visites : tirage sur recu_le
+        if curseur_sql is None:
+            visites = await conn.fetch("SELECT * FROM visite_equipement")
+        else:
+            visites = await conn.fetch(
+                """
+                SELECT * FROM visite_equipement
+                WHERE recu_le > ($1::timestamptz - make_interval(secs => $2))
+                ORDER BY recu_le, id
+                """,
+                curseur_sql,
+                overlap,
+            )
+        tables["visite_equipement"] = [_serialize_row(r) for r in visites]
+
+        # Notifications destinées à l'utilisateur
+        if curseur_sql is None:
+            notifs = await conn.fetch(
+                "SELECT * FROM notification WHERE destinataire_id = $1", user.id
+            )
+        else:
+            notifs = await conn.fetch(
+                """
+                SELECT * FROM notification
+                WHERE destinataire_id = $1
+                  AND cree_le > ($2::timestamptz - make_interval(secs => $3))
+                ORDER BY cree_le, id
+                """,
+                user.id,
+                curseur_sql,
+                overlap,
+            )
+        tables["notification"] = [_serialize_row(r) for r in notifs]
+
+        if appareil_id:
+            await conn.execute(
+                "UPDATE appareil SET dernier_sync = $2 WHERE id = $1",
+                appareil_id,
+                now,
+            )
+
+    return SyncPullResponse(curseur=now, tables=tables)
+
+
+async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> dict:
+    """Applique une mutation push ; retourne un dict résultat sérialisable."""
+    if typ == "visite.create":
+        vid = UUID(payload.get("id") or str(uuid4()))
+        await conn.execute(
+            """
+            INSERT INTO visite_equipement
+              (id, affectation_id, geom, precision_gps_m, date_visite, utilisateur_id, commentaire)
+            VALUES ($1,$2, ST_SetSRID(ST_MakePoint($3,$4),4326)::geography, $5,$6,$7,$8)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            vid,
+            UUID(payload["affectation_id"]),
+            float(payload["lon"]),
+            float(payload["lat"]),
+            payload.get("precision_gps_m"),
+            datetime.fromisoformat(payload["date_visite"]),
+            user.id,
+            payload.get("commentaire"),
+        )
+        return {"id": str(vid)}
+
+    if typ == "reclamation.create":
+        rid = UUID(payload.get("id") or str(uuid4()))
+        await conn.execute(
+            """
+            INSERT INTO reclamation
+              (id, reference, affectation_id, declaree_par, description, priorite, client_cree_le)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            rid,
+            payload["reference"],
+            UUID(payload["affectation_id"]),
+            user.id,
+            payload["description"],
+            payload.get("priorite", "NORMALE"),
+            datetime.fromisoformat(payload["client_cree_le"])
+            if payload.get("client_cree_le")
+            else None,
+        )
+        return {"id": str(rid)}
+
+    if typ == "point_vente.update":
+        pid = UUID(payload["id"])
+        version = int(payload["version"])
+        cur = await conn.fetchval(
+            "SELECT version FROM point_vente WHERE id = $1", pid
+        )
+        if cur is None:
+            raise ValueError("Point de vente introuvable")
+        if cur != version:
+            raise ConflictError("Conflit de version point_vente")
+        await conn.execute(
+            """
+            UPDATE point_vente SET nom = COALESCE($2, nom), adresse = COALESCE($3, adresse),
+                                   telephone = COALESCE($4, telephone)
+            WHERE id = $1
+            """,
+            pid,
+            payload.get("nom"),
+            payload.get("adresse"),
+            payload.get("telephone"),
+        )
+        return {"id": str(pid)}
+
+    if typ == "notification.lue":
+        nid = UUID(payload["id"])
+        await conn.execute(
+            "UPDATE notification SET lue_le = NOW() WHERE id = $1 AND destinataire_id = $2",
+            nid,
+            user.id,
+        )
+        return {"id": str(nid)}
+
+    if typ == "action_corrective.statut":
+        aid = UUID(payload["id"])
+        version = int(payload["version"])
+        cur = await conn.fetchval(
+            "SELECT version FROM action_corrective WHERE id = $1", aid
+        )
+        if cur is None:
+            raise ValueError("Action introuvable")
+        if cur != version:
+            raise ConflictError("Conflit de version action_corrective")
+        await conn.execute(
+            """
+            UPDATE action_corrective
+            SET statut = $2,
+                date_realisation = COALESCE($3::timestamptz, date_realisation),
+                commentaire = COALESCE($4, commentaire)
+            WHERE id = $1
+            """,
+            aid,
+            payload["statut"],
+            payload.get("date_realisation"),
+            payload.get("commentaire"),
+        )
+        return {"id": str(aid)}
+
+    raise ValueError(f"Type de mutation inconnu : {typ}")
+
+
+class ConflictError(Exception):
+    pass
+
+
+@router.post("/push", response_model=SyncPushResponse)
+async def sync_push(
+    body: SyncPushRequest, user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    now = datetime.now(timezone.utc)
+    resultats: list[SyncMutationResult] = []
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        appareil = await conn.fetchrow(
+            "SELECT id, statut, utilisateur_id FROM appareil WHERE id = $1",
+            body.appareil_id,
+        )
+        if appareil is None:
+            raise HTTPException(404, "Appareil introuvable")
+        if appareil["statut"] == "REVOQUE":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Appareil révoqué")
+        if appareil["utilisateur_id"] != user.id and user.est_gros:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Appareil non autorisé")
+
+        ecart = None
+        if body.horloge_appareil:
+            ecart = int((now - body.horloge_appareil).total_seconds())
+        await conn.execute(
+            """
+            UPDATE appareil
+            SET dernier_sync = $2,
+                ecart_horloge_s = COALESCE($3, ecart_horloge_s),
+                version_appli = COALESCE($4, version_appli)
+            WHERE id = $1
+            """,
+            body.appareil_id,
+            now,
+            ecart,
+            body.version_appli,
+        )
+
+        for mut in body.mutations:
+            existing = await conn.fetchrow(
+                """
+                SELECT resultat FROM mutation_recue
+                WHERE appareil_id = $1 AND cle = $2
+                """,
+                body.appareil_id,
+                mut.cle,
+            )
+            if existing is not None:
+                raw = existing["resultat"]
+                if isinstance(raw, str):
+                    raw = json.loads(raw)
+                resultats.append(
+                    SyncMutationResult(
+                        cle=mut.cle,
+                        statut="deja_recue",
+                        resultat=raw,
+                    )
+                )
+                continue
+
+            try:
+                res = await _apply_mutation(conn, user, mut.type, mut.payload)
+                await conn.execute(
+                    """
+                    INSERT INTO mutation_recue (appareil_id, cle, type, resultat)
+                    VALUES ($1, $2, $3, $4::jsonb)
+                    """,
+                    body.appareil_id,
+                    mut.cle,
+                    mut.type,
+                    json.dumps(res),
+                )
+                resultats.append(
+                    SyncMutationResult(cle=mut.cle, statut="acceptee", resultat=res)
+                )
+            except ConflictError as exc:
+                resultats.append(
+                    SyncMutationResult(
+                        cle=mut.cle, statut="conflit", detail=str(exc)
+                    )
+                )
+            except Exception as exc:
+                resultats.append(
+                    SyncMutationResult(
+                        cle=mut.cle, statut="rejetee", detail=str(exc)
+                    )
+                )
+
+    return SyncPushResponse(resultats=resultats, serveur_maintenant=now)

@@ -1,0 +1,59 @@
+import pytest
+from httpx import AsyncClient
+
+from conftest import auth
+
+
+@pytest.mark.asyncio
+async def test_list_zones(client: AsyncClient, token_admin: str):
+    r = await client.get("/api/zones", headers=auth(token_admin))
+    assert r.status_code == 200
+    codes = {z["code"] for z in r.json()}
+    assert "Z-TUNIS" in codes
+    assert "Z-CAPBON" in codes
+
+
+@pytest.mark.asyncio
+async def test_list_points_vente(client: AsyncClient, token_admin: str):
+    r = await client.get("/api/points-vente", headers=auth(token_admin))
+    assert r.status_code == 200
+    assert len(r.json()) >= 4
+    assert r.json()[0]["position"] is not None
+
+
+@pytest.mark.asyncio
+async def test_rls_gros_voit_son_perimetre(client: AsyncClient, token_gros: str):
+    r = await client.get("/api/points-vente", headers=auth(token_gros))
+    assert r.status_code == 200
+    # Tunis : 2 PV
+    assert len(r.json()) == 2
+    assert all(pv["code"].startswith("PV-TUN") for pv in r.json())
+
+
+@pytest.mark.asyncio
+async def test_list_refrigerateurs_et_qr(client: AsyncClient, token_admin: str):
+    r = await client.get("/api/refrigerateurs", headers=auth(token_admin))
+    assert r.status_code == 200
+    frigos = r.json()
+    assert len(frigos) >= 5
+    assert frigos[0]["qr_payload"].startswith("GLACETRACK:FRIGO:")
+    frigo_id = frigos[0]["id"]
+    qr = await client.get(f"/api/refrigerateurs/{frigo_id}/qr.png", headers=auth(token_admin))
+    assert qr.status_code == 200
+    assert qr.headers["content-type"] == "image/png"
+
+
+@pytest.mark.asyncio
+async def test_carte_parc(client: AsyncClient, token_admin: str):
+    r = await client.get("/api/carte/parc", headers=auth(token_admin))
+    assert r.status_code == 200
+    points = r.json()
+    assert len(points) >= 4
+    assert "lon" in points[0] and "lat" in points[0]
+
+
+@pytest.mark.asyncio
+async def test_affectations_actives(client: AsyncClient, token_admin: str):
+    r = await client.get("/api/affectations", headers=auth(token_admin))
+    assert r.status_code == 200
+    assert len(r.json()) >= 4
