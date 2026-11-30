@@ -21,6 +21,7 @@ import {
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { PhotoSlots, SLOTS_INTERVENTION } from "../components/PhotoSlots";
+import { StatusAgenda } from "../components/StatusAgenda";
 import { useSession } from "../session";
 
 const emptyForm = {
@@ -33,6 +34,8 @@ const emptyForm = {
   rapport: "",
 };
 
+type ViewMode = "table" | "agenda";
+
 export function InterventionsPage() {
   const { token, canWriteSociete, estTechnicien, user } = useSession();
   const [rows, setRows] = useState<Intervention[]>([]);
@@ -43,6 +46,7 @@ export function InterventionsPage() {
   const [pdvs, setPdvs] = useState<PointVente[]>([]);
   const [q, setQ] = useState("");
   const [statutF, setStatutF] = useState("");
+  const [view, setView] = useState<ViewMode>("table");
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -100,6 +104,18 @@ export function InterventionsPage() {
         .includes(needle);
     });
   }, [rows, q, statutF, affs, frigos, pdvs]);
+
+  const agendaEvents = useMemo(
+    () =>
+      filtered.map((r) => ({
+        id: r.id,
+        date: r.date_planifiee,
+        title: r.type_intervention,
+        subtitle: affLabel(r.affectation_id),
+        statut: r.statut,
+      })),
+    [filtered, affs, frigos, pdvs]
+  );
 
   function openCreate() {
     setEditing(null);
@@ -218,6 +234,26 @@ export function InterventionsPage() {
           </p>
         </div>
         <div className="row-actions">
+          <div className="tab-bar" role="tablist" aria-label="Vue">
+            <button
+              type="button"
+              role="tab"
+              className={view === "table" ? "tab active" : "tab"}
+              aria-selected={view === "table"}
+              onClick={() => setView("table")}
+            >
+              Tableau
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={view === "agenda" ? "tab active" : "tab"}
+              aria-selected={view === "agenda"}
+              onClick={() => setView("agenda")}
+            >
+              Agenda
+            </button>
+          </div>
           {estTechnicien && (
             <Link className="btn-text" to="/carte">
               Carte / itinéraire →
@@ -247,46 +283,57 @@ export function InterventionsPage() {
         </FilterField>
       </FilterBar>
 
-      <div className="table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Type</th>
-              <th>Affectation</th>
-              <th>Date</th>
-              <th>Statut</th>
-              {!estTechnicien && <th>Technicien</th>}
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((r) => (
-              <tr key={r.id}>
-                <td>{r.type_intervention}</td>
-                <td>{affLabel(r.affectation_id)}</td>
-                <td>{r.date_planifiee}</td>
-                <td>{r.statut}</td>
-                {!estTechnicien && <td>{techNom(r.technicien_id)}</td>}
-                <td className="row-actions">
-                  <button type="button" className="btn-link" onClick={() => openWorkspace(r)}>
-                    {estTechnicien ? "Ouvrir fiche" : "Détail"}
-                  </button>
-                  {canWriteSociete && (
-                    <button
-                      type="button"
-                      className="btn-link danger"
-                      onClick={() => onDelete(r)}
-                    >
-                      Supprimer
-                    </button>
-                  )}
-                </td>
+      {view === "table" ? (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Affectation</th>
+                <th>Date</th>
+                <th>Statut</th>
+                {!estTechnicien && <th>Technicien</th>}
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {filtered.length === 0 && <p className="empty-hint padded">Aucune intervention.</p>}
-      </div>
+            </thead>
+            <tbody>
+              {filtered.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.type_intervention}</td>
+                  <td>{affLabel(r.affectation_id)}</td>
+                  <td>{r.date_planifiee}</td>
+                  <td>{r.statut}</td>
+                  {!estTechnicien && <td>{techNom(r.technicien_id)}</td>}
+                  <td className="row-actions">
+                    <button type="button" className="btn-link" onClick={() => openWorkspace(r)}>
+                      {estTechnicien ? "Ouvrir fiche" : "Détail"}
+                    </button>
+                    {canWriteSociete && (
+                      <button
+                        type="button"
+                        className="btn-link danger"
+                        onClick={() => onDelete(r)}
+                      >
+                        Supprimer
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filtered.length === 0 && <p className="empty-hint padded">Aucune intervention.</p>}
+        </div>
+      ) : (
+        <StatusAgenda
+          events={agendaEvents}
+          emptyHint="Aucune intervention planifiée ce mois."
+          onSelect={(id) => {
+            const r = rows.find((x) => x.id === id);
+            if (r) void openWorkspace(r);
+          }}
+        />
+      )}
 
       {workspace && (
         <div className="drawer-backdrop" onClick={() => setWorkspace(null)}>

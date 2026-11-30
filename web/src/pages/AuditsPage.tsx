@@ -16,7 +16,10 @@ import {
 } from "../api";
 import { AuditRealisation } from "../components/AuditRealisation";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { StatusAgenda } from "../components/StatusAgenda";
 import { useSession } from "../session";
+
+type ViewMode = "table" | "agenda";
 
 export function AuditsPage() {
   const { token, estAuditeur, canWriteSociete, canWriteReseau, estGros } = useSession();
@@ -28,6 +31,7 @@ export function AuditsPage() {
   const [auditeurs, setAuditeurs] = useState<Utilisateur[]>([]);
   const [q, setQ] = useState("");
   const [statutF, setStatutF] = useState("");
+  const [view, setView] = useState<ViewMode>("table");
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -82,6 +86,18 @@ export function AuditsPage() {
         .includes(needle);
     });
   }, [rows, q, statutF, pdvs]);
+
+  const agendaEvents = useMemo(
+    () =>
+      filtered.map((r) => ({
+        id: r.id,
+        date: r.date_planifiee,
+        title: r.reference,
+        subtitle: pdvNom(r.point_vente_id),
+        statut: r.statut,
+      })),
+    [filtered, pdvs]
+  );
 
   function openCreate() {
     setEditing(null);
@@ -175,11 +191,33 @@ export function AuditsPage() {
               : "Vos missions d'audit points de vente."}
           </p>
         </div>
-        {canPlan && (
-          <button type="button" className="btn-primary" onClick={openCreate}>
-            Planifier un audit
-          </button>
-        )}
+        <div className="row-actions">
+          <div className="tab-bar" role="tablist" aria-label="Vue">
+            <button
+              type="button"
+              role="tab"
+              className={view === "table" ? "tab active" : "tab"}
+              aria-selected={view === "table"}
+              onClick={() => setView("table")}
+            >
+              Tableau
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={view === "agenda" ? "tab active" : "tab"}
+              aria-selected={view === "agenda"}
+              onClick={() => setView("agenda")}
+            >
+              Agenda
+            </button>
+          </div>
+          {canPlan && (
+            <button type="button" className="btn-primary" onClick={openCreate}>
+              Planifier un audit
+            </button>
+          )}
+        </div>
       </header>
       {error && <div className="error banner">{error}</div>}
 
@@ -273,59 +311,70 @@ export function AuditsPage() {
           </select>
         </FilterField>
       </FilterBar>
-      <div className="table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Référence</th>
-              <th>Point de vente</th>
-              <th>Planifié</th>
-              <th>Statut</th>
-              {(canPlan || canWriteReseau) && <th>Auditeur</th>}
-              {(canPlan || estAuditeur) && <th>Actions</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((r) => (
-              <tr key={r.id}>
-                <td className="mono">{r.reference}</td>
-                <td>{pdvNom(r.point_vente_id)}</td>
-                <td>{r.date_planifiee}</td>
-                <td>{r.statut}</td>
-                {(canPlan || canWriteReseau) && (
-                  <td>{auditeurNom(r.auditeur_id)}</td>
-                )}
-                {(canPlan || estAuditeur) && (
-                  <td className="row-actions">
-                    {canRealiser && r.statut !== "ANNULE" && (
-                      <button
-                        type="button"
-                        className="btn-link"
-                        onClick={() => setRealising(r)}
-                      >
-                        {r.statut === "TERMINE" ? "Voir résultats" : "Réaliser"}
-                      </button>
-                    )}
-                    <button type="button" className="btn-link" onClick={() => openEdit(r)}>
-                      Modifier
-                    </button>
-                    {canPlan && r.statut === "PLANIFIE" && (
-                      <button
-                        type="button"
-                        className="btn-link danger"
-                        onClick={() => onDelete(r)}
-                      >
-                        Supprimer
-                      </button>
-                    )}
-                  </td>
-                )}
+      {view === "table" ? (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Référence</th>
+                <th>Point de vente</th>
+                <th>Planifié</th>
+                <th>Statut</th>
+                {(canPlan || canWriteReseau) && <th>Auditeur</th>}
+                {(canPlan || estAuditeur) && <th>Actions</th>}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {filtered.length === 0 && <p className="empty-hint padded">Aucun audit.</p>}
-      </div>
+            </thead>
+            <tbody>
+              {filtered.map((r) => (
+                <tr key={r.id}>
+                  <td className="mono">{r.reference}</td>
+                  <td>{pdvNom(r.point_vente_id)}</td>
+                  <td>{r.date_planifiee}</td>
+                  <td>{r.statut}</td>
+                  {(canPlan || canWriteReseau) && (
+                    <td>{auditeurNom(r.auditeur_id)}</td>
+                  )}
+                  {(canPlan || estAuditeur) && (
+                    <td className="row-actions">
+                      {canRealiser && r.statut !== "ANNULE" && (
+                        <button
+                          type="button"
+                          className="btn-link"
+                          onClick={() => setRealising(r)}
+                        >
+                          {r.statut === "TERMINE" ? "Voir résultats" : "Réaliser"}
+                        </button>
+                      )}
+                      <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                        Modifier
+                      </button>
+                      {canPlan && r.statut === "PLANIFIE" && (
+                        <button
+                          type="button"
+                          className="btn-link danger"
+                          onClick={() => onDelete(r)}
+                        >
+                          Supprimer
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filtered.length === 0 && <p className="empty-hint padded">Aucun audit.</p>}
+        </div>
+      ) : (
+        <StatusAgenda
+          events={agendaEvents}
+          emptyHint="Aucun audit planifié ce mois."
+          onSelect={(id) => {
+            const r = rows.find((x) => x.id === id);
+            if (r) openEdit(r);
+          }}
+        />
+      )}
 
       {realising && (
         <AuditRealisation

@@ -1325,3 +1325,180 @@ code {
 .page-head .tab-bar {
   margin: 0;
 }
+
+/* Agenda mensuel (Audits / Interventions) */
+.agenda {
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.85rem 1rem 1.1rem;
+}
+
+.agenda-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.agenda-month {
+  margin: 0;
+  font-size: 1.05rem;
+  text-transform: capitalize;
+  min-width: 10rem;
+  text-align: center;
+}
+
+.agenda-count {
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+.agenda-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.agenda-chip {
+  font-size: 0.72rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.agenda-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.agenda-weekday {
+  background: rgba(13, 107, 110, 0.08);
+  padding: 0.4rem 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.agenda-cell {
+  background: rgba(255, 255, 255, 0.78);
+  min-height: 5.5rem;
+  padding: 0.3rem;
+  vertical-align: top;
+}
+
+.agenda-cell.pad {
+  background: rgba(238, 243, 240, 0.55);
+  min-height: 5.5rem;
+}
+
+.agenda-cell.today {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--sea) 55%, transparent);
+}
+
+.agenda-daynum {
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+  color: rgba(20, 32, 40, 0.7);
+}
+
+.agenda-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.agenda-event {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 5px;
+  padding: 0.2rem 0.3rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.7rem;
+  line-height: 1.25;
+  color: #fff;
+}
+
+.agenda-event-title {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agenda-event-sub {
+  display: block;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agenda-event.tone-plan,
+.agenda-chip.tone-plan {
+  background: var(--sea);
+  color: #fff;
+  border-color: var(--sea);
+}
+
+.agenda-event.tone-warn,
+.agenda-chip.tone-warn {
+  background: var(--warn);
+  color: #fff;
+  border-color: var(--warn);
+}
+
+.agenda-event.tone-ok,
+.agenda-chip.tone-ok {
+  background: var(--ok);
+  color: #fff;
+  border-color: var(--ok);
+}
+
+.agenda-event.tone-bad,
+.agenda-chip.tone-bad {
+  background: var(--bad);
+  color: #fff;
+  border-color: var(--bad);
+}
+
+.agenda-event.tone-muted,
+.agenda-chip.tone-muted {
+  background: #5a6a72;
+  color: #fff;
+  border-color: #5a6a72;
+}
+
+.agenda-chip.tone-plan,
+.agenda-chip.tone-warn,
+.agenda-chip.tone-ok,
+.agenda-chip.tone-bad {
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .agenda-cell,
+  .agenda-cell.pad {
+    min-height: 4.2rem;
+  }
+  .agenda-event-sub {
+    display: none;
+  }
+}
