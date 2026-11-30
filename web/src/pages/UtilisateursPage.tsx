@@ -21,6 +21,7 @@ export function UtilisateursPage() {
   const [dets, setDets] = useState<RevendeurDetaille[]>([]);
   const [q, setQ] = useState("");
   const [profilF, setProfilF] = useState("");
+  const [actifF, setActifF] = useState(""); // "" | "1" | "0"
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -55,13 +56,16 @@ export function UtilisateursPage() {
     const needle = q.trim().toLowerCase();
     return rows.filter((r) => {
       if (profilF && r.profil !== profilF) return false;
+      const actif = r.actif !== false;
+      if (actifF === "1" && !actif) return false;
+      if (actifF === "0" && actif) return false;
       if (!needle) return true;
       return [r.identifiant, r.nom_complet, r.profil]
         .join(" ")
         .toLowerCase()
         .includes(needle);
     });
-  }, [rows, q, profilF]);
+  }, [rows, q, profilF, actifF]);
 
   function openCreate() {
     setEditing(null);
@@ -176,6 +180,13 @@ export function UtilisateursPage() {
                 {p.label}
               </option>
             ))}
+          </select>
+        </FilterField>
+        <FilterField label="Actif">
+          <select value={actifF} onChange={(e) => setActifF(e.target.value)}>
+            <option value="">Tous</option>
+            <option value="1">Oui</option>
+            <option value="0">Non</option>
           </select>
         </FilterField>
       </FilterBar>
