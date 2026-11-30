@@ -11,8 +11,8 @@ from ..deps import (
     CurrentUser,
     get_current_user,
     require_admin,
-    require_gros_or_societe,
     require_societe,
+    require_write_reseau,
 )
 from ..schemas import (
     DelegationCreate,
@@ -598,7 +598,7 @@ async def list_revendeurs_detailles(user: Annotated[CurrentUser, Depends(get_cur
 @router.post("/revendeurs-detailles", response_model=RevendeurDetailleOut, status_code=201)
 async def create_revendeur_detaille(
     body: RevendeurDetailleCreate,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     gros_id = user.revendeur_gros_id if user.est_gros else body.revendeur_gros_id
     if user.est_gros and gros_id is None:
@@ -629,7 +629,7 @@ async def create_revendeur_detaille(
 async def update_revendeur_detaille(
     client_id: UUID,
     body: RevendeurDetailleUpdate,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
@@ -671,7 +671,7 @@ async def update_revendeur_detaille(
 @router.delete("/revendeurs-detailles/{client_id}", status_code=204)
 async def delete_revendeur_detaille(
     client_id: UUID,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
@@ -715,7 +715,7 @@ async def get_point_vente(
 @router.post("/points-vente", response_model=PointVenteOut, status_code=201)
 async def create_point_vente(
     body: PointVenteCreate,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     pv_id = body.id or uuid4()
     async with acquire_with_context(
@@ -770,7 +770,7 @@ async def create_point_vente(
 async def update_point_vente(
     pv_id: UUID,
     body: PointVenteUpdate,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
@@ -815,7 +815,7 @@ async def update_point_vente(
 @router.delete("/points-vente/{pv_id}", status_code=204)
 async def delete_point_vente(
     pv_id: UUID,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id

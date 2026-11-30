@@ -311,7 +311,7 @@ export function InterventionsPage() {
               {frigoId && (
                 <>
                   {" "}
-                  · Fiche frigo : <Link to="/frigos">réfrigérateurs</Link>
+                  · Fiche frigo : <Link to="/frigos">frigos</Link>
                 </>
               )}
               {" · "}

@@ -34,6 +34,11 @@ async def list_utilisateurs(user: Annotated[CurrentUser, Depends(get_current_use
 async def create_utilisateur(
     body: UtilisateurCreate, user: Annotated[CurrentUser, Depends(require_societe)]
 ):
+    # Admin : tous profils ; responsable société : techniciens seulement
+    if not user.est_admin and body.profil != "TECHNICIEN":
+        raise HTTPException(
+            403, "Le responsable société ne peut créer que des comptes technicien"
+        )
     uid = uuid4()
     async with acquire_with_context(societe_pool(), user_id=user.id) as conn:
         try:
@@ -87,9 +92,16 @@ async def update_utilisateur(
     async with acquire_with_context(
         pool, user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        cur = await conn.fetchrow("SELECT id FROM utilisateur WHERE id = $1", uid)
+        cur = await conn.fetchrow(
+            "SELECT id, profil FROM utilisateur WHERE id = $1", uid
+        )
         if cur is None:
             raise HTTPException(404, "Utilisateur introuvable")
+        # Responsable société : uniquement les techniciens (pas admin ni autres rôles)
+        if user.est_pilotage and not user.est_admin and cur["profil"] != "TECHNICIEN":
+            raise HTTPException(
+                403, "Le responsable société ne peut modifier que les techniciens"
+            )
         fields, args, n = [], [uid], 2
         data = body.model_dump(exclude_unset=True)
         if "nom_complet" in data:
@@ -97,20 +109,22 @@ async def update_utilisateur(
             args.append(data["nom_complet"])
             n += 1
         if "profil" in data:
-            if not user.est_pilotage:
-                raise HTTPException(403, "Seul la société peut changer le profil")
+            if not user.est_admin:
+                raise HTTPException(403, "Seul l'admin société peut changer le profil")
             fields.append(f"profil = ${n}")
             args.append(data["profil"])
             n += 1
         if "revendeur_gros_id" in data:
-            if not user.est_pilotage:
-                raise HTTPException(403, "Rattachement gros réservé à la société")
+            if not user.est_admin:
+                raise HTTPException(403, "Rattachement gros réservé à l'admin société")
             fields.append(f"revendeur_gros_id = ${n}")
             args.append(data["revendeur_gros_id"])
             n += 1
         if "revendeur_detaille_id" in data:
-            if not user.est_pilotage:
-                raise HTTPException(403, "Rattachement détaillant réservé à la société")
+            if not user.est_admin:
+                raise HTTPException(
+                    403, "Rattachement détaillant réservé à l'admin société"
+                )
             fields.append(f"revendeur_detaille_id = ${n}")
             args.append(data["revendeur_detaille_id"])
             n += 1
@@ -154,6 +168,14 @@ async def delete_utilisateur(
     if uid == user.id:
         raise HTTPException(400, "Impossible de supprimer son propre compte")
     async with acquire_with_context(societe_pool(), user_id=user.id) as conn:
+        if not user.est_admin:
+            profil = await conn.fetchval(
+                "SELECT profil FROM utilisateur WHERE id = $1", uid
+            )
+            if profil != "TECHNICIEN":
+                raise HTTPException(
+                    403, "Le responsable société ne peut désactiver que des techniciens"
+                )
         row = await conn.fetchrow(
             "UPDATE utilisateur SET actif = FALSE WHERE id = $1 RETURNING id",
             uid,

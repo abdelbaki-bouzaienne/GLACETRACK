@@ -498,7 +498,7 @@ export function ParcMap({ pointsVente }: Props) {
                   <span>Panne</span>
                 </div>
               </div>
-              <h3>Réfrigérateurs ({selected.nb_total})</h3>
+              <h3>Frigos ({selected.nb_total})</h3>
               <ul className="frigo-list">
                 {selected.refrigerateurs.map((f) => (
                   <li key={f.refrigerateur_id}>

@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from ..db import acquire_with_context, pool_for_profil
-from ..deps import CurrentUser, get_current_user, require_gros_or_societe
+from ..deps import CurrentUser, get_current_user, require_write_reseau
 from ..schemas import (
     AffectationCloture,
     AffectationCreate,
@@ -235,7 +235,7 @@ async def qr_png(frigo_id: UUID, user: Annotated[CurrentUser, Depends(get_curren
 @router.post("/refrigerateurs", response_model=RefrigerateurOut, status_code=201)
 async def create_refrigerateur(
     body: RefrigerateurCreate,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     rid = body.id or uuid4()
     gros_id = user.revendeur_gros_id if user.est_gros else body.revendeur_gros_id
@@ -268,7 +268,7 @@ async def create_refrigerateur(
 async def update_refrigerateur(
     frigo_id: UUID,
     body: RefrigerateurUpdate,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     async with acquire_with_context(
         pool_for_profil(user.profil),
@@ -308,7 +308,7 @@ async def update_refrigerateur(
 @router.delete("/refrigerateurs/{frigo_id}", status_code=204)
 async def delete_refrigerateur(
     frigo_id: UUID,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     async with acquire_with_context(
         pool_for_profil(user.profil),
@@ -376,7 +376,7 @@ async def list_affectations(
 @router.post("/affectations", response_model=AffectationOut, status_code=201)
 async def create_affectation(
     body: AffectationCreate,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     aid = body.id or uuid4()
     debut = body.date_debut or date.today()
@@ -410,7 +410,7 @@ async def create_affectation(
 async def cloturer_affectation(
     aff_id: UUID,
     body: AffectationCloture,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     async with acquire_with_context(
         pool_for_profil(user.profil),
@@ -440,7 +440,7 @@ async def cloturer_affectation(
 @router.delete("/affectations/{aff_id}", status_code=204)
 async def delete_affectation(
     aff_id: UUID,
-    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+    user: Annotated[CurrentUser, Depends(require_write_reseau)],
 ):
     """Supprime une affectation sans historique terrain ; sinon clôturer."""
     async with acquire_with_context(

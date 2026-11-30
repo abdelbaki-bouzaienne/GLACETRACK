@@ -28,10 +28,10 @@ type SessionCtx = {
   user: Utilisateur | null;
   connected: boolean;
   role: RoleKey;
-  /** CRUD clients / PdV / frigos / affectations (+ validation réclamations) */
-  canWriteReseau: boolean;
-  /** CRUD gros, techniciens, interventions (responsable société) */
-  canWriteSociete: boolean;
+      /** CRUD clients / PdV / frigos / affectations — revendeur gros uniquement */
+      canWriteReseau: boolean;
+      /** CRUD gros, techniciens, interventions, contrats, audits (responsable société) */
+      canWriteSociete: boolean;
   /** Admin : utilisateurs / rôles / référentiels / config */
   canAdmin: boolean;
   /** Création réclamations */
@@ -82,7 +82,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       user,
       connected: Boolean(token && user),
       role: roleKey(profil),
-      canWriteReseau: responsable || gros,
+      canWriteReseau: gros,
       canWriteSociete: responsable,
       canAdmin: admin,
       canCreateReclamation: responsable || gros || detaille,

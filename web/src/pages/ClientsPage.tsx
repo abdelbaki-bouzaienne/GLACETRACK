@@ -123,7 +123,7 @@ export function ClientsPage() {
           <p className="eyebrow">Clients</p>
           <h2>Revendeurs détaillants</h2>
           <p className="lede">
-            Clients du réseau — CRUD par le revendeur gros (périmètre RLS).
+            Clients du réseau — écriture revendeur gros ; lecture seule pour le responsable société.
           </p>
         </div>
         {canWriteReseau && (

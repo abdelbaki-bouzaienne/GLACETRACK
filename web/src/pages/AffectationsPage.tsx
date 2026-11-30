@@ -192,7 +192,7 @@ export function AffectationsPage() {
               </button>
             </header>
             <label>
-              Réfrigérateur
+              Frigo
               <select
                 required
                 value={form.refrigerateur_id}

@@ -154,7 +154,7 @@ export function FrigosPage() {
       <header className="page-head">
         <div>
           <p className="eyebrow">Parc</p>
-          <h2>Réfrigérateurs</h2>
+          <h2>Frigos</h2>
           <p className="lede">Frigos du réseau — CRUD revendeur gros, affectés aux PdV.</p>
         </div>
         {canWriteReseau && (
@@ -238,7 +238,7 @@ export function FrigosPage() {
             ))}
           </tbody>
         </table>
-        {filtered.length === 0 && <p className="empty-hint padded">Aucun réfrigérateur.</p>}
+        {filtered.length === 0 && <p className="empty-hint padded">Aucun frigo.</p>}
       </div>
 
       {detail && (
@@ -317,7 +317,7 @@ export function FrigosPage() {
             onSubmit={onSubmit}
           >
             <header className="drawer-head">
-              <h3>{editing ? "Modifier le frigo" : "Nouveau réfrigérateur"}</h3>
+              <h3>{editing ? "Modifier le frigo" : "Nouveau frigo"}</h3>
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
                 Fermer
               </button>
