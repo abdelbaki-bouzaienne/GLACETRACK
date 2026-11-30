@@ -638,8 +638,40 @@ export async function deleteAffectation(token: string, id: string): Promise<void
   return apiFetch(`/api/affectations/${id}`, token, { method: "DELETE" });
 }
 
-export async function fetchVilles(token: string): Promise<Ville[]> {
-  return apiFetch("/api/villes", token);
+export async function fetchVilles(
+  token: string,
+  params?: { delegation_id?: string; gouvernorat_id?: string }
+): Promise<Ville[]> {
+  const q = new URLSearchParams();
+  if (params?.delegation_id) q.set("delegation_id", params.delegation_id);
+  if (params?.gouvernorat_id) q.set("gouvernorat_id", params.gouvernorat_id);
+  const qs = q.toString();
+  return apiFetch(`/api/villes${qs ? `?${qs}` : ""}`, token);
+}
+
+export async function createVille(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Ville> {
+  return apiFetch("/api/villes", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function patchVille(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<Ville> {
+  return apiFetch(`/api/villes/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteVille(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/villes/${id}`, token, { method: "DELETE" });
 }
 
 export async function fetchZones(token: string): Promise<Zone[]> {
@@ -656,12 +688,91 @@ export async function createZone(
   });
 }
 
+export async function patchZone(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<Zone> {
+  return apiFetch(`/api/zones/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteZone(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/zones/${id}`, token, { method: "DELETE" });
+}
+
 export async function fetchGouvernorats(token: string): Promise<Gouvernorat[]> {
   return apiFetch("/api/gouvernorats", token);
 }
 
-export async function fetchDelegations(token: string): Promise<Delegation[]> {
-  return apiFetch("/api/delegations", token);
+export async function createGouvernorat(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Gouvernorat> {
+  return apiFetch("/api/gouvernorats", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function patchGouvernorat(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<Gouvernorat> {
+  return apiFetch(`/api/gouvernorats/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteGouvernorat(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/gouvernorats/${id}`, token, { method: "DELETE" });
+}
+
+export async function fetchDelegations(
+  token: string,
+  gouvernoratId?: string
+): Promise<Delegation[]> {
+  const qs = gouvernoratId ? `?gouvernorat_id=${gouvernoratId}` : "";
+  return apiFetch(`/api/delegations${qs}`, token);
+}
+
+export async function createDelegation(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Delegation> {
+  return apiFetch("/api/delegations", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function patchDelegation(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<Delegation> {
+  return apiFetch(`/api/delegations/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteDelegation(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/delegations/${id}`, token, { method: "DELETE" });
+}
+
+export async function syncTnGeo(
+  token: string,
+  body: { scope: string; zone_id?: string | null; motif?: string }
+): Promise<Record<string, unknown>> {
+  return apiFetch("/api/referentiels/sync-tn-geo", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
 
 export async function fetchReclamations(token: string): Promise<Reclamation[]> {

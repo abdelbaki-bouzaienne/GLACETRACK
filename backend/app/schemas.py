@@ -66,6 +66,12 @@ class ZoneCreate(BaseModel):
     description: str | None = None
 
 
+class ZoneUpdate(BaseModel):
+    nom: str | None = None
+    description: str | None = None
+    actif: bool | None = None
+
+
 class VilleOut(OrmModel):
     id: UUID
     code: str
@@ -83,10 +89,26 @@ class VilleCreate(BaseModel):
     motif: str = "Création via API"
 
 
+class VilleUpdate(BaseModel):
+    code: str | None = None
+    nom: str | None = None
+    delegation_id: UUID | None = None
+
+
 class GouvernoratOut(OrmModel):
     id: UUID
     code: str
     nom: str
+
+
+class GouvernoratCreate(BaseModel):
+    code: str
+    nom: str
+
+
+class GouvernoratUpdate(BaseModel):
+    code: str | None = None
+    nom: str | None = None
 
 
 class DelegationOut(OrmModel):
@@ -94,6 +116,27 @@ class DelegationOut(OrmModel):
     code: str
     nom: str
     gouvernorat_id: UUID
+
+
+class DelegationCreate(BaseModel):
+    code: str
+    nom: str
+    gouvernorat_id: UUID
+
+
+class DelegationUpdate(BaseModel):
+    code: str | None = None
+    nom: str | None = None
+    gouvernorat_id: UUID | None = None
+
+
+class TnGeoSyncRequest(BaseModel):
+    """Synchronise tn_geo → tables métier (gouvernorats / délégations / imadas→villes)."""
+
+    scope: str  # gouvernorats | delegations | imadas
+    zone_id: UUID | None = None
+    date_debut: date | None = None
+    motif: str = "Sync tn_geo via admin"
 
 
 class RevendeurGrosOut(OrmModel):

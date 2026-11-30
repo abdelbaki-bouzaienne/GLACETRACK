@@ -7,10 +7,20 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from ..db import acquire_with_context, pool_for_profil
-from ..deps import CurrentUser, get_current_user, require_gros_or_societe, require_societe
+from ..deps import (
+    CurrentUser,
+    get_current_user,
+    require_admin,
+    require_gros_or_societe,
+    require_societe,
+)
 from ..schemas import (
+    DelegationCreate,
     DelegationOut,
+    DelegationUpdate,
+    GouvernoratCreate,
     GouvernoratOut,
+    GouvernoratUpdate,
     PointVenteCreate,
     PointVenteOut,
     PointVenteUpdate,
@@ -20,10 +30,13 @@ from ..schemas import (
     RevendeurGrosCreate,
     RevendeurGrosOut,
     RevendeurGrosUpdate,
+    TnGeoSyncRequest,
     VilleCreate,
     VilleOut,
+    VilleUpdate,
     ZoneCreate,
     ZoneOut,
+    ZoneUpdate,
 )
 
 router = APIRouter(tags=["referentiels"])
@@ -76,20 +89,65 @@ async def list_zones(user: Annotated[CurrentUser, Depends(get_current_user)]):
 
 @router.post("/zones", response_model=ZoneOut, status_code=201)
 async def create_zone(
-    body: ZoneCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+    body: ZoneCreate, user: Annotated[CurrentUser, Depends(require_admin)]
 ):
     async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        try:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO zone (code, nom, description)
+                VALUES ($1, $2, $3)
+                RETURNING id, code, nom, description, actif
+                """,
+                body.code.strip(),
+                body.nom.strip(),
+                body.description,
+            )
+        except Exception as exc:
+            raise HTTPException(400, f"Création zone impossible : {exc}") from exc
+    return ZoneOut(**dict(row))
+
+
+@router.patch("/zones/{zone_id}", response_model=ZoneOut)
+async def update_zone(
+    zone_id: UUID,
+    body: ZoneUpdate,
+    user: Annotated[CurrentUser, Depends(require_admin)],
+):
+    data = body.model_dump(exclude_unset=True)
+    if not data:
+        raise HTTPException(400, "Aucune modification")
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        cur = await conn.fetchrow("SELECT id FROM zone WHERE id = $1", zone_id)
+        if cur is None:
+            raise HTTPException(404, "Zone introuvable")
+        fields, args, n = [], [zone_id], 2
+        for col, val in data.items():
+            fields.append(f"{col} = ${n}")
+            args.append(val)
+            n += 1
+        await conn.execute(f"UPDATE zone SET {', '.join(fields)} WHERE id = $1", *args)
         row = await conn.fetchrow(
-            """
-            INSERT INTO zone (code, nom, description)
-            VALUES ($1, $2, $3)
-            RETURNING id, code, nom, description, actif
-            """,
-            body.code,
-            body.nom,
-            body.description,
+            "SELECT id, code, nom, description, actif FROM zone WHERE id = $1", zone_id
         )
     return ZoneOut(**dict(row))
+
+
+@router.delete("/zones/{zone_id}", status_code=204)
+async def delete_zone(
+    zone_id: UUID, user: Annotated[CurrentUser, Depends(require_admin)]
+):
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        try:
+            row = await conn.fetchrow(
+                "DELETE FROM zone WHERE id = $1 RETURNING id", zone_id
+            )
+        except Exception as exc:
+            raise HTTPException(
+                409, f"Suppression impossible (références actives) : {exc}"
+            ) from exc
+        if row is None:
+            raise HTTPException(404, "Zone introuvable")
 
 
 @router.get("/gouvernorats", response_model=list[GouvernoratOut])
@@ -101,47 +159,214 @@ async def list_gouvernorats(user: Annotated[CurrentUser, Depends(get_current_use
     return [GouvernoratOut(**dict(r)) for r in rows]
 
 
+@router.post("/gouvernorats", response_model=GouvernoratOut, status_code=201)
+async def create_gouvernorat(
+    body: GouvernoratCreate, user: Annotated[CurrentUser, Depends(require_admin)]
+):
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        try:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO gouvernorat (code, nom) VALUES ($1, $2)
+                RETURNING id, code, nom
+                """,
+                body.code.strip(),
+                body.nom.strip(),
+            )
+        except Exception as exc:
+            raise HTTPException(400, f"Création gouvernorat impossible : {exc}") from exc
+    return GouvernoratOut(**dict(row))
+
+
+@router.patch("/gouvernorats/{gouv_id}", response_model=GouvernoratOut)
+async def update_gouvernorat(
+    gouv_id: UUID,
+    body: GouvernoratUpdate,
+    user: Annotated[CurrentUser, Depends(require_admin)],
+):
+    data = body.model_dump(exclude_unset=True)
+    if not data:
+        raise HTTPException(400, "Aucune modification")
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        if await conn.fetchrow("SELECT id FROM gouvernorat WHERE id = $1", gouv_id) is None:
+            raise HTTPException(404, "Gouvernorat introuvable")
+        fields, args, n = [], [gouv_id], 2
+        for col, val in data.items():
+            fields.append(f"{col} = ${n}")
+            args.append(val.strip() if isinstance(val, str) else val)
+            n += 1
+        await conn.execute(
+            f"UPDATE gouvernorat SET {', '.join(fields)} WHERE id = $1", *args
+        )
+        row = await conn.fetchrow(
+            "SELECT id, code, nom FROM gouvernorat WHERE id = $1", gouv_id
+        )
+    return GouvernoratOut(**dict(row))
+
+
+@router.delete("/gouvernorats/{gouv_id}", status_code=204)
+async def delete_gouvernorat(
+    gouv_id: UUID, user: Annotated[CurrentUser, Depends(require_admin)]
+):
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        try:
+            row = await conn.fetchrow(
+                "DELETE FROM gouvernorat WHERE id = $1 RETURNING id", gouv_id
+            )
+        except Exception as exc:
+            raise HTTPException(
+                409, f"Suppression impossible (délégations liées) : {exc}"
+            ) from exc
+        if row is None:
+            raise HTTPException(404, "Gouvernorat introuvable")
+
+
 @router.get("/delegations", response_model=list[DelegationOut])
-async def list_delegations(user: Annotated[CurrentUser, Depends(get_current_user)]):
+async def list_delegations(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    gouvernorat_id: UUID | None = None,
+):
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        rows = await conn.fetch(
-            "SELECT id, code, nom, gouvernorat_id FROM delegation ORDER BY code"
-        )
+        if gouvernorat_id:
+            rows = await conn.fetch(
+                """
+                SELECT id, code, nom, gouvernorat_id FROM delegation
+                WHERE gouvernorat_id = $1 ORDER BY code
+                """,
+                gouvernorat_id,
+            )
+        else:
+            rows = await conn.fetch(
+                "SELECT id, code, nom, gouvernorat_id FROM delegation ORDER BY code"
+            )
     return [DelegationOut(**dict(r)) for r in rows]
 
 
+@router.post("/delegations", response_model=DelegationOut, status_code=201)
+async def create_delegation(
+    body: DelegationCreate, user: Annotated[CurrentUser, Depends(require_admin)]
+):
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        try:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO delegation (code, nom, gouvernorat_id)
+                VALUES ($1, $2, $3)
+                RETURNING id, code, nom, gouvernorat_id
+                """,
+                body.code.strip(),
+                body.nom.strip(),
+                body.gouvernorat_id,
+            )
+        except Exception as exc:
+            raise HTTPException(400, f"Création délégation impossible : {exc}") from exc
+    return DelegationOut(**dict(row))
+
+
+@router.patch("/delegations/{del_id}", response_model=DelegationOut)
+async def update_delegation(
+    del_id: UUID,
+    body: DelegationUpdate,
+    user: Annotated[CurrentUser, Depends(require_admin)],
+):
+    data = body.model_dump(exclude_unset=True)
+    if not data:
+        raise HTTPException(400, "Aucune modification")
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        if await conn.fetchrow("SELECT id FROM delegation WHERE id = $1", del_id) is None:
+            raise HTTPException(404, "Délégation introuvable")
+        fields, args, n = [], [del_id], 2
+        for col, val in data.items():
+            fields.append(f"{col} = ${n}")
+            args.append(val.strip() if isinstance(val, str) else val)
+            n += 1
+        await conn.execute(
+            f"UPDATE delegation SET {', '.join(fields)} WHERE id = $1", *args
+        )
+        row = await conn.fetchrow(
+            "SELECT id, code, nom, gouvernorat_id FROM delegation WHERE id = $1", del_id
+        )
+    return DelegationOut(**dict(row))
+
+
+@router.delete("/delegations/{del_id}", status_code=204)
+async def delete_delegation(
+    del_id: UUID, user: Annotated[CurrentUser, Depends(require_admin)]
+):
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        try:
+            row = await conn.fetchrow(
+                "DELETE FROM delegation WHERE id = $1 RETURNING id", del_id
+            )
+        except Exception as exc:
+            raise HTTPException(
+                409, f"Suppression impossible (villes liées) : {exc}"
+            ) from exc
+        if row is None:
+            raise HTTPException(404, "Délégation introuvable")
+
+
 @router.get("/villes", response_model=list[VilleOut])
-async def list_villes(user: Annotated[CurrentUser, Depends(get_current_user)]):
+async def list_villes(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    delegation_id: UUID | None = None,
+    gouvernorat_id: UUID | None = None,
+):
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        rows = await conn.fetch(
-            """
-            SELECT v.id, v.code, v.nom, v.delegation_id,
-                   zone_de_ville(v.id) AS zone_id
-            FROM ville v ORDER BY v.code
-            """
-        )
+        if delegation_id:
+            rows = await conn.fetch(
+                """
+                SELECT v.id, v.code, v.nom, v.delegation_id,
+                       zone_de_ville(v.id) AS zone_id
+                FROM ville v WHERE v.delegation_id = $1 ORDER BY v.code
+                """,
+                delegation_id,
+            )
+        elif gouvernorat_id:
+            rows = await conn.fetch(
+                """
+                SELECT v.id, v.code, v.nom, v.delegation_id,
+                       zone_de_ville(v.id) AS zone_id
+                FROM ville v
+                JOIN delegation d ON d.id = v.delegation_id
+                WHERE d.gouvernorat_id = $1
+                ORDER BY v.code
+                """,
+                gouvernorat_id,
+            )
+        else:
+            rows = await conn.fetch(
+                """
+                SELECT v.id, v.code, v.nom, v.delegation_id,
+                       zone_de_ville(v.id) AS zone_id
+                FROM ville v ORDER BY v.code
+                """
+            )
     return [VilleOut(**dict(r)) for r in rows]
 
 
 @router.post("/villes", response_model=VilleOut, status_code=201)
 async def create_ville(
-    body: VilleCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+    body: VilleCreate, user: Annotated[CurrentUser, Depends(require_admin)]
 ):
     debut = body.date_debut or date.today()
     async with acquire_with_context(_pool(user), user_id=user.id) as conn:
-        vid = await conn.fetchval(
-            "SELECT creer_ville($1, $2, $3, $4, $5, $6)",
-            body.code,
-            body.nom,
-            body.delegation_id,
-            body.zone_id,
-            debut,
-            body.motif,
-        )
+        try:
+            vid = await conn.fetchval(
+                "SELECT creer_ville($1, $2, $3, $4, $5, $6)",
+                body.code.strip(),
+                body.nom.strip(),
+                body.delegation_id,
+                body.zone_id,
+                debut,
+                body.motif,
+            )
+        except Exception as exc:
+            raise HTTPException(400, f"Création ville impossible : {exc}") from exc
         row = await conn.fetchrow(
             """
             SELECT v.id, v.code, v.nom, v.delegation_id, zone_de_ville(v.id) AS zone_id
@@ -150,6 +375,81 @@ async def create_ville(
             vid,
         )
     return VilleOut(**dict(row))
+
+
+@router.patch("/villes/{ville_id}", response_model=VilleOut)
+async def update_ville(
+    ville_id: UUID,
+    body: VilleUpdate,
+    user: Annotated[CurrentUser, Depends(require_admin)],
+):
+    data = body.model_dump(exclude_unset=True)
+    if not data:
+        raise HTTPException(400, "Aucune modification")
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        if await conn.fetchrow("SELECT id FROM ville WHERE id = $1", ville_id) is None:
+            raise HTTPException(404, "Ville introuvable")
+        fields, args, n = [], [ville_id], 2
+        for col, val in data.items():
+            fields.append(f"{col} = ${n}")
+            args.append(val.strip() if isinstance(val, str) else val)
+            n += 1
+        try:
+            await conn.execute(
+                f"UPDATE ville SET {', '.join(fields)} WHERE id = $1", *args
+            )
+        except Exception as exc:
+            raise HTTPException(400, f"Mise à jour impossible : {exc}") from exc
+        row = await conn.fetchrow(
+            """
+            SELECT v.id, v.code, v.nom, v.delegation_id, zone_de_ville(v.id) AS zone_id
+            FROM ville v WHERE v.id = $1
+            """,
+            ville_id,
+        )
+    return VilleOut(**dict(row))
+
+
+@router.delete("/villes/{ville_id}", status_code=204)
+async def delete_ville(
+    ville_id: UUID, user: Annotated[CurrentUser, Depends(require_admin)]
+):
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        try:
+            await conn.execute("SELECT supprimer_ville($1)", ville_id)
+        except Exception as exc:
+            msg = str(exc)
+            if "introuvable" in msg.lower():
+                raise HTTPException(404, "Ville introuvable") from exc
+            raise HTTPException(409, f"Suppression impossible : {exc}") from exc
+
+
+@router.post("/referentiels/sync-tn-geo")
+async def sync_tn_geo(
+    body: TnGeoSyncRequest, user: Annotated[CurrentUser, Depends(require_admin)]
+):
+    """Importer / synchroniser depuis le schéma tn_geo (INS)."""
+    scope = body.scope.strip().lower()
+    async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        if scope == "gouvernorats":
+            row = await conn.fetchrow("SELECT * FROM sync_tn_geo_gouvernorats()")
+        elif scope == "delegations":
+            row = await conn.fetchrow("SELECT * FROM sync_tn_geo_delegations()")
+        elif scope == "imadas":
+            if body.zone_id is None:
+                raise HTTPException(400, "zone_id requis pour sync imadas → villes")
+            debut = body.date_debut or date.today()
+            row = await conn.fetchrow(
+                "SELECT * FROM sync_tn_geo_imadas_vers_villes($1, $2, $3)",
+                body.zone_id,
+                debut,
+                body.motif,
+            )
+        else:
+            raise HTTPException(
+                400, "scope invalide (gouvernorats | delegations | imadas)"
+            )
+    return dict(row) if row else {"ok": True}
 
 
 @router.get("/revendeurs-gros", response_model=list[RevendeurGrosOut])

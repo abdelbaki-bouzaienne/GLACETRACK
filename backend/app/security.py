@@ -13,6 +13,7 @@ from jose import JWTError, jwt
 from .config import get_settings
 
 # Pilotage société (écriture maître)
+PROFILS_ADMIN = {"ADMIN_SOCIETE"}
 PROFILS_PILOTAGE = {"ADMIN_SOCIETE", "RESPONSABLE_SOCIETE"}
 PROFILS_GROS = {"RESPONSABLE_REVENDEUR_GROS"}
 PROFILS_DETAILLE = {"RESPONSABLE_REVENDEUR_DETAILLE"}
@@ -79,6 +80,10 @@ def is_profil_societe(profil: str) -> bool:
 
 def is_profil_pilotage(profil: str) -> bool:
     return profil in PROFILS_PILOTAGE
+
+
+def is_profil_admin(profil: str) -> bool:
+    return profil in PROFILS_ADMIN
 
 
 def is_profil_gros(profil: str) -> bool:

@@ -10,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from .db import pool_for_profil
 from .security import (
     decode_access_token,
+    is_profil_admin,
     is_profil_auditeur,
     is_profil_detaille,
     is_profil_gros,
@@ -31,6 +32,10 @@ class CurrentUser:
     @property
     def est_pilotage(self) -> bool:
         return is_profil_pilotage(self.profil)
+
+    @property
+    def est_admin(self) -> bool:
+        return is_profil_admin(self.profil)
 
     @property
     def est_societe(self) -> bool:
@@ -85,6 +90,16 @@ def require_societe(user: Annotated[CurrentUser, Depends(get_current_user)]) -> 
 
 def require_pilotage(user: Annotated[CurrentUser, Depends(get_current_user)]) -> CurrentUser:
     return require_societe(user)
+
+
+def require_admin(user: Annotated[CurrentUser, Depends(get_current_user)]) -> CurrentUser:
+    """Référentiels géo / config plateforme — admin société uniquement."""
+    if not user.est_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès réservé à l'admin société",
+        )
+    return user
 
 
 def require_gros_or_societe(
