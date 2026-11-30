@@ -110,5 +110,12 @@ void main() {
     expect(route.points.first, const LatLng(36.8, 10.1));
     expect(formatDistance(route.distanceM), '3.2 km');
     expect(formatDuration(route.durationS), '8 min');
+    final msg = messageItineraire(
+      OsrmException('NoRoute', 'Impossible route between points', 400),
+      37.422,
+      -122.084,
+    );
+    expect(msg, contains('37.4220, -122.0840'));
+    expect(msg, contains('36.8065'));
   });
 }

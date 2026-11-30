@@ -109,6 +109,8 @@ class _CarteScreenState extends State<CarteScreen> {
         ),
       );
       final dest = LatLng(p['lat'] as double, p['lon'] as double);
+      if (!mounted) return;
+      setState(() => _me = LatLng(pos.latitude, pos.longitude));
       final route = await fetchDrivingRoute(
         fromLon: pos.longitude,
         fromLat: pos.latitude,
@@ -117,16 +119,20 @@ class _CarteScreenState extends State<CarteScreen> {
       );
       if (!mounted) return;
       setState(() {
-        _me = LatLng(pos.latitude, pos.longitude);
         _route = route.points;
         final acc = pos.accuracy.isFinite ? ' (±${pos.accuracy.round()} m)' : '';
         _routeInfo =
             'Ma position$acc → ${p['nom']} · ${formatDistance(route.distanceM)} · ${formatDuration(route.durationS)}';
       });
-      _fit(route.points);
+      _fit([...route.points, _me!]);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _routeError = '$e'.replaceFirst('Exception: ', ''));
+      final here = _me;
+      setState(() {
+        _routeError = here == null
+            ? '$e'.replaceFirst('Exception: ', '')
+            : messageItineraire(e, here.latitude, here.longitude);
+      });
     } finally {
       if (mounted) setState(() => _routeBusy = false);
     }

@@ -38,6 +38,16 @@ DrivingRoute parseOsrmBody(Map<String, dynamic> data) {
   );
 }
 
+class OsrmException implements Exception {
+  OsrmException(this.code, this.message, this.status);
+  final String code;
+  final String message;
+  final int status;
+
+  @override
+  String toString() => message;
+}
+
 /// Itinéraire voiture via OSRM public, le même service que la carte web.
 Future<DrivingRoute> fetchDrivingRoute({
   required double fromLon,
@@ -50,12 +60,32 @@ Future<DrivingRoute> fetchDrivingRoute({
     '$fromLon,$fromLat;$toLon,$toLat?overview=full&geometries=geojson',
   );
   final r = await http.get(uri, headers: const {'User-Agent': 'GLACETRACK/1.0'});
-  if (r.statusCode != 200) {
-    throw Exception('Itinéraire OSRM indisponible (${r.statusCode})');
+  final decoded = jsonDecode(r.body);
+  final data = decoded is Map ? Map<String, dynamic>.from(decoded) : <String, dynamic>{};
+  if (r.statusCode != 200 || data['code'] != 'Ok') {
+    throw OsrmException(
+      data['code']?.toString() ?? 'Http${r.statusCode}',
+      data['message']?.toString() ?? 'Itinéraire indisponible',
+      r.statusCode,
+    );
   }
-  final data = jsonDecode(r.body);
-  if (data is! Map) throw Exception('Aucun itinéraire trouvé');
-  return parseOsrmBody(Map<String, dynamic>.from(data));
+  return parseOsrmBody(data);
+}
+
+/// Message français. Le 400 « NoRoute » arrive quand le GPS de l'émulateur
+/// est encore à Mountain View, trop loin de la Tunisie pour un trajet routier.
+String messageItineraire(Object error, double lat, double lon) {
+  final gps = 'GPS ${lat.toStringAsFixed(4)}, ${lon.toStringAsFixed(4)}';
+  if (error is OsrmException &&
+      (error.code == 'NoRoute' || error.code == 'NoSegment' || error.code == 'InvalidUrl')) {
+    return 'Aucun itinéraire routier depuis $gps. '
+        'Sur l\'émulateur : contrôles étendus (⋯) → Location, '
+        'puis une position en Tunisie, par exemple 36.8065 et 10.1815.';
+  }
+  if (error is OsrmException) {
+    return 'Itinéraire indisponible (${error.code}) depuis $gps.';
+  }
+  return 'Itinéraire indisponible depuis $gps. $error';
 }
 
 String formatDistance(double meters) {
