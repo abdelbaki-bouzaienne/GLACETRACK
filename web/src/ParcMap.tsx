@@ -5,6 +5,7 @@ import type { CartePointVente } from "./api";
 import { fetchRoute } from "./api";
 import { EMPTY_FILTERS, filterPointsVente, MapFilters, uniqueOptions } from "./filters";
 import { DevicePosition, GeolocationError, getDevicePosition } from "./geolocation";
+import { alertForCounts, PDV_PIN_TYPES, pinImageId, registerPdvPins } from "./pdvPins";
 
 type Props = {
   pointsVente: CartePointVente[];
@@ -53,8 +54,7 @@ function toFeatureCollection(items: CartePointVente[]): GeoJSON.FeatureCollectio
         nb_maintenance: pv.nb_maintenance,
         nb_panne: pv.nb_panne,
         zone_nom: pv.zone_nom ?? "",
-        // Couleur dominante selon l'état le plus critique
-        severity: pv.nb_panne > 0 ? 2 : pv.nb_maintenance > 0 ? 1 : 0,
+        pin: pinImageId(pv.type_point_vente, alertForCounts(pv.nb_panne, pv.nb_maintenance)),
       },
     })),
   };
@@ -148,12 +148,7 @@ export function ParcMap({ pointsVente }: Props) {
         source: "pdv",
         filter: ["has", "point_count"],
         paint: {
-          "circle-color": [
-            "case",
-            [">", ["get", "sum_panne"], 0],
-            "#a33b2b",
-            "#0f6e7c",
-          ],
+          "circle-color": "#0f6e7c",
           "circle-radius": ["step", ["get", "point_count"], 18, 3, 22, 6, 28],
           "circle-stroke-width": 2,
           "circle-stroke-color": "#fff",
@@ -173,60 +168,32 @@ export function ParcMap({ pointsVente }: Props) {
         paint: { "text-color": "#fff" },
       });
 
+      registerPdvPins(map);
+
       map.addLayer({
         id: "pdv-hit",
         type: "circle",
         source: "pdv",
         filter: ["!", ["has", "point_count"]],
         paint: {
-          "circle-radius": 22,
+          "circle-radius": 18,
           "circle-color": "#000",
           "circle-opacity": 0,
         },
       });
 
       map.addLayer({
-        id: "pdv-points",
-        type: "circle",
-        source: "pdv",
-        filter: ["!", ["has", "point_count"]],
-        paint: {
-          "circle-color": [
-            "match",
-            ["get", "severity"],
-            2,
-            "#a33b2b",
-            1,
-            "#b8860b",
-            "#2f7d4a",
-          ],
-          "circle-radius": 14,
-          "circle-stroke-width": [
-            "case",
-            ["boolean", ["feature-state", "selected"], false],
-            3,
-            2,
-          ],
-          "circle-stroke-color": [
-            "case",
-            ["boolean", ["feature-state", "selected"], false],
-            "#1a2332",
-            "#fff",
-          ],
-        },
-      });
-
-      map.addLayer({
-        id: "pdv-labels",
+        id: "pdv-pins",
         type: "symbol",
         source: "pdv",
         filter: ["!", ["has", "point_count"]],
         layout: {
-          "text-field": ["to-string", ["get", "nb_total"]],
-          "text-size": 11,
-          "text-allow-overlap": true,
+          "icon-image": ["get", "pin"],
+          "icon-anchor": "bottom",
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-size": 1,
         },
-        paint: { "text-color": "#fff" },
       });
 
       map.addSource("route", {
@@ -285,15 +252,15 @@ export function ParcMap({ pointsVente }: Props) {
 
     const onPointClick = (e: MapMouseEvent) => {
       const f = map.queryRenderedFeatures(e.point, {
-        layers: ["pdv-hit", "pdv-points"],
+        layers: ["pdv-hit", "pdv-pins"],
       })[0];
       if (!f?.properties?.id) return;
       e.originalEvent.stopPropagation();
       setSelectedId(String(f.properties.id));
     };
     map.on("click", "pdv-hit", onPointClick);
-    map.on("click", "pdv-points", onPointClick);
-    for (const layer of ["pdv-hit", "pdv-points", "pdv-clusters"]) {
+    map.on("click", "pdv-pins", onPointClick);
+    for (const layer of ["pdv-hit", "pdv-pins", "pdv-clusters"]) {
       map.on("mouseenter", layer, () => {
         map.getCanvas().style.cursor = "pointer";
       });
@@ -593,16 +560,14 @@ export function ParcMap({ pointsVente }: Props) {
 
         <div className="legend">
           <strong>Points de vente</strong>
-          <span>
-            <i className="dot ok" /> OK
+          {PDV_PIN_TYPES.map((t) => (
+            <span key={t.code}>
+              <i className="dot" style={{ background: t.color }} /> {t.label}
+            </span>
+          ))}
+          <span className="legend-note">
+            Point rouge = panne · orange = maintenance. Le regroupement au zoom arrière compte les points.
           </span>
-          <span>
-            <i className="dot warn" /> Maint.
-          </span>
-          <span>
-            <i className="dot bad" /> Panne
-          </span>
-          <span className="legend-note">Chiffre = nb frigos · clusters au zoom arrière</span>
         </div>
       </div>
     </div>

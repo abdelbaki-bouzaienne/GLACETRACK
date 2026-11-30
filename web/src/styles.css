@@ -1090,7 +1090,7 @@ code {
   padding: 0.75rem 0.9rem;
   border-radius: 10px;
   font-size: 0.82rem;
-  max-width: min(280px, calc(100% - 1.5rem));
+  max-width: min(440px, calc(100% - 1.5rem));
 }
 
 .legend strong {
