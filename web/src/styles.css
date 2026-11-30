@@ -1245,3 +1245,75 @@ code {
   border-color: var(--accent, #1a4d3e);
   font-weight: 600;
 }
+
+.tree-panel {
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.85rem 1rem 1.1rem;
+}
+
+.tree-root,
+.tree-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree-children {
+  margin-left: 1.1rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid color-mix(in srgb, var(--sea, #0d6b6e) 25%, transparent);
+}
+
+.tree-node {
+  margin: 0.2rem 0;
+}
+
+.tree-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 0.35rem 0.4rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.tree-toggle:hover {
+  background: rgba(13, 107, 110, 0.08);
+}
+
+.tree-caret {
+  display: inline-block;
+  width: 1rem;
+  color: var(--sea-dark, #0a5558);
+  font-size: 0.85rem;
+}
+
+.tree-leaves {
+  padding-top: 0.15rem;
+  padding-bottom: 0.35rem;
+}
+
+.tree-leaves li {
+  padding: 0.2rem 0.4rem 0.2rem 1.2rem;
+  font-size: 0.92rem;
+}
+
+.page-head .row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.page-head .tab-bar {
+  margin: 0;
+}

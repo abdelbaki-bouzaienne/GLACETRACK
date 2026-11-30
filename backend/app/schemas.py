@@ -152,6 +152,8 @@ class RevendeurGrosOut(OrmModel):
     telephone: str | None = None
     email: str | None = None
     actif: bool = True
+    nb_clients: int = 0
+    nb_frigos: int = 0
 
 
 class RevendeurGrosCreate(BaseModel):
@@ -170,6 +172,39 @@ class RevendeurGrosUpdate(BaseModel):
     telephone: str | None = None
     email: str | None = None
     actif: bool | None = None
+
+
+class GrosArbreFrigo(OrmModel):
+    id: UUID
+    numero_serie: str
+    etat: str
+    volume_litres: int | None = None
+
+
+class GrosArbrePdv(OrmModel):
+    id: UUID
+    code: str
+    nom: str
+    ville_id: UUID | None = None
+    frigos: list[GrosArbreFrigo] = []
+
+
+class GrosArbreClient(OrmModel):
+    id: UUID
+    code: str
+    raison_sociale: str
+    actif: bool = True
+    points_vente: list[GrosArbrePdv] = []
+
+
+class GrosArbreNode(OrmModel):
+    id: UUID
+    code: str
+    raison_sociale: str
+    actif: bool = True
+    nb_clients: int = 0
+    nb_frigos: int = 0
+    clients: list[GrosArbreClient] = []
 
 
 class ProfilUpdate(BaseModel):

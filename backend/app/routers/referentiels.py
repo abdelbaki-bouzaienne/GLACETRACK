@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ..db import acquire_with_context, pool_for_profil
 from ..deps import (
@@ -27,6 +27,10 @@ from ..schemas import (
     RevendeurDetailleCreate,
     RevendeurDetailleOut,
     RevendeurDetailleUpdate,
+    GrosArbreClient,
+    GrosArbreFrigo,
+    GrosArbreNode,
+    GrosArbrePdv,
     RevendeurGrosCreate,
     RevendeurGrosOut,
     RevendeurGrosUpdate,
@@ -493,17 +497,269 @@ async def sync_tn_geo(
 
 
 @router.get("/revendeurs-gros", response_model=list[RevendeurGrosOut])
-async def list_revendeurs_gros(user: Annotated[CurrentUser, Depends(get_current_user)]):
+async def list_revendeurs_gros(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    actif: bool | None = Query(None),
+    zone_id: UUID | None = Query(None),
+    gouvernorat_id: UUID | None = Query(None),
+    delegation_id: UUID | None = Query(None),
+    ville_id: UUID | None = Query(None),
+):
+    clauses: list[str] = []
+    args: list[Any] = []
+
+    def add(sql_tpl: str, *vals: Any) -> None:
+        parts = sql_tpl.split("?")
+        out = parts[0]
+        for i, val in enumerate(vals):
+            args.append(val)
+            out += f"${len(args)}" + parts[i + 1]
+        clauses.append(out)
+
+    if actif is not None:
+        add("rg.actif = ?", actif)
+    if zone_id is not None:
+        add(
+            """(
+              EXISTS (
+                SELECT 1 FROM affectation_zone_gros azg
+                WHERE azg.revendeur_gros_id = rg.id
+                  AND upper_inf(azg.periode)
+                  AND azg.zone_id = ?
+              )
+              OR EXISTS (
+                SELECT 1
+                FROM revendeur_detaille rd
+                JOIN point_vente pv ON pv.revendeur_detaille_id = rd.id
+                WHERE rd.revendeur_gros_id = rg.id
+                  AND zone_de_ville(pv.ville_id) = ?
+              )
+            )""",
+            zone_id,
+            zone_id,
+        )
+    if gouvernorat_id is not None:
+        add(
+            """EXISTS (
+              SELECT 1 FROM revendeur_detaille rd
+              JOIN point_vente pv ON pv.revendeur_detaille_id = rd.id
+              JOIN ville v ON v.id = pv.ville_id
+              JOIN delegation d ON d.id = v.delegation_id
+              WHERE rd.revendeur_gros_id = rg.id AND d.gouvernorat_id = ?
+            )""",
+            gouvernorat_id,
+        )
+    if delegation_id is not None:
+        add(
+            """EXISTS (
+              SELECT 1 FROM revendeur_detaille rd
+              JOIN point_vente pv ON pv.revendeur_detaille_id = rd.id
+              JOIN ville v ON v.id = pv.ville_id
+              WHERE rd.revendeur_gros_id = rg.id AND v.delegation_id = ?
+            )""",
+            delegation_id,
+        )
+    if ville_id is not None:
+        add(
+            """EXISTS (
+              SELECT 1 FROM revendeur_detaille rd
+              JOIN point_vente pv ON pv.revendeur_detaille_id = rd.id
+              WHERE rd.revendeur_gros_id = rg.id AND pv.ville_id = ?
+            )""",
+            ville_id,
+        )
+
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    sql = f"""
+      SELECT rg.id, rg.code, rg.raison_sociale, rg.matricule_fiscal, rg.adresse,
+             rg.telephone, rg.email, rg.actif,
+             (SELECT count(*)::int FROM revendeur_detaille rd
+              WHERE rd.revendeur_gros_id = rg.id AND rd.actif) AS nb_clients,
+             (SELECT count(*)::int FROM refrigerateur r
+              WHERE r.revendeur_gros_id = rg.id) AS nb_frigos
+      FROM revendeur_gros rg
+      {where}
+      ORDER BY rg.code
+    """
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        rows = await conn.fetch(
-            """
-            SELECT id, code, raison_sociale, matricule_fiscal, adresse, telephone, email, actif
-            FROM revendeur_gros ORDER BY code
-            """
-        )
+        rows = await conn.fetch(sql, *args)
     return [RevendeurGrosOut(**dict(r)) for r in rows]
+
+
+@router.get("/revendeurs-gros/arbre", response_model=list[GrosArbreNode])
+async def arbre_revendeurs_gros(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    actif: bool | None = Query(None),
+    zone_id: UUID | None = Query(None),
+    gouvernorat_id: UUID | None = Query(None),
+    delegation_id: UUID | None = Query(None),
+    ville_id: UUID | None = Query(None),
+):
+    """Arbre gros → clients → PdV → frigos (mêmes filtres que la liste)."""
+    gros_list = await list_revendeurs_gros(
+        user,
+        actif=actif,
+        zone_id=zone_id,
+        gouvernorat_id=gouvernorat_id,
+        delegation_id=delegation_id,
+        ville_id=ville_id,
+    )
+    if not gros_list:
+        return []
+    gros_ids = [g.id for g in gros_list]
+
+    async with acquire_with_context(
+        _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
+    ) as conn:
+        clients = await conn.fetch(
+            """
+            SELECT id, code, raison_sociale, actif, revendeur_gros_id
+            FROM revendeur_detaille
+            WHERE revendeur_gros_id = ANY($1::uuid[])
+            ORDER BY code
+            """,
+            gros_ids,
+        )
+        client_ids = [c["id"] for c in clients]
+        if client_ids:
+            pv_args: list[Any] = [client_ids]
+            pv_extra = ""
+            if ville_id is not None:
+                pv_args.append(ville_id)
+                pv_extra += f" AND pv.ville_id = ${len(pv_args)}"
+            if delegation_id is not None:
+                pv_args.append(delegation_id)
+                pv_extra += f""" AND EXISTS (
+                  SELECT 1 FROM ville v WHERE v.id = pv.ville_id
+                    AND v.delegation_id = ${len(pv_args)}
+                )"""
+            if gouvernorat_id is not None:
+                pv_args.append(gouvernorat_id)
+                pv_extra += f""" AND EXISTS (
+                  SELECT 1 FROM ville v
+                  JOIN delegation d ON d.id = v.delegation_id
+                  WHERE v.id = pv.ville_id AND d.gouvernorat_id = ${len(pv_args)}
+                )"""
+            if zone_id is not None:
+                pv_args.append(zone_id)
+                pv_extra += f" AND zone_de_ville(pv.ville_id) = ${len(pv_args)}"
+            pdvs = await conn.fetch(
+                f"""
+                SELECT pv.id, pv.code, pv.nom, pv.ville_id, pv.revendeur_detaille_id, pv.actif
+                FROM point_vente pv
+                WHERE pv.revendeur_detaille_id = ANY($1::uuid[])
+                {pv_extra}
+                ORDER BY pv.code
+                """,
+                *pv_args,
+            )
+        else:
+            pdvs = []
+
+        frigos = await conn.fetch(
+            """
+            SELECT r.id, r.numero_serie, r.etat, r.revendeur_gros_id,
+                   m.volume_litres, ae.point_vente_id
+            FROM refrigerateur r
+            JOIN modele_refrigerateur m ON m.id = r.modele_id
+            LEFT JOIN affectation_equipement ae
+              ON ae.refrigerateur_id = r.id AND ae.periode @> CURRENT_DATE
+            WHERE r.revendeur_gros_id = ANY($1::uuid[])
+            ORDER BY r.numero_serie
+            """,
+            gros_ids,
+        )
+
+    clients_by_gros: dict[UUID, list] = {g.id: [] for g in gros_list}
+    for c in clients:
+        clients_by_gros.setdefault(c["revendeur_gros_id"], []).append(c)
+
+    pdvs_by_client: dict[UUID, list] = {}
+    for pv in pdvs:
+        pdvs_by_client.setdefault(pv["revendeur_detaille_id"], []).append(pv)
+
+    frigos_by_pv: dict[UUID, list] = {}
+    frigos_unassigned: dict[UUID, list] = {g.id: [] for g in gros_list}
+    for f in frigos:
+        if f["point_vente_id"]:
+            frigos_by_pv.setdefault(f["point_vente_id"], []).append(f)
+        else:
+            frigos_unassigned.setdefault(f["revendeur_gros_id"], []).append(f)
+
+    tree: list[GrosArbreNode] = []
+    for g in gros_list:
+        client_nodes: list[GrosArbreClient] = []
+        for c in clients_by_gros.get(g.id, []):
+            pv_nodes: list[GrosArbrePdv] = []
+            for pv in pdvs_by_client.get(c["id"], []):
+                pv_nodes.append(
+                    GrosArbrePdv(
+                        id=pv["id"],
+                        code=pv["code"],
+                        nom=pv["nom"],
+                        ville_id=pv["ville_id"],
+                        frigos=[
+                            GrosArbreFrigo(
+                                id=f["id"],
+                                numero_serie=f["numero_serie"],
+                                etat=f["etat"],
+                                volume_litres=f["volume_litres"],
+                            )
+                            for f in frigos_by_pv.get(pv["id"], [])
+                        ],
+                    )
+                )
+            client_nodes.append(
+                GrosArbreClient(
+                    id=c["id"],
+                    code=c["code"],
+                    raison_sociale=c["raison_sociale"],
+                    actif=c["actif"],
+                    points_vente=pv_nodes,
+                )
+            )
+        # Frigos sans PdV : nœud client synthétique si besoin
+        orphans = frigos_unassigned.get(g.id, [])
+        if orphans:
+            client_nodes.append(
+                GrosArbreClient(
+                    id=g.id,
+                    code="—",
+                    raison_sociale="(Frigos non affectés)",
+                    actif=True,
+                    points_vente=[
+                        GrosArbrePdv(
+                            id=g.id,
+                            code="—",
+                            nom="Sans PdV",
+                            ville_id=None,
+                            frigos=[
+                                GrosArbreFrigo(
+                                    id=f["id"],
+                                    numero_serie=f["numero_serie"],
+                                    etat=f["etat"],
+                                    volume_litres=f["volume_litres"],
+                                )
+                                for f in orphans
+                            ],
+                        )
+                    ],
+                )
+            )
+        tree.append(
+            GrosArbreNode(
+                id=g.id,
+                code=g.code,
+                raison_sociale=g.raison_sociale,
+                actif=g.actif,
+                nb_clients=g.nb_clients,
+                nb_frigos=g.nb_frigos,
+                clients=client_nodes,
+            )
+        )
+    return tree
 
 
 @router.post("/revendeurs-gros", response_model=RevendeurGrosOut, status_code=201)

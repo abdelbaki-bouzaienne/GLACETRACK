@@ -223,6 +223,49 @@ export type RevendeurGros = {
   telephone?: string | null;
   email?: string | null;
   actif: boolean;
+  nb_clients?: number;
+  nb_frigos?: number;
+};
+
+export type RevendeurGrosFilters = {
+  actif?: string; // "1" | "0"
+  zone_id?: string;
+  gouvernorat_id?: string;
+  delegation_id?: string;
+  ville_id?: string;
+};
+
+export type GrosArbreFrigo = {
+  id: string;
+  numero_serie: string;
+  etat: string;
+  volume_litres?: number | null;
+};
+
+export type GrosArbrePdv = {
+  id: string;
+  code: string;
+  nom: string;
+  ville_id?: string | null;
+  frigos: GrosArbreFrigo[];
+};
+
+export type GrosArbreClient = {
+  id: string;
+  code: string;
+  raison_sociale: string;
+  actif: boolean;
+  points_vente: GrosArbrePdv[];
+};
+
+export type GrosArbreNode = {
+  id: string;
+  code: string;
+  raison_sociale: string;
+  actif: boolean;
+  nb_clients: number;
+  nb_frigos: number;
+  clients: GrosArbreClient[];
 };
 
 export type Intervention = {
@@ -491,8 +534,30 @@ export async function deleteClient(token: string, id: string): Promise<void> {
   return apiFetch(`/api/revendeurs-detailles/${id}`, token, { method: "DELETE" });
 }
 
-export async function fetchRevendeursGros(token: string): Promise<RevendeurGros[]> {
-  return apiFetch("/api/revendeurs-gros", token);
+function grosFilterQuery(filters: RevendeurGrosFilters = {}): string {
+  const qs = new URLSearchParams();
+  if (filters.actif === "1") qs.set("actif", "true");
+  if (filters.actif === "0") qs.set("actif", "false");
+  if (filters.zone_id) qs.set("zone_id", filters.zone_id);
+  if (filters.gouvernorat_id) qs.set("gouvernorat_id", filters.gouvernorat_id);
+  if (filters.delegation_id) qs.set("delegation_id", filters.delegation_id);
+  if (filters.ville_id) qs.set("ville_id", filters.ville_id);
+  const q = qs.toString();
+  return q ? `?${q}` : "";
+}
+
+export async function fetchRevendeursGros(
+  token: string,
+  filters: RevendeurGrosFilters = {}
+): Promise<RevendeurGros[]> {
+  return apiFetch(`/api/revendeurs-gros${grosFilterQuery(filters)}`, token);
+}
+
+export async function fetchRevendeursGrosArbre(
+  token: string,
+  filters: RevendeurGrosFilters = {}
+): Promise<GrosArbreNode[]> {
+  return apiFetch(`/api/revendeurs-gros/arbre${grosFilterQuery(filters)}`, token);
 }
 
 export async function createRevendeurGros(
