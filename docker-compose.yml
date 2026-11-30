@@ -36,7 +36,9 @@ services:
       test: ["CMD-SHELL", "pg_isready -U postgres -d glacetrack"]
       interval: 5s
       timeout: 5s
-      retries: 20
+      # 1er boot : init SQL (référentiel TN, seed…) peut dépasser 2–3 min
+      retries: 60
+      start_period: 120s
 
   api:
     build: ./backend
@@ -52,8 +54,7 @@ services:
     ports:
       - "8001:8000"
     depends_on:
-      db:
-        condition: service_healthy
+      - db
 
   web:
     build:
@@ -62,14 +63,14 @@ services:
         # Same-origin : le navigateur appelle /api, nginx proxy vers l'API
         VITE_API_URL: ""
     environment:
-      # Stack Compose : conteneur api. Hybride local : host.docker.internal:8001
-      API_UPSTREAM: http://host.docker.internal:8001
+      # Même réseau Compose : parler directement au service api
+      API_UPSTREAM: http://api:8000
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
       - "8080:80"
     depends_on:
-      - db
+      - api
 
 volumes:
   pgdata:

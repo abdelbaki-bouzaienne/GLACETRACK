@@ -70,11 +70,40 @@ Installe Docker Desktop, ou :
 fi
 
 # --- Stack DB / API / web ---
-log "Démarrage Docker Compose (db + api + web)"
+# 1) DB d'abord (init SQL long au 1er boot), 2) api+web ensuite
+log "Démarrage PostgreSQL/PostGIS (1er boot = init SQL, patience…)"
 if [[ "$NO_BUILD" -eq 1 ]]; then
-  compose up -d
+  compose up -d db
 else
-  compose up -d --build
+  compose up -d --build db
+fi
+
+log "Attente pg_isready dans le conteneur db"
+DB_OK=0
+for i in $(seq 1 90); do
+  if compose exec -T db pg_isready -U postgres -d glacetrack >/dev/null 2>&1; then
+    ok "Base prête (${i}×2s)"
+    DB_OK=1
+    break
+  fi
+  # Pendant l'init, exec peut échouer — on regarde aussi le statut
+  if [[ $((i % 15)) -eq 0 ]]; then
+    warn "Toujours en init DB… (${i}/90) — logs : docker-compose logs db --tail 30"
+  fi
+  sleep 2
+done
+if [[ "$DB_OK" -ne 1 ]]; then
+  warn "DB pas prête — derniers logs :"
+  compose logs db --tail 80 || true
+  compose ps -a || true
+  die "Timeout DB. Si l'init a planté : docker-compose down -v && ./scripts/dev-laptop.sh --no-mobile"
+fi
+
+log "Démarrage API + web"
+if [[ "$NO_BUILD" -eq 1 ]]; then
+  compose up -d api web
+else
+  compose up -d --build api web
 fi
 
 log "Attente santé API sur http://127.0.0.1:${API_PORT}/health"
@@ -85,9 +114,9 @@ for i in $(seq 1 60); do
   fi
   if [[ "$i" -eq 60 ]]; then
     warn "API pas joignable sur :${API_PORT}"
-    warn "Si un autre process occupe 8001 : sudo lsof -i :8001  puis arrête-le,"
-    warn "ou laisse un uvicorn local et ignore le conteneur api."
-    compose ps || true
+    warn "Port occupé ?  sudo lsof -i :${API_PORT}"
+    compose logs api --tail 60 || true
+    compose ps -a || true
     die "Timeout API"
   fi
   sleep 2
