@@ -22,6 +22,7 @@ Schéma PostgreSQL 16 + PostGIS v2.1, fourni **tel quel** (ne pas le réécrire)
 | `init/50_seed_demo.sql` | Jeu de données de démonstration Tunisie |
 | `init/54_load_tn_geo_2012_imada.sh` | Charge le dump INS 2012 (`tn_geo_2012`) |
 | `init/55_sync_tn_geo_2012_vers_ville.sql` | Déduplique imadas → `tn_geo` → sync `ville` (zone `Z-TN-NAT`) |
+| `init/56_dedupe_gouvernorats_tunis_nabeul.sql` | Supprime doublons `TN-11`/`TN-21` → codes INS `11`/`15` |
 
 ## Initialisation manuelle
 
@@ -45,6 +46,7 @@ psql -v ON_ERROR_STOP=1 -d glacetrack -f init/48_rls_gestion_reseaux.sql
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/50_seed_demo.sql
 POSTGRES_DB=glacetrack ./init/54_load_tn_geo_2012_imada.sh
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/55_sync_tn_geo_2012_vers_ville.sql
+psql -v ON_ERROR_STOP=1 -d glacetrack -f init/56_dedupe_gouvernorats_tunis_nabeul.sql
 
 # Tests SQL (optionnel — tout est annulé)
 psql -v ON_ERROR_STOP=1 -d glacetrack -f tests_reseau_glace_v2_1.sql

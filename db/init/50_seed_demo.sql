@@ -35,8 +35,8 @@ INSERT INTO utilisateur_auth (utilisateur_id, mot_de_passe_hash) VALUES
   ('22222222-2222-2222-2222-222222222006', 'pbkdf2_sha256$600000$fad7b06bb8f34e923ee07aef2c6fec86$24af738d272436437bad5768cbadf1447b36f121cd692c8c42ae57218e60d52f'),
   ('22222222-2222-2222-2222-222222222007', 'pbkdf2_sha256$600000$c6ded5b714e567b42b1210b0e9a8a8ef$f36652244285949d753ed00edf5821571c8fead088413bdc655aa406ee34f5fb');
 
--- Gouvernorats / délégations : issus du référentiel tn_geo (INS) via
--- init/45 + init/47. Codes : Tunis=11, Nabeul=15 ; délégations 1153/1171/1551/1566.
+-- Gouvernorats / délégations : uniquement codes INS (pas de TN-11 / TN-21).
+-- Tunis=11, Nabeul=15 ; délégations 1153/1171/1551/1566 (init/45 + 47 / 55).
 -- Imada (= ville métier) : codes INS 6 chiffres ci-dessous.
 
 INSERT INTO zone (id, code, nom, description) VALUES
