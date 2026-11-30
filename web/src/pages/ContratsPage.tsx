@@ -15,6 +15,7 @@ import {
   genererContratPdf,
   patchContrat,
 } from "../api";
+import { profilLabel } from "../auth";
 import { FileUpload } from "../components/FileUpload";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
@@ -25,6 +26,13 @@ const TYPES = [
   { value: "REVENDEUR_GROS", label: "Contrat revendeur gros" },
   { value: "AUTRE", label: "Autre" },
 ];
+
+/** Côté DB la partie client/détaillant s'appelle REVENDEUR — libellé UI = Client. */
+function labelPartie(partie: string): string {
+  if (partie === "REVENDEUR") return "Client";
+  if (partie === "SOCIETE") return "Société";
+  return partie;
+}
 
 export function ContratsPage() {
   const { token, canWriteSociete, estGros, estDetaille, user } = useSession();
@@ -181,30 +189,44 @@ export function ContratsPage() {
     () => new Set(signatures.map((s) => s.partie)),
     [signatures],
   );
+  /** Pour le portail client : seule la partie REVENDEUR (= Client) compte. */
+  const clientDejaSigne = partiesSignees.has("REVENDEUR");
   const partiesDispo = useMemo(() => {
-    const all = estDetaille
-      ? (["REVENDEUR"] as const)
-      : canWriteSociete
-        ? (["SOCIETE", "REVENDEUR"] as const)
-        : (["REVENDEUR", "SOCIETE"] as const);
+    if (estDetaille) {
+      return clientDejaSigne ? ([] as string[]) : (["REVENDEUR"] as string[]);
+    }
+    const all = canWriteSociete
+      ? (["SOCIETE", "REVENDEUR"] as const)
+      : (["REVENDEUR", "SOCIETE"] as const);
     return all.filter((p) => !partiesSignees.has(p));
-  }, [estDetaille, canWriteSociete, partiesSignees]);
-  const dejaSignePourMoi = partiesDispo.length === 0;
+  }, [estDetaille, canWriteSociete, partiesSignees, clientDejaSigne]);
+  const peutAfficherFormulaireSignature =
+    canSign && partiesDispo.length > 0 && !(estDetaille && clientDejaSigne);
 
   async function openSignatures(r: Contrat) {
     setSigPanel(r);
     setError(null);
+    const partieDefaut = estDetaille
+      ? "REVENDEUR"
+      : canWriteSociete
+        ? "SOCIETE"
+        : "REVENDEUR";
     setSigForm({
-      partie: estDetaille ? "REVENDEUR" : canWriteSociete ? "SOCIETE" : "REVENDEUR",
+      partie: partieDefaut,
       signataire_nom: user?.nom_complet ?? "",
-      fonction: user?.profil ?? "",
+      fonction: user?.profil ? profilLabel(user.profil) : "",
       mode_signature: "TABLETTE",
     });
     try {
       const list = await fetchContratSignatures(token, r.id);
       setSignatures(list);
       const signed = new Set(list.map((s) => s.partie));
-      const prefer = estDetaille ? "REVENDEUR" : canWriteSociete ? "SOCIETE" : "REVENDEUR";
+      // Client détaillant : toujours REVENDEUR, jamais bascule vers SOCIETE
+      if (estDetaille) {
+        setSigForm((f) => ({ ...f, partie: "REVENDEUR" }));
+        return;
+      }
+      const prefer = canWriteSociete ? "SOCIETE" : "REVENDEUR";
       const next =
         !signed.has(prefer)
           ? prefer
@@ -219,19 +241,26 @@ export function ContratsPage() {
   async function onSign(e: FormEvent) {
     e.preventDefault();
     if (!sigPanel) return;
-    if (partiesSignees.has(sigForm.partie)) {
-      setError(`La partie ${sigForm.partie} a déjà signé ce contrat`);
+    const partie = estDetaille ? "REVENDEUR" : sigForm.partie;
+    if (partiesSignees.has(partie)) {
+      setError(
+        estDetaille
+          ? "Vous avez déjà signé ce contrat"
+          : `La partie ${labelPartie(partie)} a déjà signé ce contrat`,
+      );
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await addContratSignature(token, sigPanel.id, sigForm);
+      await addContratSignature(token, sigPanel.id, { ...sigForm, partie });
       const list = await fetchContratSignatures(token, sigPanel.id);
       setSignatures(list);
-      const signed = new Set(list.map((s) => s.partie));
-      const next = (["REVENDEUR", "SOCIETE"] as const).find((p) => !signed.has(p));
-      if (next) setSigForm((f) => ({ ...f, partie: next }));
+      if (!estDetaille) {
+        const signed = new Set(list.map((s) => s.partie));
+        const next = (["REVENDEUR", "SOCIETE"] as const).find((p) => !signed.has(p));
+        if (next) setSigForm((f) => ({ ...f, partie: next }));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Signature impossible");
     } finally {
@@ -498,7 +527,7 @@ export function ContratsPage() {
               {signatures.map((s) => (
                 <li key={s.id}>
                   <strong>
-                    {s.partie} — {s.signataire_nom}
+                    {labelPartie(s.partie)} — {s.signataire_nom}
                   </strong>
                   <span className="muted">
                     {s.fonction ?? "—"} · {String(s.signe_le).slice(0, 19)} · {s.mode_signature}
@@ -507,29 +536,37 @@ export function ContratsPage() {
               ))}
               {signatures.length === 0 && <li className="muted">Aucune signature.</li>}
             </ul>
-            {canSign && dejaSignePourMoi && (
+            {canSign && estDetaille && clientDejaSigne && (
               <p className="hint-bar">
-                {estDetaille
-                  ? "Vous avez déjà signé ce contrat (partie REVENDEUR)."
-                  : "Toutes les parties ont déjà signé ce contrat."}
+                Contrat déjà signé de votre côté (Client). Le bouton Signer n&apos;est plus
+                disponible.
               </p>
             )}
-            {canSign && !dejaSignePourMoi && partiesDispo.length > 0 && (
+            {canSign && !estDetaille && partiesDispo.length === 0 && (
+              <p className="hint-bar">Toutes les parties ont déjà signé ce contrat.</p>
+            )}
+            {peutAfficherFormulaireSignature && (
               <form onSubmit={onSign}>
-                <label>
-                  Partie
-                  <select
-                    value={sigForm.partie}
-                    onChange={(e) => setSigForm({ ...sigForm, partie: e.target.value })}
-                  >
-                    {partiesDispo.includes("SOCIETE") && (
-                      <option value="SOCIETE">Société</option>
-                    )}
-                    {partiesDispo.includes("REVENDEUR") && (
-                      <option value="REVENDEUR">Revendeur</option>
-                    )}
-                  </select>
-                </label>
+                {estDetaille ? (
+                  <p className="hint-bar">
+                    Vous signez en tant que <strong>Client</strong> (responsable détaillant).
+                  </p>
+                ) : (
+                  <label>
+                    Partie
+                    <select
+                      value={sigForm.partie}
+                      onChange={(e) => setSigForm({ ...sigForm, partie: e.target.value })}
+                    >
+                      {partiesDispo.includes("SOCIETE") && (
+                        <option value="SOCIETE">Société</option>
+                      )}
+                      {partiesDispo.includes("REVENDEUR") && (
+                        <option value="REVENDEUR">Client</option>
+                      )}
+                    </select>
+                  </label>
+                )}
                 <label>
                   Signataire
                   <input
@@ -560,7 +597,7 @@ export function ContratsPage() {
                     <option value="PAPIER_SCANNE">Papier scanné</option>
                   </select>
                 </label>
-                <button type="submit" className="btn-primary" disabled={busy}>
+                <button type="submit" className="btn-primary" disabled={busy || (estDetaille && clientDejaSigne)}>
                   Signer
                 </button>
               </form>

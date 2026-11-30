@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useState } from "react";
-import { DIGEST_PREF_OPTIONS, fetchMe, patchMe } from "../api";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { digestsForProfil, fetchMe, patchMe } from "../api";
 import { profilLabel } from "../auth";
 import { useSession } from "../session";
 
@@ -16,6 +16,11 @@ export function ProfilPage() {
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const digestOptions = useMemo(
+    () => digestsForProfil(user?.profil),
+    [user?.profil],
+  );
 
   useEffect(() => {
     fetchMe(token)
@@ -49,13 +54,18 @@ export function ProfilPage() {
     }
     setBusy(true);
     try {
+      // Ne persister que les prefs des digests du rôle (évite de « cocher » le reste)
+      const scopedPrefs: Record<string, boolean> = { ...prefs };
+      for (const d of digestOptions) {
+        if (!(d.id in scopedPrefs)) scopedPrefs[d.id] = true;
+      }
       const body: Parameters<typeof patchMe>[1] = {
         nom_complet: nom.trim(),
         email: email.trim() || null,
         telephone: telephone.trim() || null,
         email_digests_actifs: digestsActifs,
         email_format: emailFormat,
-        email_prefs: prefs,
+        email_prefs: scopedPrefs,
       };
       if (password) body.mot_de_passe = password;
       const updated = await patchMe(token, body);
@@ -147,27 +157,31 @@ export function ProfilPage() {
             </select>
           </label>
           <p className="muted" style={{ marginBottom: "0.5rem" }}>
-            Désactivez les digests non souhaités (opt-out). File Redis hors v1 —
-            l’envoi reste synchrone via cron/CLI.
+            Uniquement les digests de votre rôle. Désactivez ceux non souhaités
+            (opt-out). File Redis hors v1 — envoi synchrone via cron/CLI.
           </p>
-          <ul className="plain-list digest-prefs-list">
-            {DIGEST_PREF_OPTIONS.map((d) => (
-              <li key={d.id}>
-                <label className="check-row">
-                  <input
-                    type="checkbox"
-                    checked={prefEnabled(d.id)}
-                    disabled={!digestsActifs}
-                    onChange={(e) => togglePref(d.id, e.target.checked)}
-                  />
-                  <span className="digest-pref-label">{d.label}</span>
-                  <span className="digest-cadence muted" title={d.cadence}>
-                    {d.cadenceLabel}
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
+          {digestOptions.length === 0 ? (
+            <p className="muted">Aucun digest e-mail pour ce profil.</p>
+          ) : (
+            <ul className="plain-list digest-prefs-list">
+              {digestOptions.map((d) => (
+                <li key={d.id}>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={prefEnabled(d.id)}
+                      disabled={!digestsActifs}
+                      onChange={(e) => togglePref(d.id, e.target.checked)}
+                    />
+                    <span className="digest-pref-label">{d.label}</span>
+                    <span className="digest-cadence muted" title={d.cadence}>
+                      {d.cadenceLabel}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
         </fieldset>
 
         <label>

@@ -22,56 +22,70 @@ export type Utilisateur = {
   email_prefs?: Record<string, boolean>;
 };
 
-/** Digests connus (alignés sur backend/app/digests.py) */
+/** Digests connus (alignés sur backend/app/digests.py) — filtrés par profil UI. */
 export const DIGEST_PREF_OPTIONS: {
   id: string;
   label: string;
   cadence: "daily" | "weekly";
   cadenceLabel: string;
+  /** Profils destinataires (même logique que digests.py) */
+  profils: string[];
 }[] = [
   {
     id: "contrats_expirer",
     label: "Contrats à expirer",
     cadence: "daily",
     cadenceLabel: "Quotidien",
+    profils: ["ADMIN_SOCIETE", "RESPONSABLE_SOCIETE"],
   },
   {
     id: "interventions_tech",
     label: "Interventions technicien",
     cadence: "daily",
     cadenceLabel: "Quotidien",
+    profils: ["TECHNICIEN"],
   },
   {
     id: "audits_auditeur",
     label: "Audits auditeur",
     cadence: "daily",
     cadenceLabel: "Quotidien",
+    profils: ["AUDITEUR"],
   },
   {
     id: "reclamations",
     label: "Réclamations",
     cadence: "daily",
     cadenceLabel: "Quotidien",
+    profils: ["ADMIN_SOCIETE", "RESPONSABLE_SOCIETE", "RESPONSABLE_REVENDEUR_GROS"],
   },
   {
     id: "affectations_livraison",
     label: "Affectations à confirmer / exécuter",
     cadence: "daily",
     cadenceLabel: "Quotidien",
+    profils: ["RESPONSABLE_REVENDEUR_GROS"],
   },
   {
     id: "synthese_reseau",
     label: "Synthèse réseau",
     cadence: "weekly",
     cadenceLabel: "Hebdomadaire",
+    profils: ["ADMIN_SOCIETE", "RESPONSABLE_SOCIETE"],
   },
   {
     id: "detaille_reclamations",
-    label: "Suivi détaillant",
+    label: "Suivi réclamations / interventions",
     cadence: "weekly",
     cadenceLabel: "Hebdomadaire",
+    profils: ["RESPONSABLE_REVENDEUR_DETAILLE"],
   },
 ];
+
+export function digestsForProfil(profil: string | undefined | null) {
+  if (!profil) return [];
+  return DIGEST_PREF_OPTIONS.filter((d) => d.profils.includes(profil));
+}
 
 export type Audit = {
   id: string;
