@@ -155,6 +155,7 @@ class RevendeurGrosOut(OrmModel):
     nb_clients: int = 0
     nb_pdv: int = 0
     nb_frigos: int = 0
+    volume_total_litres: int = 0
 
 
 class RevendeurGrosCreate(BaseModel):
@@ -206,6 +207,7 @@ class GrosArbreNode(OrmModel):
     nb_clients: int = 0
     nb_pdv: int = 0
     nb_frigos: int = 0
+    volume_total_litres: int = 0
     clients: list[GrosArbreClient] = []
 
 

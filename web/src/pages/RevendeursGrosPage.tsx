@@ -308,6 +308,7 @@ export function RevendeursGrosPage() {
                 <th>Raison sociale</th>
                 <th>Clients</th>
                 <th>Frigos</th>
+                <th>Volume (L)</th>
                 <th>Téléphone</th>
                 <th>Email</th>
                 <th>Actif</th>
@@ -321,6 +322,9 @@ export function RevendeursGrosPage() {
                   <td>{r.raison_sociale}</td>
                   <td className="mono">{r.nb_clients ?? 0}</td>
                   <td className="mono">{r.nb_frigos ?? 0}</td>
+                  <td className="mono">
+                    {(r.volume_total_litres ?? 0).toLocaleString("fr-TN")}
+                  </td>
                   <td>{r.telephone ?? "—"}</td>
                   <td>{r.email ?? "—"}</td>
                   <td>{r.actif ? "Oui" : "Non"}</td>
@@ -362,7 +366,8 @@ export function RevendeursGrosPage() {
                     <span className="muted">
                       {" "}
                       · {g.nb_clients} client{g.nb_clients > 1 ? "s" : ""} · {g.nb_pdv}{" "}
-                      PdV · {g.nb_frigos} frigo{g.nb_frigos > 1 ? "s" : ""}
+                      PdV · {g.nb_frigos} frigo{g.nb_frigos > 1 ? "s" : ""} ·{" "}
+                      {(g.volume_total_litres ?? 0).toLocaleString("fr-TN")} L
                       {!g.actif ? " · inactif" : ""}
                     </span>
                   </button>

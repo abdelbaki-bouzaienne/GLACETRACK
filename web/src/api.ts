@@ -226,6 +226,7 @@ export type RevendeurGros = {
   nb_clients?: number;
   nb_pdv?: number;
   nb_frigos?: number;
+  volume_total_litres?: number;
 };
 
 export type RevendeurGrosFilters = {
@@ -267,6 +268,7 @@ export type GrosArbreNode = {
   nb_clients: number;
   nb_pdv: number;
   nb_frigos: number;
+  volume_total_litres: number;
   clients: GrosArbreClient[];
 };
 

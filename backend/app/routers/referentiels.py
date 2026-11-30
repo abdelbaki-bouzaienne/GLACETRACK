@@ -579,7 +579,11 @@ async def list_revendeurs_gros(
               JOIN revendeur_detaille rd ON rd.id = pv.revendeur_detaille_id
               WHERE rd.revendeur_gros_id = rg.id) AS nb_pdv,
              (SELECT count(*)::int FROM refrigerateur r
-              WHERE r.revendeur_gros_id = rg.id) AS nb_frigos
+              WHERE r.revendeur_gros_id = rg.id) AS nb_frigos,
+             (SELECT coalesce(sum(m.volume_litres), 0)::int
+              FROM refrigerateur r
+              JOIN modele_refrigerateur m ON m.id = r.modele_id
+              WHERE r.revendeur_gros_id = rg.id) AS volume_total_litres
       FROM revendeur_gros rg
       {where}
       ORDER BY rg.code
@@ -760,6 +764,7 @@ async def arbre_revendeurs_gros(
                 nb_clients=g.nb_clients,
                 nb_pdv=g.nb_pdv,
                 nb_frigos=g.nb_frigos,
+                volume_total_litres=g.volume_total_litres,
                 clients=client_nodes,
             )
         )
