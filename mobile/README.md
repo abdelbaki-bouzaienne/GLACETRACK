@@ -46,11 +46,20 @@ Sur l’agent Linux de ce dépôt :
 
 ## Lancer (machine développeur)
 
+**Recommandé — script tout-en-un** (DB + API + web + mobile) :
+
+```bash
+# à la racine du repo
+./scripts/dev-laptop.sh --device android
+# ou stack web seule
+./scripts/dev-laptop.sh --no-mobile
+```
+
+Manuel :
+
 ```bash
 cd mobile
 flutter pub get
-
-# API FastAPI déjà up (ex. docker compose) sur l’hôte :8000
 
 # Port API hôte = 8001 (docker-compose : "8001:8000", ou uvicorn --port 8001)
 

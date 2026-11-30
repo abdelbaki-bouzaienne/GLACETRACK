@@ -20,7 +20,18 @@ Réseau à deux niveaux : **revendeurs gros** (par zone) → **détaillants** �
 - PWA détaillant **séparée** (le détaillant utilise le **web admin** pour réclamations / engagements)
 - Infra cible non déployée en pilote : Keycloak, MinIO, Redis/Celery, OSRM self-hosted (stockage fichiers **local** `data/uploads`, JWT custom, OSRM public)
 
-## Démarrage rapide (Docker Compose)
+## Démarrage rapide (laptop)
+
+Tout-en-un (DB + API + web Docker, puis mobile Flutter si un device est dispo) :
+
+```bash
+chmod +x scripts/dev-laptop.sh
+./scripts/dev-laptop.sh                 # stack + mobile
+./scripts/dev-laptop.sh --no-mobile     # stack seule
+./scripts/dev-laptop.sh --device android
+```
+
+Ou Docker Compose seul :
 
 ```bash
 docker compose up --build
@@ -82,4 +93,5 @@ cd web && npm install && npm run dev
 
 ## Mobile
 
-Voir `mobile/README.md`. Socle SQLite + sync présent ; UI terrain complète hors scope de ce jalon.
+Voir `mobile/README.md` (tech / auditeur / détaillant offline-first).  
+Lancement recommandé : `./scripts/dev-laptop.sh --device android` (émulateur ou téléphone).

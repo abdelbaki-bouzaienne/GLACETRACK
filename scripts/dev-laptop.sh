@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# GLACETRACK — démarrage laptop : DB + API + web (Docker) + app mobile Flutter.
+#
+# Usage :
+#   ./scripts/dev-laptop.sh              # stack Docker + mobile si device dispo
+#   ./scripts/dev-laptop.sh --no-mobile  # stack seule (web http://localhost:8080)
+#   ./scripts/dev-laptop.sh --device android
+#   ./scripts/dev-laptop.sh --device ios
+#   ./scripts/dev-laptop.sh --device <id> --api-base http://192.168.1.20:8001
+#
+# Prérequis laptop :
+#   - Docker Desktop (ou Engine + Compose v2)
+#   - Pour le mobile : Flutter 3.22+ + Android Studio / Xcode
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+NO_MOBILE=0
+NO_BUILD=0
+DEVICE=""
+API_BASE=""
+API_PORT=8001
+
+usage() {
+  sed -n '2,14p' "$0" | sed 's/^# \?//'
+  exit 0
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --no-mobile) NO_MOBILE=1; shift ;;
+    --no-build)  NO_BUILD=1; shift ;;
+    --device)    DEVICE="${2:-}"; shift 2 ;;
+    --api-base)  API_BASE="${2:-}"; shift 2 ;;
+    -h|--help)   usage ;;
+    *) echo "Option inconnue : $1 (voir --help)"; exit 1 ;;
+  esac
+done
+
+log()  { printf '\n\033[1;36m==>\033[0m %s\n' "$*"; }
+ok()   { printf '\033[1;32m✓\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m!\033[0m %s\n' "$*"; }
+die()  { printf '\033[1;31m✗\033[0m %s\n' "$*"; exit 1; }
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || die "Commande requise introuvable : $1"
+}
+
+# --- Prérequis Docker ---
+need docker
+docker compose version >/dev/null 2>&1 || die "Docker Compose v2 requis (docker compose)"
+
+# --- Stack DB / API / web ---
+log "Démarrage Docker Compose (db + api + web)"
+if [[ "$NO_BUILD" -eq 1 ]]; then
+  docker compose up -d
+else
+  docker compose up -d --build
+fi
+
+log "Attente santé API sur http://127.0.0.1:${API_PORT}/health"
+for i in $(seq 1 60); do
+  if curl -sf "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1; then
+    ok "API prête"
+    break
+  fi
+  if [[ "$i" -eq 60 ]]; then
+    warn "API pas joignable sur :${API_PORT}"
+    warn "Si un autre process occupe 8001 : sudo lsof -i :8001  puis arrête-le,"
+    warn "ou laisse un uvicorn local et ignore le conteneur api."
+    docker compose ps || true
+    die "Timeout API"
+  fi
+  sleep 2
+done
+
+ok "Web  → http://localhost:8080"
+ok "API  → http://localhost:${API_PORT}/docs"
+ok "DB   → localhost:5433  (postgres / postgres)"
+echo
+echo "Comptes démo :"
+echo "  technicien / tech123   auditeur / audit123"
+echo "  client.rd01 / client123   resp.rgtun01 / gros123"
+echo "  admin / admin123   resp.societe / societe123"
+
+if [[ "$NO_MOBILE" -eq 1 ]]; then
+  log "Stack seule (mobile ignoré : --no-mobile)"
+  exit 0
+fi
+
+# --- Flutter ---
+log "Préparation app mobile"
+if ! command -v flutter >/dev/null 2>&1; then
+  for candidate in \
+    "$HOME/flutter/bin/flutter" \
+    "$HOME/development/flutter/bin/flutter" \
+    /opt/flutter/bin/flutter \
+    /tmp/flutter/bin/flutter
+  do
+    if [[ -x "$candidate" ]]; then
+      export PATH="$(dirname "$candidate"):$PATH"
+      ok "Flutter trouvé : $candidate"
+      break
+    fi
+  done
+fi
+
+if ! command -v flutter >/dev/null 2>&1; then
+  warn "Flutter introuvable — stack web/API/DB tourne déjà."
+  warn "Installe Flutter puis relance : ./scripts/dev-laptop.sh --device android"
+  exit 0
+fi
+
+flutter config --no-analytics >/dev/null 2>&1 || true
+(
+  cd "$ROOT/mobile"
+  flutter pub get
+)
+
+# Choisir device
+pick_device() {
+  if [[ -n "$DEVICE" ]]; then
+    echo "$DEVICE"
+    return
+  fi
+  # Préférer un id android / ios réel listé par flutter devices
+  local line id
+  line="$(flutter devices --machine 2>/dev/null | python3 -c '
+import json,sys
+try:
+  devices=json.load(sys.stdin)
+except Exception:
+  sys.exit(0)
+prefer=("android","ios")
+# physical / emulator android-ios first
+for p in prefer:
+  for d in devices:
+    plat=(d.get("targetPlatform") or "")
+    if p in plat and d.get("id"):
+      print(d["id"]); sys.exit(0)
+for d in devices:
+  if d.get("id") and d.get("targetPlatform") not in ("web-javascript","linux","darwin","windows"):
+    print(d["id"]); sys.exit(0)
+' 2>/dev/null || true)"
+  if [[ -n "$line" ]]; then
+    echo "$line"
+    return
+  fi
+  echo ""
+}
+
+DEV_ID="$(pick_device)"
+if [[ -z "$DEV_ID" ]]; then
+  warn "Aucun appareil Android/iOS détecté."
+  flutter devices || true
+  echo
+  warn "Démarre un émulateur Android (Android Studio → Device Manager) ou branche un téléphone,"
+  warn "puis : ./scripts/dev-laptop.sh --device android"
+  warn "Stack web/API/DB reste disponible."
+  exit 0
+fi
+
+# API_BASE selon la plateforme
+if [[ -z "$API_BASE" ]]; then
+  case "$DEV_ID" in
+    *android*|*emulator*)
+      API_BASE="http://10.0.2.2:${API_PORT}"
+      ;;
+    *)
+      # iOS simu / device physique : localhost OK pour simu ; device USB → IP LAN
+      API_BASE="http://127.0.0.1:${API_PORT}"
+      ;;
+  esac
+fi
+
+log "Lancement Flutter sur « $DEV_ID » (API_BASE=$API_BASE)"
+cd "$ROOT/mobile"
+exec flutter run -d "$DEV_ID" --dart-define="API_BASE=${API_BASE}"
