@@ -78,25 +78,28 @@ else
   compose up -d --build db
 fi
 
-log "Attente pg_isready dans le conteneur db"
+log "Attente fin d'init SQL (pg_isready + compte admin + colonnes email)"
 DB_OK=0
-for i in $(seq 1 90); do
-  if compose exec -T db pg_isready -U postgres -d glacetrack >/dev/null 2>&1; then
-    ok "Base prête (${i}×2s)"
+for i in $(seq 1 120); do
+  if compose exec -T db pg_isready -U postgres -d glacetrack >/dev/null 2>&1 \
+    && compose exec -T db psql -U postgres -d glacetrack -tAc \
+      "SELECT 1 FROM information_schema.columns WHERE table_name='utilisateur' AND column_name='email'" 2>/dev/null | grep -q 1 \
+    && compose exec -T db psql -U postgres -d glacetrack -tAc \
+      "SELECT 1 FROM utilisateur WHERE identifiant='admin'" 2>/dev/null | grep -q 1; then
+    ok "Base initialisée (${i}×2s) — admin + email OK"
     DB_OK=1
     break
   fi
-  # Pendant l'init, exec peut échouer — on regarde aussi le statut
   if [[ $((i % 15)) -eq 0 ]]; then
-    warn "Toujours en init DB… (${i}/90) — logs : docker-compose logs db --tail 30"
+    warn "Toujours en init DB… (${i}/120) — docker-compose logs --tail=30 db"
   fi
   sleep 2
 done
 if [[ "$DB_OK" -ne 1 ]]; then
   warn "DB pas prête — derniers logs :"
-  compose logs db --tail 80 || true
+  compose logs --tail=80 db || true
   compose ps -a || true
-  die "Timeout DB. Si l'init a planté : docker-compose down -v && ./scripts/dev-laptop.sh --no-mobile"
+  die "Timeout DB. Recréer le volume : docker-compose down -v && ./scripts/dev-laptop.sh --no-mobile"
 fi
 
 log "Démarrage API + web"

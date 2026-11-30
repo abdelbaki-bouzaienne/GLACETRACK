@@ -13,6 +13,7 @@ COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
-ENV API_UPSTREAM=http://host.docker.internal:8001
+# Surchargé par docker-compose (API_UPSTREAM=http://api:8000)
+ENV API_UPSTREAM=http://api:8000
 EXPOSE 80
 ENTRYPOINT ["/docker-entrypoint.sh"]
