@@ -39,9 +39,22 @@ INSERT INTO utilisateur_auth (utilisateur_id, mot_de_passe_hash) VALUES
 -- Tunis=11, Nabeul=15 ; délégations 1153/1171/1551/1566 (init/45 + 47 / 55).
 -- Imada (= ville métier) : codes INS 6 chiffres ci-dessous.
 
+-- 7 zones régionales (gouvernorats INS)
 INSERT INTO zone (id, code, nom, description) VALUES
-  ('44444444-4444-4444-4444-444444444001', 'Z-TUNIS',  'Zone Tunis',  'Grand Tunis'),
-  ('44444444-4444-4444-4444-444444444002', 'Z-CAPBON', 'Zone Cap Bon', 'Nabeul et Hammamet');
+  ('44444444-4444-4444-4444-444444444001', 'Z-NORD-EST',
+   'Nord-Est', 'Tunis, Ariana, Ben Arous, Manouba, Bizerte'),
+  ('44444444-4444-4444-4444-444444444002', 'Z-CAP-BON',
+   'Cap Bon', 'Nabeul, Zaghouan'),
+  ('44444444-4444-4444-4444-444444444003', 'Z-NORD-OUEST',
+   'Nord-Ouest', 'Béja, Jendouba, Le Kef, Siliana'),
+  ('44444444-4444-4444-4444-444444444004', 'Z-CENTRE-EST',
+   'Centre-Est', 'Sousse, Monastir, Mahdia, Sfax'),
+  ('44444444-4444-4444-4444-444444444005', 'Z-CENTRE-OUEST',
+   'Centre-Ouest', 'Kairouan, Kasserine, Sidi Bouzid'),
+  ('44444444-4444-4444-4444-444444444006', 'Z-SUD-EST',
+   'Sud-Est', 'Gabès, Médenine, Tataouine'),
+  ('44444444-4444-4444-4444-444444444007', 'Z-SUD-OUEST',
+   'Sud-Ouest', 'Gafsa, Tozeur, Kébili');
 
 -- Villes = imadas du référentiel (UUID stables pour le jeu démo)
 INSERT INTO ville (id, code, nom, delegation_id)
@@ -54,6 +67,7 @@ FROM (VALUES
 ) AS v(id, code, nom, del_code)
 JOIN delegation d ON d.code = v.del_code;
 
+-- Tunis → Nord-Est ; Nabeul → Cap Bon
 INSERT INTO affectation_ville_zone (ville_id, zone_id, periode, autorise_par, motif)
 SELECT v.id, z.id, daterange(CURRENT_DATE - 365, NULL, '[)'),
        '22222222-2222-2222-2222-222222222001', 'Initialisation démo'

@@ -101,23 +101,18 @@ ON CONFLICT (code) DO UPDATE SET
   is_active       = TRUE;
 
 -- ---------------------------------------------------------------------
--- 3. Zone nationale pour les nouvelles villes (hors échantillon démo)
--- ---------------------------------------------------------------------
-INSERT INTO public.zone (id, code, nom)
-VALUES (
-  '44444444-4444-4444-4444-444444444099',
-  'Z-TN-NAT',
-  'Tunisie (réf. INS 2012)'
-)
-ON CONFLICT (code) DO NOTHING;
-
--- ---------------------------------------------------------------------
--- 4. Sync vers tables métier
+-- 3. Sync vers tables métier
+-- Zone provisoire = Nord-Est (créée au seed 50) ; migration 57 réaffecte
+-- chaque ville selon son gouvernorat vers les 7 zones régionales.
 -- ---------------------------------------------------------------------
 SELECT * FROM sync_tn_geo_gouvernorats();
 SELECT * FROM sync_tn_geo_delegations();
 SELECT * FROM sync_tn_geo_imadas_vers_villes(
-  (SELECT id FROM public.zone WHERE code = 'Z-TN-NAT'),
+  COALESCE(
+    (SELECT id FROM public.zone WHERE code = 'Z-NORD-EST'),
+    (SELECT id FROM public.zone WHERE code IN ('Z-TUNIS', 'Z-TN-NAT') ORDER BY code LIMIT 1),
+    (SELECT id FROM public.zone ORDER BY code LIMIT 1)
+  ),
   DATE '2012-12-31',
   'Import référentiel INS 2012 (imada → ville, dédupliqué)'
 );

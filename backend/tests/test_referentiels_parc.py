@@ -9,8 +9,13 @@ async def test_list_zones(client: AsyncClient, token_admin: str):
     r = await client.get("/api/zones", headers=auth(token_admin))
     assert r.status_code == 200
     codes = {z["code"] for z in r.json()}
-    assert "Z-TUNIS" in codes
-    assert "Z-CAPBON" in codes
+    assert "Z-NORD-EST" in codes
+    assert "Z-CAP-BON" in codes
+    assert "Z-NORD-OUEST" in codes
+    assert "Z-CENTRE-EST" in codes
+    assert "Z-CENTRE-OUEST" in codes
+    assert "Z-SUD-EST" in codes
+    assert "Z-SUD-OUEST" in codes
 
 
 @pytest.mark.asyncio

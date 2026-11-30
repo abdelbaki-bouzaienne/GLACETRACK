@@ -22,10 +22,10 @@ CREATE TEMP TABLE _map_ville_demo (
 ) ON COMMIT DROP;
 
 INSERT INTO _map_ville_demo (demo_ville_id, target_code, target_nom, target_del, target_zone) VALUES
-  ('55555555-5555-5555-5555-555555555001', '115351', 'Bab El Bhar',    '1153', 'Z-TUNIS'),
-  ('55555555-5555-5555-5555-555555555002', '117151', 'La Marsa Plage', '1171', 'Z-TUNIS'),
-  ('55555555-5555-5555-5555-555555555003', '155151', 'El Asouak',      '1551', 'Z-CAPBON'),
-  ('55555555-5555-5555-5555-555555555004', '156651', 'Sidi Djedidi',   '1566', 'Z-CAPBON');
+  ('55555555-5555-5555-5555-555555555001', '115351', 'Bab El Bhar',    '1153', 'Z-NORD-EST'),
+  ('55555555-5555-5555-5555-555555555002', '117151', 'La Marsa Plage', '1171', 'Z-NORD-EST'),
+  ('55555555-5555-5555-5555-555555555003', '155151', 'El Asouak',      '1551', 'Z-CAP-BON'),
+  ('55555555-5555-5555-5555-555555555004', '156651', 'Sidi Djedidi',   '1566', 'Z-CAP-BON');
 
 -- 1) Supprimer les villes jumeaux (même code INS, autre UUID) + leurs affectations
 DELETE FROM affectation_ville_zone avz
@@ -49,7 +49,7 @@ FROM _map_ville_demo m
 JOIN delegation d ON d.code = m.target_del
 WHERE v.id = m.demo_ville_id;
 
--- 3) Garantir l’affectation zone commerciale (Z-TUNIS / Z-CAPBON)
+-- 3) Garantir l’affectation zone commerciale (Z-NORD-EST / Z-CAP-BON)
 --    Ferme toute période ouverte hors zone cible, puis (ré)ouvre la bonne.
 UPDATE affectation_ville_zone avz
 SET periode = daterange(lower(avz.periode), CURRENT_DATE, '[)')
