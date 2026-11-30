@@ -40,6 +40,9 @@ export function ReferentielsPage() {
   const [q, setQ] = useState("");
   const [gouvF, setGouvF] = useState("");
   const [delF, setDelF] = useState("");
+  const [zoneNomF, setZoneNomF] = useState("");
+  const [zoneDescF, setZoneDescF] = useState("");
+  const [zoneActifF, setZoneActifF] = useState("1"); // défaut : actives seulement
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -115,12 +118,30 @@ export function ReferentielsPage() {
 
   const filteredZones = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return zones.filter(
-      (r) =>
-        !needle ||
-        `${r.code} ${r.nom} ${r.description ?? ""}`.toLowerCase().includes(needle)
-    );
-  }, [zones, q]);
+    const nomNeedle = zoneNomF.trim().toLowerCase();
+    const descNeedle = zoneDescF.trim().toLowerCase();
+    return zones.filter((r) => {
+      const actif = r.actif !== false;
+      if (zoneActifF === "1" && !actif) return false;
+      if (zoneActifF === "0" && actif) return false;
+      if (nomNeedle && !`${r.code} ${r.nom}`.toLowerCase().includes(nomNeedle)) {
+        return false;
+      }
+      if (
+        descNeedle &&
+        !(r.description ?? "").toLowerCase().includes(descNeedle)
+      ) {
+        return false;
+      }
+      if (
+        needle &&
+        !`${r.code} ${r.nom} ${r.description ?? ""}`.toLowerCase().includes(needle)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [zones, q, zoneNomF, zoneDescF, zoneActifF]);
 
   function resetForm() {
     setForm({
@@ -260,7 +281,16 @@ export function ReferentielsPage() {
   }
 
   async function onDelete(id: string) {
-    if (!confirm("Supprimer cet élément ?")) return;
+    if (tab === "zones") {
+      const z = zones.find((x) => x.id === id);
+      const msg =
+        z && z.actif === false
+          ? `Purger définitivement la zone « ${z.code} » ? (déjà inactive — suppression irréversible)`
+          : `Désactiver la zone « ${z?.code ?? ""} » ? (soft-delete ; un 2ᵉ clic purgera si plus aucune ville active)`;
+      if (!confirm(msg)) return;
+    } else if (!confirm("Supprimer cet élément ?")) {
+      return;
+    }
     setError(null);
     try {
       if (tab === "gouvernorats") await deleteGouvernorat(token, id);
@@ -285,9 +315,12 @@ export function ReferentielsPage() {
         body.zone_id = zoneActive.id;
       }
       const res = await syncTnGeo(token, body);
-      setInfo(
-        `Sync ${scope} : ${JSON.stringify(res)}`
-      );
+      const labels: Record<string, string> = {
+        gouvernorats: "Import gouvernorats INS",
+        delegations: "Import délégations INS",
+        imadas: "Création villes depuis imadas",
+      };
+      setInfo(`${labels[scope] ?? scope} : ${JSON.stringify(res)}`);
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sync tn_geo impossible");
@@ -308,7 +341,11 @@ export function ReferentielsPage() {
     { id: "gouvernorats", label: "Gouvernorats", count: gouv.length },
     { id: "delegations", label: "Délégations", count: dels.length },
     { id: "villes", label: "Villes / imadas", count: villes.length },
-    { id: "zones", label: "Zones", count: zones.length },
+    {
+      id: "zones",
+      label: "Zones",
+      count: zonesActives.length,
+    },
   ];
 
   return (
@@ -326,25 +363,28 @@ export function ReferentielsPage() {
             type="button"
             className="btn-text"
             disabled={busy}
+            title="Importe / met à jour les 24 gouvernorats depuis le schéma tn_geo (référentiel INS Tunisie). N’ajoute pas de zones."
             onClick={() => onSync("gouvernorats")}
           >
-            Sync tn_geo gouvernorats
+            Importer gouvernorats INS
           </button>
           <button
             type="button"
             className="btn-text"
             disabled={busy}
+            title="Importe / met à jour les délégations INS depuis tn_geo vers la table délégation. À lancer après les gouvernorats."
             onClick={() => onSync("delegations")}
           >
-            Sync délégations
+            Importer délégations INS
           </button>
           <button
             type="button"
             className="btn-text"
             disabled={busy}
+            title="Crée les villes manquantes à partir des imadas INS (tn_geo). Les rattache à la 1ʳᵉ zone active. N’écrase pas les villes déjà présentes."
             onClick={() => onSync("imadas")}
           >
-            Sync imadas→villes
+            Créer villes depuis imadas
           </button>
           <button type="button" className="btn-primary" onClick={openCreate}>
             Nouveau
@@ -366,6 +406,9 @@ export function ReferentielsPage() {
             onClick={() => {
               setTab(t.id);
               setQ("");
+              setZoneNomF("");
+              setZoneDescF("");
+              setZoneActifF(t.id === "zones" ? "1" : "");
               setOpen(false);
             }}
           >
@@ -404,6 +447,34 @@ export function ReferentielsPage() {
               ))}
             </select>
           </FilterField>
+        )}
+        {tab === "zones" && (
+          <>
+            <FilterField label="Nom / code">
+              <input
+                value={zoneNomF}
+                onChange={(e) => setZoneNomF(e.target.value)}
+                placeholder="Ex. Nord-Est, Z-CAP…"
+              />
+            </FilterField>
+            <FilterField label="Description">
+              <input
+                value={zoneDescF}
+                onChange={(e) => setZoneDescF(e.target.value)}
+                placeholder="Ex. Tunis, Sfax…"
+              />
+            </FilterField>
+            <FilterField label="Actif">
+              <select
+                value={zoneActifF}
+                onChange={(e) => setZoneActifF(e.target.value)}
+              >
+                <option value="">Tous</option>
+                <option value="1">Actives</option>
+                <option value="0">Inactives</option>
+              </select>
+            </FilterField>
+          </>
         )}
         {tab === "villes" && (
           <FilterField label="Délégation">

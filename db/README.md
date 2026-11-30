@@ -26,6 +26,7 @@ Schéma PostgreSQL 16 + PostGIS v2.1, fourni **tel quel** (ne pas le réécrire)
 | `init/57_zones_sept_regions.sql` | 7 zones régionales + réaffectation villes / gros par gouvernorat |
 | `init/58_supprimer_zone.sql` | Soft-delete zone (`supprimer_zone`) : ferme affectations puis `actif=false` |
 | `init/59_affecter_ville_zone.sql` | Réaffectation immédiate ville ↔ zone (`affecter_ville_zone`) |
+| `init/60_purge_zones_test_et_supprimer_zone.sql` | Soft-delete/purge zone + suppression zones test |
 
 ## Initialisation manuelle
 
@@ -53,6 +54,7 @@ psql -v ON_ERROR_STOP=1 -d glacetrack -f init/56_dedupe_gouvernorats_tunis_nabeu
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/57_zones_sept_regions.sql
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/58_supprimer_zone.sql
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/59_affecter_ville_zone.sql
+psql -v ON_ERROR_STOP=1 -d glacetrack -f init/60_purge_zones_test_et_supprimer_zone.sql
 
 # Tests SQL (optionnel — tout est annulé)
 psql -v ON_ERROR_STOP=1 -d glacetrack -f tests_reseau_glace_v2_1.sql

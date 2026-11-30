@@ -154,18 +154,17 @@ async def update_zone(
 async def delete_zone(
     zone_id: UUID, user: Annotated[CurrentUser, Depends(require_admin)]
 ):
-    """Suppression logique : ferme les affectations ouvertes puis actif=false.
-    Jamais de hard DELETE (FK affectation_ville_zone / affectation_zone_gros).
-    """
+    """1er appel : soft-delete (actif=false). 2e appel sur inactive : purge définitive."""
     async with acquire_with_context(_pool(user), user_id=user.id) as conn:
-        cur = await conn.fetchrow("SELECT id FROM zone WHERE id = $1", zone_id)
+        cur = await conn.fetchrow(
+            "SELECT id, actif FROM zone WHERE id = $1", zone_id
+        )
         if cur is None:
             raise HTTPException(404, "Zone introuvable")
         try:
-            await conn.execute("SELECT supprimer_zone($1)", zone_id)
+            await conn.fetchval("SELECT supprimer_zone($1)", zone_id)
         except Exception as exc:
             msg = str(exc).lower()
-            # Dernier recours si migration 58 absente : désactiver sans toucher aux FK
             if "supprimer_zone" in msg or "does not exist" in msg:
                 await conn.execute(
                     "UPDATE zone SET actif = FALSE WHERE id = $1", zone_id
