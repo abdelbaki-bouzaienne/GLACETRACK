@@ -188,6 +188,8 @@ class GrosArbrePdv(OrmModel):
     code: str
     nom: str
     ville_id: UUID | None = None
+    nb_frigos: int = 0
+    volume_total_litres: int = 0
     frigos: list[GrosArbreFrigo] = []
 
 
@@ -196,6 +198,9 @@ class GrosArbreClient(OrmModel):
     code: str
     raison_sociale: str
     actif: bool = True
+    nb_pdv: int = 0
+    nb_frigos: int = 0
+    volume_total_litres: int = 0
     points_vente: list[GrosArbrePdv] = []
 
 
@@ -228,6 +233,9 @@ class RevendeurDetailleOut(OrmModel):
     email: str | None = None
     actif: bool = True
     revendeur_gros_id: UUID | None = None
+    nb_pdv: int = 0
+    nb_frigos: int = 0
+    volume_total_litres: int = 0
 
 
 class RevendeurDetailleCreate(BaseModel):
@@ -269,6 +277,8 @@ class PointVenteOut(OrmModel):
     position: GeoPoint | None = None
     updated_at: datetime | None = None
     version: int = 1
+    nb_frigos: int = 0
+    volume_total_litres: int = 0
 
 
 class PointVenteCreate(BaseModel):

@@ -333,9 +333,8 @@ export function FrigosPage() {
       </FilterBar>
 
       <p className="banner muted" style={{ marginTop: 0 }}>
-        Volume total (filtres) : <strong>{volumeTotal.toLocaleString("fr-TN")} L</strong>
-        {" · "}
-        {filtered.length} frigo{filtered.length > 1 ? "s" : ""}
+        {filtered.length} frigo{filtered.length > 1 ? "s" : ""} ·{" "}
+        {volumeTotal.toLocaleString("fr-TN")} L
       </p>
 
       <div className="table-wrap">

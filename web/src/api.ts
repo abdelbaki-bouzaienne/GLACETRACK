@@ -200,6 +200,8 @@ export type PointVente = {
   position?: { lon: number; lat: number } | null;
   updated_at?: string | null;
   version: number;
+  nb_frigos?: number;
+  volume_total_litres?: number;
 };
 
 export type RevendeurDetaille = {
@@ -212,6 +214,20 @@ export type RevendeurDetaille = {
   email?: string | null;
   actif: boolean;
   revendeur_gros_id?: string | null;
+  nb_pdv?: number;
+  nb_frigos?: number;
+  volume_total_litres?: number;
+};
+
+export type ReseauFilters = {
+  actif?: string; // "1" | "0"
+  zone_id?: string;
+  gouvernorat_id?: string;
+  delegation_id?: string;
+  ville_id?: string;
+  revendeur_gros_id?: string;
+  revendeur_detaille_id?: string;
+  type_point_vente?: string;
 };
 
 export type RevendeurGros = {
@@ -249,6 +265,8 @@ export type GrosArbrePdv = {
   code: string;
   nom: string;
   ville_id?: string | null;
+  nb_frigos: number;
+  volume_total_litres: number;
   frigos: GrosArbreFrigo[];
 };
 
@@ -257,6 +275,9 @@ export type GrosArbreClient = {
   code: string;
   raison_sociale: string;
   actif: boolean;
+  nb_pdv: number;
+  nb_frigos: number;
+  volume_total_litres: number;
   points_vente: GrosArbrePdv[];
 };
 
@@ -480,8 +501,33 @@ export async function fetchCartePointsVente(token: string): Promise<CartePointVe
   return apiFetch("/api/carte/points-vente", token);
 }
 
-export async function fetchPointsVente(token: string): Promise<PointVente[]> {
-  return apiFetch("/api/points-vente", token);
+function reseauFilterQuery(filters: ReseauFilters = {}): string {
+  const qs = new URLSearchParams();
+  if (filters.actif === "1") qs.set("actif", "true");
+  if (filters.actif === "0") qs.set("actif", "false");
+  if (filters.zone_id) qs.set("zone_id", filters.zone_id);
+  if (filters.gouvernorat_id) qs.set("gouvernorat_id", filters.gouvernorat_id);
+  if (filters.delegation_id) qs.set("delegation_id", filters.delegation_id);
+  if (filters.ville_id) qs.set("ville_id", filters.ville_id);
+  if (filters.revendeur_gros_id) qs.set("revendeur_gros_id", filters.revendeur_gros_id);
+  if (filters.revendeur_detaille_id) qs.set("revendeur_detaille_id", filters.revendeur_detaille_id);
+  if (filters.type_point_vente) qs.set("type_point_vente", filters.type_point_vente);
+  const q = qs.toString();
+  return q ? `?${q}` : "";
+}
+
+export async function fetchPointsVente(
+  token: string,
+  filters: ReseauFilters = {}
+): Promise<PointVente[]> {
+  return apiFetch(`/api/points-vente${reseauFilterQuery(filters)}`, token);
+}
+
+export async function fetchPointsVenteArbre(
+  token: string,
+  filters: ReseauFilters = {}
+): Promise<GrosArbrePdv[]> {
+  return apiFetch(`/api/points-vente/arbre${reseauFilterQuery(filters)}`, token);
 }
 
 export async function createPointVente(
@@ -509,8 +555,18 @@ export async function deletePointVente(token: string, id: string): Promise<void>
   return apiFetch(`/api/points-vente/${id}`, token, { method: "DELETE" });
 }
 
-export async function fetchClients(token: string): Promise<RevendeurDetaille[]> {
-  return apiFetch("/api/revendeurs-detailles", token);
+export async function fetchClients(
+  token: string,
+  filters: ReseauFilters = {}
+): Promise<RevendeurDetaille[]> {
+  return apiFetch(`/api/revendeurs-detailles${reseauFilterQuery(filters)}`, token);
+}
+
+export async function fetchClientsArbre(
+  token: string,
+  filters: ReseauFilters = {}
+): Promise<GrosArbreClient[]> {
+  return apiFetch(`/api/revendeurs-detailles/arbre${reseauFilterQuery(filters)}`, token);
 }
 
 export async function createClient(

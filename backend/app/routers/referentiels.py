@@ -56,21 +56,62 @@ def _pv_row(row) -> PointVenteOut:
         from ..schemas import GeoPoint
 
         pos = GeoPoint(lon=float(row["lon"]), lat=float(row["lat"]))
+    data = dict(row)
     return PointVenteOut(
-        id=row["id"],
-        code=row["code"],
-        nom=row["nom"],
-        type_point_vente=row["type_point_vente"],
-        adresse=row["adresse"],
-        ville_id=row["ville_id"],
-        revendeur_detaille_id=row["revendeur_detaille_id"],
-        telephone=row["telephone"],
-        email=row["email"],
-        superficie=float(row["superficie"]) if row["superficie"] is not None else None,
-        actif=row["actif"],
+        id=data["id"],
+        code=data["code"],
+        nom=data["nom"],
+        type_point_vente=data["type_point_vente"],
+        adresse=data["adresse"],
+        ville_id=data["ville_id"],
+        revendeur_detaille_id=data["revendeur_detaille_id"],
+        telephone=data["telephone"],
+        email=data["email"],
+        superficie=float(data["superficie"]) if data["superficie"] is not None else None,
+        actif=data["actif"],
         position=pos,
-        updated_at=row["updated_at"],
-        version=row["version"],
+        updated_at=data["updated_at"],
+        version=data["version"],
+        nb_frigos=int(data.get("nb_frigos") or 0),
+        volume_total_litres=int(data.get("volume_total_litres") or 0),
+    )
+
+
+def _arbre_frigos(rows) -> list[GrosArbreFrigo]:
+    return [
+        GrosArbreFrigo(
+            id=f["id"],
+            numero_serie=f["numero_serie"],
+            etat=f["etat"],
+            volume_litres=f["volume_litres"],
+        )
+        for f in rows
+    ]
+
+
+def _arbre_pdv(pv, frigo_rows) -> GrosArbrePdv:
+    frigos = _arbre_frigos(frigo_rows)
+    return GrosArbrePdv(
+        id=pv["id"],
+        code=pv["code"],
+        nom=pv["nom"],
+        ville_id=pv.get("ville_id") if hasattr(pv, "get") else pv["ville_id"],
+        nb_frigos=len(frigos),
+        volume_total_litres=sum(f.volume_litres or 0 for f in frigos),
+        frigos=frigos,
+    )
+
+
+def _arbre_client(c, pv_nodes: list[GrosArbrePdv]) -> GrosArbreClient:
+    return GrosArbreClient(
+        id=c["id"],
+        code=c["code"],
+        raison_sociale=c["raison_sociale"],
+        actif=c["actif"],
+        nb_pdv=len(pv_nodes),
+        nb_frigos=sum(p.nb_frigos for p in pv_nodes),
+        volume_total_litres=sum(p.volume_total_litres for p in pv_nodes),
+        points_vente=pv_nodes,
     )
 
 
@@ -79,6 +120,22 @@ SELECT id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id
        telephone, email, superficie, actif, updated_at, version,
        ST_X(geom::geometry) AS lon, ST_Y(geom::geometry) AS lat
 FROM point_vente
+"""
+
+PV_SELECT_ENRICHED = """
+SELECT pv.id, pv.code, pv.nom, pv.type_point_vente, pv.adresse, pv.ville_id,
+       pv.revendeur_detaille_id, pv.telephone, pv.email, pv.superficie, pv.actif,
+       pv.updated_at, pv.version,
+       ST_X(pv.geom::geometry) AS lon, ST_Y(pv.geom::geometry) AS lat,
+       (SELECT count(*)::int FROM affectation_equipement ae
+        WHERE ae.point_vente_id = pv.id AND ae.periode @> CURRENT_DATE) AS nb_frigos,
+       (SELECT coalesce(sum(m.volume_litres), 0)::int
+        FROM affectation_equipement ae
+        JOIN refrigerateur r ON r.id = ae.refrigerateur_id
+        JOIN modele_refrigerateur m ON m.id = r.modele_id
+        WHERE ae.point_vente_id = pv.id AND ae.periode @> CURRENT_DATE
+       ) AS volume_total_litres
+FROM point_vente pv
 """
 
 
@@ -699,58 +756,31 @@ async def arbre_revendeurs_gros(
     for g in gros_list:
         client_nodes: list[GrosArbreClient] = []
         for c in clients_by_gros.get(g.id, []):
-            pv_nodes: list[GrosArbrePdv] = []
-            for pv in pdvs_by_client.get(c["id"], []):
-                pv_nodes.append(
-                    GrosArbrePdv(
-                        id=pv["id"],
-                        code=pv["code"],
-                        nom=pv["nom"],
-                        ville_id=pv["ville_id"],
-                        frigos=[
-                            GrosArbreFrigo(
-                                id=f["id"],
-                                numero_serie=f["numero_serie"],
-                                etat=f["etat"],
-                                volume_litres=f["volume_litres"],
-                            )
-                            for f in frigos_by_pv.get(pv["id"], [])
-                        ],
-                    )
-                )
-            client_nodes.append(
-                GrosArbreClient(
-                    id=c["id"],
-                    code=c["code"],
-                    raison_sociale=c["raison_sociale"],
-                    actif=c["actif"],
-                    points_vente=pv_nodes,
-                )
-            )
+            pv_nodes = [
+                _arbre_pdv(pv, frigos_by_pv.get(pv["id"], []))
+                for pv in pdvs_by_client.get(c["id"], [])
+            ]
+            client_nodes.append(_arbre_client(c, pv_nodes))
         # Frigos sans PdV : nœud client synthétique si besoin
         orphans = frigos_unassigned.get(g.id, [])
         if orphans:
             client_nodes.append(
-                GrosArbreClient(
-                    id=g.id,
-                    code="—",
-                    raison_sociale="(Frigos non affectés)",
-                    actif=True,
-                    points_vente=[
-                        GrosArbrePdv(
-                            id=g.id,
-                            code="—",
-                            nom="Sans PdV",
-                            ville_id=None,
-                            frigos=[
-                                GrosArbreFrigo(
-                                    id=f["id"],
-                                    numero_serie=f["numero_serie"],
-                                    etat=f["etat"],
-                                    volume_litres=f["volume_litres"],
-                                )
-                                for f in orphans
-                            ],
+                _arbre_client(
+                    {
+                        "id": g.id,
+                        "code": "—",
+                        "raison_sociale": "(Frigos non affectés)",
+                        "actif": True,
+                    },
+                    [
+                        _arbre_pdv(
+                            {
+                                "id": g.id,
+                                "code": "—",
+                                "nom": "Sans PdV",
+                                "ville_id": None,
+                            },
+                            orphans,
                         )
                     ],
                 )
@@ -846,18 +876,189 @@ async def delete_revendeur_gros(
 
 
 @router.get("/revendeurs-detailles", response_model=list[RevendeurDetailleOut])
-async def list_revendeurs_detailles(user: Annotated[CurrentUser, Depends(get_current_user)]):
+async def list_revendeurs_detailles(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    actif: bool | None = Query(None),
+    revendeur_gros_id: UUID | None = Query(None),
+    zone_id: UUID | None = Query(None),
+    gouvernorat_id: UUID | None = Query(None),
+    delegation_id: UUID | None = Query(None),
+    ville_id: UUID | None = Query(None),
+):
+    clauses: list[str] = []
+    args: list[Any] = []
+
+    def add(clause: str, *vals: Any) -> None:
+        n = len(args) + 1
+        for i, _ in enumerate(vals):
+            clause = clause.replace("?", f"${n + i}", 1)
+        clauses.append(clause)
+        args.extend(vals)
+
+    if actif is not None:
+        add("rd.actif = ?", actif)
+    if revendeur_gros_id is not None:
+        add("rd.revendeur_gros_id = ?", revendeur_gros_id)
+    if ville_id is not None:
+        add(
+            """EXISTS (
+              SELECT 1 FROM point_vente pv
+              WHERE pv.revendeur_detaille_id = rd.id AND pv.ville_id = ?
+            )""",
+            ville_id,
+        )
+    if delegation_id is not None:
+        add(
+            """EXISTS (
+              SELECT 1 FROM point_vente pv
+              JOIN ville v ON v.id = pv.ville_id
+              WHERE pv.revendeur_detaille_id = rd.id AND v.delegation_id = ?
+            )""",
+            delegation_id,
+        )
+    if gouvernorat_id is not None:
+        add(
+            """EXISTS (
+              SELECT 1 FROM point_vente pv
+              JOIN ville v ON v.id = pv.ville_id
+              JOIN delegation d ON d.id = v.delegation_id
+              WHERE pv.revendeur_detaille_id = rd.id AND d.gouvernorat_id = ?
+            )""",
+            gouvernorat_id,
+        )
+    if zone_id is not None:
+        add(
+            """EXISTS (
+              SELECT 1 FROM point_vente pv
+              WHERE pv.revendeur_detaille_id = rd.id AND zone_de_ville(pv.ville_id) = ?
+            )""",
+            zone_id,
+        )
+
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    sql = f"""
+      SELECT rd.id, rd.code, rd.raison_sociale, rd.responsable, rd.adresse, rd.telephone,
+             rd.email, rd.actif, rd.revendeur_gros_id,
+             (SELECT count(*)::int FROM point_vente pv
+              WHERE pv.revendeur_detaille_id = rd.id) AS nb_pdv,
+             (SELECT count(*)::int FROM affectation_equipement ae
+              JOIN point_vente pv ON pv.id = ae.point_vente_id
+              WHERE pv.revendeur_detaille_id = rd.id
+                AND ae.periode @> CURRENT_DATE) AS nb_frigos,
+             (SELECT coalesce(sum(m.volume_litres), 0)::int
+              FROM affectation_equipement ae
+              JOIN point_vente pv ON pv.id = ae.point_vente_id
+              JOIN refrigerateur r ON r.id = ae.refrigerateur_id
+              JOIN modele_refrigerateur m ON m.id = r.modele_id
+              WHERE pv.revendeur_detaille_id = rd.id
+                AND ae.periode @> CURRENT_DATE) AS volume_total_litres
+      FROM revendeur_detaille rd
+      {where}
+      ORDER BY rd.code
+    """
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        rows = await conn.fetch(
-            """
-            SELECT id, code, raison_sociale, responsable, adresse, telephone, email, actif,
-                   revendeur_gros_id
-            FROM revendeur_detaille ORDER BY code
-            """
-        )
+        rows = await conn.fetch(sql, *args)
     return [RevendeurDetailleOut(**dict(r)) for r in rows]
+
+
+@router.get("/revendeurs-detailles/arbre", response_model=list[GrosArbreClient])
+async def arbre_revendeurs_detailles(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    actif: bool | None = Query(None),
+    revendeur_gros_id: UUID | None = Query(None),
+    zone_id: UUID | None = Query(None),
+    gouvernorat_id: UUID | None = Query(None),
+    delegation_id: UUID | None = Query(None),
+    ville_id: UUID | None = Query(None),
+):
+    """Arbre clients → PdV → frigos (mêmes filtres que la liste)."""
+    clients = await list_revendeurs_detailles(
+        user,
+        actif=actif,
+        revendeur_gros_id=revendeur_gros_id,
+        zone_id=zone_id,
+        gouvernorat_id=gouvernorat_id,
+        delegation_id=delegation_id,
+        ville_id=ville_id,
+    )
+    if not clients:
+        return []
+    client_ids = [c.id for c in clients]
+
+    async with acquire_with_context(
+        _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
+    ) as conn:
+        pv_args: list[Any] = [client_ids]
+        pv_extra = ""
+        if ville_id is not None:
+            pv_args.append(ville_id)
+            pv_extra += f" AND pv.ville_id = ${len(pv_args)}"
+        if delegation_id is not None:
+            pv_args.append(delegation_id)
+            pv_extra += f""" AND EXISTS (
+              SELECT 1 FROM ville v WHERE v.id = pv.ville_id
+                AND v.delegation_id = ${len(pv_args)}
+            )"""
+        if gouvernorat_id is not None:
+            pv_args.append(gouvernorat_id)
+            pv_extra += f""" AND EXISTS (
+              SELECT 1 FROM ville v
+              JOIN delegation d ON d.id = v.delegation_id
+              WHERE v.id = pv.ville_id AND d.gouvernorat_id = ${len(pv_args)}
+            )"""
+        if zone_id is not None:
+            pv_args.append(zone_id)
+            pv_extra += f" AND zone_de_ville(pv.ville_id) = ${len(pv_args)}"
+        pdvs = await conn.fetch(
+            f"""
+            SELECT pv.id, pv.code, pv.nom, pv.ville_id, pv.revendeur_detaille_id, pv.actif
+            FROM point_vente pv
+            WHERE pv.revendeur_detaille_id = ANY($1::uuid[])
+            {pv_extra}
+            ORDER BY pv.code
+            """,
+            *pv_args,
+        )
+        if pdvs:
+            frigos = await conn.fetch(
+                """
+                SELECT r.id, r.numero_serie, r.etat, m.volume_litres, ae.point_vente_id
+                FROM refrigerateur r
+                JOIN modele_refrigerateur m ON m.id = r.modele_id
+                JOIN affectation_equipement ae
+                  ON ae.refrigerateur_id = r.id AND ae.periode @> CURRENT_DATE
+                WHERE ae.point_vente_id = ANY($1::uuid[])
+                ORDER BY r.numero_serie
+                """,
+                [pv["id"] for pv in pdvs],
+            )
+        else:
+            frigos = []
+
+    pdvs_by_client: dict[UUID, list] = {}
+    for pv in pdvs:
+        pdvs_by_client.setdefault(pv["revendeur_detaille_id"], []).append(pv)
+    frigos_by_pv: dict[UUID, list] = {}
+    for f in frigos:
+        frigos_by_pv.setdefault(f["point_vente_id"], []).append(f)
+
+    return [
+        _arbre_client(
+            {
+                "id": c.id,
+                "code": c.code,
+                "raison_sociale": c.raison_sociale,
+                "actif": c.actif,
+            },
+            [
+                _arbre_pdv(pv, frigos_by_pv.get(pv["id"], []))
+                for pv in pdvs_by_client.get(c.id, [])
+            ],
+        )
+        for c in clients
+    ]
 
 
 @router.post("/revendeurs-detailles", response_model=RevendeurDetailleOut, status_code=201)
@@ -950,18 +1151,129 @@ async def delete_revendeur_detaille(
 
 
 @router.get("/points-vente", response_model=list[PointVenteOut])
-async def list_points_vente(user: Annotated[CurrentUser, Depends(get_current_user)]):
+async def list_points_vente(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    actif: bool | None = Query(None),
+    type_point_vente: str | None = Query(None),
+    revendeur_detaille_id: UUID | None = Query(None),
+    revendeur_gros_id: UUID | None = Query(None),
+    zone_id: UUID | None = Query(None),
+    gouvernorat_id: UUID | None = Query(None),
+    delegation_id: UUID | None = Query(None),
+    ville_id: UUID | None = Query(None),
+):
+    clauses: list[str] = []
+    args: list[Any] = []
+
+    def add(clause: str, *vals: Any) -> None:
+        n = len(args) + 1
+        for i, _ in enumerate(vals):
+            clause = clause.replace("?", f"${n + i}", 1)
+        clauses.append(clause)
+        args.extend(vals)
+
+    if user.est_detaille and user.revendeur_detaille_id:
+        add("pv.revendeur_detaille_id = ?", user.revendeur_detaille_id)
+    if actif is not None:
+        add("pv.actif = ?", actif)
+    if type_point_vente:
+        add("pv.type_point_vente = ?", type_point_vente)
+    if revendeur_detaille_id is not None:
+        add("pv.revendeur_detaille_id = ?", revendeur_detaille_id)
+    if revendeur_gros_id is not None:
+        add(
+            """EXISTS (
+              SELECT 1 FROM revendeur_detaille rd
+              WHERE rd.id = pv.revendeur_detaille_id AND rd.revendeur_gros_id = ?
+            )""",
+            revendeur_gros_id,
+        )
+    if ville_id is not None:
+        add("pv.ville_id = ?", ville_id)
+    if delegation_id is not None:
+        add(
+            """EXISTS (
+              SELECT 1 FROM ville v WHERE v.id = pv.ville_id AND v.delegation_id = ?
+            )""",
+            delegation_id,
+        )
+    if gouvernorat_id is not None:
+        add(
+            """EXISTS (
+              SELECT 1 FROM ville v
+              JOIN delegation d ON d.id = v.delegation_id
+              WHERE v.id = pv.ville_id AND d.gouvernorat_id = ?
+            )""",
+            gouvernorat_id,
+        )
+    if zone_id is not None:
+        add("zone_de_ville(pv.ville_id) = ?", zone_id)
+
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    sql = PV_SELECT_ENRICHED + where + " ORDER BY pv.code"
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        if user.est_detaille and user.revendeur_detaille_id:
-            rows = await conn.fetch(
-                PV_SELECT + " WHERE revendeur_detaille_id = $1 ORDER BY code",
-                user.revendeur_detaille_id,
-            )
-        else:
-            rows = await conn.fetch(PV_SELECT + " ORDER BY code")
+        rows = await conn.fetch(sql, *args)
     return [_pv_row(r) for r in rows]
+
+
+@router.get("/points-vente/arbre", response_model=list[GrosArbrePdv])
+async def arbre_points_vente(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    actif: bool | None = Query(None),
+    type_point_vente: str | None = Query(None),
+    revendeur_detaille_id: UUID | None = Query(None),
+    revendeur_gros_id: UUID | None = Query(None),
+    zone_id: UUID | None = Query(None),
+    gouvernorat_id: UUID | None = Query(None),
+    delegation_id: UUID | None = Query(None),
+    ville_id: UUID | None = Query(None),
+):
+    """Arbre PdV → frigos (mêmes filtres que la liste)."""
+    pdvs = await list_points_vente(
+        user,
+        actif=actif,
+        type_point_vente=type_point_vente,
+        revendeur_detaille_id=revendeur_detaille_id,
+        revendeur_gros_id=revendeur_gros_id,
+        zone_id=zone_id,
+        gouvernorat_id=gouvernorat_id,
+        delegation_id=delegation_id,
+        ville_id=ville_id,
+    )
+    if not pdvs:
+        return []
+    async with acquire_with_context(
+        _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
+    ) as conn:
+        frigos = await conn.fetch(
+            """
+            SELECT r.id, r.numero_serie, r.etat, m.volume_litres, ae.point_vente_id
+            FROM refrigerateur r
+            JOIN modele_refrigerateur m ON m.id = r.modele_id
+            JOIN affectation_equipement ae
+              ON ae.refrigerateur_id = r.id AND ae.periode @> CURRENT_DATE
+            WHERE ae.point_vente_id = ANY($1::uuid[])
+            ORDER BY r.numero_serie
+            """,
+            [p.id for p in pdvs],
+        )
+    frigos_by_pv: dict[UUID, list] = {}
+    for f in frigos:
+        frigos_by_pv.setdefault(f["point_vente_id"], []).append(f)
+    return [
+        _arbre_pdv(
+            {
+                "id": p.id,
+                "code": p.code,
+                "nom": p.nom,
+                "ville_id": p.ville_id,
+            },
+            frigos_by_pv.get(p.id, []),
+        )
+        for p in pdvs
+    ]
 
 
 @router.get("/points-vente/{pv_id}", response_model=PointVenteOut)
@@ -971,7 +1283,7 @@ async def get_point_vente(
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        row = await conn.fetchrow(PV_SELECT + " WHERE id = $1", pv_id)
+        row = await conn.fetchrow(PV_SELECT_ENRICHED + " WHERE pv.id = $1", pv_id)
     if row is None:
         raise HTTPException(404, "Point de vente introuvable")
     return _pv_row(row)

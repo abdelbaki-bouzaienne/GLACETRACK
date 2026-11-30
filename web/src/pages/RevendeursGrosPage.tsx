@@ -409,7 +409,21 @@ export function RevendeursGrosPage() {
                               </span>
                               <span className="muted">
                                 {" "}
-                                · {c.points_vente.length} PdV
+                                · {c.nb_pdv ?? c.points_vente.length} PdV ·{" "}
+                                {c.nb_frigos ??
+                                  c.points_vente.reduce((s, p) => s + p.frigos.length, 0)}{" "}
+                                frigo
+                                {(c.nb_frigos ?? 0) > 1 ? "s" : ""} ·{" "}
+                                {(
+                                  c.volume_total_litres ??
+                                  c.points_vente.reduce(
+                                    (s, p) =>
+                                      s +
+                                      p.frigos.reduce((a, f) => a + (f.volume_litres ?? 0), 0),
+                                    0
+                                  )
+                                ).toLocaleString("fr-TN")}{" "}
+                                L
                               </span>
                             </button>
                             {cOpen && (
@@ -431,8 +445,16 @@ export function RevendeursGrosPage() {
                                         </span>
                                         <span className="muted">
                                           {" "}
-                                          · {pv.frigos.length} frigo
-                                          {pv.frigos.length > 1 ? "s" : ""}
+                                          · {pv.nb_frigos ?? pv.frigos.length} frigo
+                                          {(pv.nb_frigos ?? pv.frigos.length) > 1 ? "s" : ""} ·{" "}
+                                          {(
+                                            pv.volume_total_litres ??
+                                            pv.frigos.reduce(
+                                              (s, f) => s + (f.volume_litres ?? 0),
+                                              0
+                                            )
+                                          ).toLocaleString("fr-TN")}{" "}
+                                          L
                                         </span>
                                       </button>
                                       {pOpen && (
