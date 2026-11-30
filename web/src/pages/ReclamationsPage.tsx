@@ -6,6 +6,9 @@ import {
   PointVente,
   Reclamation,
   Refrigerateur,
+  RevendeurGros,
+  Ville,
+  Zone,
   cloturerReclamation,
   confirmerReparation,
   createReclamation,
@@ -15,11 +18,24 @@ import {
   fetchPointsVente,
   fetchReclamations,
   fetchRefrigerateurs,
+  fetchRevendeursGros,
+  fetchVilles,
+  fetchZones,
   validerReclamation,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { PhotoSlots, SLOTS_RECLAMATION } from "../components/PhotoSlots";
 import { useSession } from "../session";
+
+const ETATS_FRIGO = ["FONCTIONNEL", "EN_MAINTENANCE", "EN_PANNE", "HORS_SERVICE"];
+
+function etatFrigoLabel(etat: string): string {
+  if (etat === "FONCTIONNEL") return "Fonctionnel";
+  if (etat === "EN_MAINTENANCE") return "Maintenance";
+  if (etat === "EN_PANNE") return "En panne";
+  if (etat === "HORS_SERVICE") return "Hors service";
+  return etat;
+}
 
 export function ReclamationsPage() {
   const {
@@ -38,6 +54,9 @@ export function ReclamationsPage() {
   const [frigos, setFrigos] = useState<Refrigerateur[]>([]);
   const [pdvs, setPdvs] = useState<PointVente[]>([]);
   const [intervs, setIntervs] = useState<Intervention[]>([]);
+  const [zones, setZones] = useState<Zone[]>([]);
+  const [grosList, setGrosList] = useState<RevendeurGros[]>([]);
+  const [villes, setVilles] = useState<Ville[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,6 +66,12 @@ export function ReclamationsPage() {
   const [q, setQ] = useState("");
   const [statutF, setStatutF] = useState("");
   const [prioF, setPrioF] = useState("");
+  const [duF, setDuF] = useState("");
+  const [auF, setAuF] = useState("");
+  const [zoneF, setZoneF] = useState("");
+  const [grosF, setGrosF] = useState("");
+  const [pdvF, setPdvF] = useState("");
+  const [etatF, setEtatF] = useState("");
   const [form, setForm] = useState({
     reference: "",
     affectation_id: "",
@@ -55,18 +80,24 @@ export function ReclamationsPage() {
   });
 
   async function reload() {
-    const [r, a, f, p, i] = await Promise.all([
+    const [r, a, f, p, i, z, g, v] = await Promise.all([
       fetchReclamations(token),
-      fetchAffectations(token, true),
+      fetchAffectations(token, false),
       fetchRefrigerateurs(token),
       fetchPointsVente(token),
       fetchInterventions(token).catch(() => [] as Intervention[]),
+      fetchZones(token).catch(() => [] as Zone[]),
+      fetchRevendeursGros(token).catch(() => [] as RevendeurGros[]),
+      fetchVilles(token).catch(() => [] as Ville[]),
     ]);
     setRows(r);
     setAffs(a);
     setFrigos(f);
     setPdvs(p);
     setIntervs(i);
+    setZones(z.filter((x) => x.actif !== false));
+    setGrosList(g.filter((x) => x.actif !== false));
+    setVilles(v);
   }
 
   useEffect(() => {
@@ -81,17 +112,70 @@ export function ReclamationsPage() {
     return `${serie} @ ${pv?.code ?? "?"}`;
   };
 
+  const ctxOf = (affectationId: string) => {
+    const aff = affs.find((x) => x.id === affectationId);
+    if (!aff) return null;
+    const frigo = frigos.find((f) => f.id === aff.refrigerateur_id);
+    const pv = pdvs.find((p) => p.id === aff.point_vente_id);
+    const ville = pv ? villes.find((v) => v.id === pv.ville_id) : undefined;
+    return { aff, frigo, pv, ville };
+  };
+
+  const pdvsFiltered = useMemo(() => {
+    return pdvs.filter((p) => {
+      if (zoneF) {
+        const ville = villes.find((v) => v.id === p.ville_id);
+        if ((ville?.zone_id ?? "") !== zoneF) return false;
+      }
+      if (grosF) {
+        const linked = affs.some(
+          (a) =>
+            a.point_vente_id === p.id &&
+            frigos.some((f) => f.id === a.refrigerateur_id && f.revendeur_gros_id === grosF)
+        );
+        if (!linked) return false;
+      }
+      return true;
+    });
+  }, [pdvs, villes, zoneF, grosF, affs, frigos]);
+
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return rows.filter((r) => {
       if (statutF && r.statut !== statutF) return false;
       if (prioF && r.priorite !== prioF) return false;
+      const jour = (r.date_creation ?? "").slice(0, 10);
+      if (duF && jour < duF) return false;
+      if (auF && jour > auF) return false;
+      const ctx = ctxOf(r.affectation_id);
+      if (pdvF && ctx?.pv?.id !== pdvF) return false;
+      if (etatF && ctx?.frigo?.etat !== etatF) return false;
+      if (grosF && (ctx?.frigo?.revendeur_gros_id ?? "") !== grosF) return false;
+      if (zoneF) {
+        const zid = ctx?.ville?.zone_id ?? "";
+        if (zid !== zoneF) return false;
+      }
       if (!needle) return true;
-      return `${r.reference} ${r.description} ${r.statut} ${affLabel(r.affectation_id)}`
+      return `${r.reference} ${r.description} ${r.statut} ${affLabel(r.affectation_id)} ${jour}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [rows, q, statutF, prioF, affs, frigos, pdvs]);
+  }, [
+    rows,
+    q,
+    statutF,
+    prioF,
+    duF,
+    auF,
+    pdvF,
+    etatF,
+    grosF,
+    zoneF,
+    affs,
+    frigos,
+    pdvs,
+    villes,
+  ]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -205,6 +289,12 @@ export function ReclamationsPage() {
             placeholder="Réf., description…"
           />
         </FilterField>
+        <FilterField label="Du">
+          <input type="date" value={duF} onChange={(e) => setDuF(e.target.value)} />
+        </FilterField>
+        <FilterField label="Au">
+          <input type="date" value={auF} onChange={(e) => setAuF(e.target.value)} />
+        </FilterField>
         <FilterField label="Statut">
           <select value={statutF} onChange={(e) => setStatutF(e.target.value)}>
             <option value="">Tous</option>
@@ -223,6 +313,48 @@ export function ReclamationsPage() {
             <option value="URGENTE">Urgente</option>
           </select>
         </FilterField>
+        {canWriteSociete && (
+          <FilterField label="Revendeur gros">
+            <select value={grosF} onChange={(e) => setGrosF(e.target.value)}>
+              <option value="">Tous</option>
+              {grosList.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.code} — {g.raison_sociale}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+        )}
+        <FilterField label="Zone">
+          <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
+            <option value="">Toutes</option>
+            {zones.map((z) => (
+              <option key={z.id} value={z.id}>
+                {z.code} — {z.nom}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+        <FilterField label="Point de vente">
+          <select value={pdvF} onChange={(e) => setPdvF(e.target.value)}>
+            <option value="">Tous</option>
+            {pdvsFiltered.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.code} — {p.nom}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+        <FilterField label="État frigo">
+          <select value={etatF} onChange={(e) => setEtatF(e.target.value)}>
+            <option value="">Tous</option>
+            {ETATS_FRIGO.map((e) => (
+              <option key={e} value={e}>
+                {etatFrigoLabel(e)}
+              </option>
+            ))}
+          </select>
+        </FilterField>
       </FilterBar>
 
       <div className="table-wrap">
@@ -230,7 +362,9 @@ export function ReclamationsPage() {
           <thead>
             <tr>
               <th>Réf.</th>
+              <th>Date</th>
               <th>Affectation</th>
+              <th>État frigo</th>
               <th>Priorité</th>
               <th>Statut</th>
               <th>Interventions</th>
@@ -242,7 +376,9 @@ export function ReclamationsPage() {
             {filtered.map((r) => (
               <tr key={r.id}>
                 <td className="mono">{r.reference}</td>
+                <td className="mono">{(r.date_creation ?? "").slice(0, 10) || "—"}</td>
                 <td>{affLabel(r.affectation_id)}</td>
+                <td>{etatFrigoLabel(ctxOf(r.affectation_id)?.frigo?.etat ?? "—")}</td>
                 <td>
                   <span className={`prio prio-${r.priorite}`}>{r.priorite}</span>
                 </td>
@@ -403,7 +539,7 @@ export function ReclamationsPage() {
                     onChange={(e) => setForm({ ...form, affectation_id: e.target.value })}
                   >
                     <option value="">Choisir…</option>
-                    {affs.map((a) => (
+                    {affs.filter((a) => !a.periode_fin).map((a) => (
                       <option key={a.id} value={a.id}>
                         {affLabel(a.id)}
                       </option>

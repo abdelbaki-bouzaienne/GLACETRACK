@@ -23,6 +23,9 @@ export function AffectationsPage() {
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
   const [pdvF, setPdvF] = useState("");
+  const [duF, setDuF] = useState("");
+  const [auF, setAuF] = useState("");
+  const [activesOnly, setActivesOnly] = useState(true);
   const [form, setForm] = useState({
     refrigerateur_id: "",
     point_vente_id: "",
@@ -31,7 +34,7 @@ export function AffectationsPage() {
 
   async function reload() {
     const [a, f, p] = await Promise.all([
-      fetchAffectations(token, true),
+      fetchAffectations(token, activesOnly),
       fetchRefrigerateurs(token),
       fetchPointsVente(token),
     ]);
@@ -42,7 +45,7 @@ export function AffectationsPage() {
 
   useEffect(() => {
     reload().catch((e) => setError(e instanceof Error ? e.message : "Erreur"));
-  }, [token]);
+  }, [token, activesOnly]);
 
   const serie = (id: string) =>
     frigos.find((f) => f.id === id)?.numero_serie ?? id.slice(0, 8);
@@ -55,12 +58,17 @@ export function AffectationsPage() {
     const needle = q.trim().toLowerCase();
     return rows.filter((r) => {
       if (pdvF && r.point_vente_id !== pdvF) return false;
+      const debut = (r.periode_debut ?? "").slice(0, 10);
+      const fin = (r.periode_fin ?? "9999-12-31").slice(0, 10);
+      // Chevauchement [Du, Au] avec la période d'affectation
+      if (duF && fin < duF) return false;
+      if (auF && debut > auF) return false;
       if (!needle) return true;
       return `${serie(r.refrigerateur_id)} ${pdvNom(r.point_vente_id)} ${r.periode_debut}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [rows, q, pdvF, frigos, pdvs]);
+  }, [rows, q, pdvF, duF, auF, frigos, pdvs]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -108,7 +116,7 @@ export function AffectationsPage() {
       <header className="page-head">
         <div>
           <p className="eyebrow">Parc</p>
-          <h2>Affectations actives</h2>
+          <h2>Affectations</h2>
           <p className="lede">Frigo ↔ PdV — gérées par le revendeur gros.</p>
         </div>
         {canWriteReseau && (
@@ -137,6 +145,21 @@ export function AffectationsPage() {
             ))}
           </select>
         </FilterField>
+        <FilterField label="Du">
+          <input type="date" value={duF} onChange={(e) => setDuF(e.target.value)} />
+        </FilterField>
+        <FilterField label="Au">
+          <input type="date" value={auF} onChange={(e) => setAuF(e.target.value)} />
+        </FilterField>
+        <FilterField label="Période">
+          <select
+            value={activesOnly ? "1" : "0"}
+            onChange={(e) => setActivesOnly(e.target.value === "1")}
+          >
+            <option value="1">Actives</option>
+            <option value="0">Toutes</option>
+          </select>
+        </FilterField>
       </FilterBar>
 
       <div className="table-wrap">
@@ -146,6 +169,7 @@ export function AffectationsPage() {
               <th>Frigo</th>
               <th>Point de vente</th>
               <th>Début</th>
+              <th>Fin</th>
               <th />
             </tr>
           </thead>
@@ -155,8 +179,9 @@ export function AffectationsPage() {
                 <td className="mono">{serie(r.refrigerateur_id)}</td>
                 <td>{pdvNom(r.point_vente_id)}</td>
                 <td>{r.periode_debut}</td>
+                <td>{r.periode_fin ?? "—"}</td>
                 <td className="row-actions">
-                  {canWriteReseau && (
+                  {canWriteReseau && !r.periode_fin && (
                     <>
                       <button type="button" className="btn-link" onClick={() => onCloture(r)}>
                         Clôturer
@@ -175,7 +200,7 @@ export function AffectationsPage() {
             ))}
           </tbody>
         </table>
-        {filtered.length === 0 && <p className="empty-hint padded">Aucune affectation active.</p>}
+        {filtered.length === 0 && <p className="empty-hint padded">Aucune affectation.</p>}
       </div>
 
       {open && (
