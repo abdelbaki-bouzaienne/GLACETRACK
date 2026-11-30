@@ -54,7 +54,8 @@ compose() {
 }
 
 # docker-compose 1.29 + Docker Engine récent : KeyError 'ContainerConfig' au recreate.
-# Contournement : rm les services avant up (sans -v → volumes conservés).
+# Contournement : stop+rm AVANT up (sans -v → volumes DB conservés).
+# Important : `rm -f` seul ignore les conteneurs encore running (« No stopped containers »).
 compose_recreate() {
   local build_flag=()
   if [[ "${1:-}" == "--build" ]]; then
@@ -63,7 +64,16 @@ compose_recreate() {
   fi
   local services=("$@")
   if [[ "${COMPOSE[*]}" == *docker-compose* ]]; then
-    compose rm -f "${services[@]}" >/dev/null 2>&1 || true
+    warn "Compose v1 : stop+rm forcé (évite KeyError ContainerConfig)"
+    # -s = stop avant rm ; -f = sans confirmation
+    compose rm -fs "${services[@]}" >/dev/null 2>&1 || true
+    # Filet : docker rm -f sur les IDs encore présents (noms projet_service_N)
+    local ids
+    ids="$(compose ps -aq "${services[@]}" 2>/dev/null || true)"
+    if [[ -n "${ids}" ]]; then
+      # shellcheck disable=SC2086
+      docker rm -f ${ids} >/dev/null 2>&1 || true
+    fi
   fi
   compose up -d "${build_flag[@]}" "${services[@]}"
 }
