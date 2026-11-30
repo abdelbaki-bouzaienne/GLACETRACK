@@ -759,6 +759,7 @@ export async function patchMe(
     email?: string | null;
     telephone?: string | null;
     mot_de_passe?: string;
+    mot_de_passe_actuel?: string;
     email_digests_actifs?: boolean;
     email_format?: string;
     email_prefs?: Record<string, boolean>;

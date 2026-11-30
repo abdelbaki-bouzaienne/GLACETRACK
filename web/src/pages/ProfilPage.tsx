@@ -3,14 +3,24 @@ import { digestsForProfil, fetchMe, patchMe } from "../api";
 import { profilLabel } from "../auth";
 import { useSession } from "../session";
 
+type ProfilTab = "identification" | "digests" | "password";
+
+const TABS: { id: ProfilTab; label: string }[] = [
+  { id: "identification", label: "Identification" },
+  { id: "digests", label: "Digest e-mail" },
+  { id: "password", label: "Mot de passe" },
+];
+
 export function ProfilPage() {
   const { token, user, setSession } = useSession();
+  const [tab, setTab] = useState<ProfilTab>("identification");
   const [nom, setNom] = useState(user?.nom_complet ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [telephone, setTelephone] = useState(user?.telephone ?? "");
   const [digestsActifs, setDigestsActifs] = useState(user?.email_digests_actifs !== false);
   const [emailFormat, setEmailFormat] = useState(user?.email_format === "text" ? "text" : "html");
   const [prefs, setPrefs] = useState<Record<string, boolean>>(user?.email_prefs ?? {});
+  const [passwordActuel, setPasswordActuel] = useState("");
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -44,37 +54,89 @@ export function ProfilPage() {
     setPrefs((prev) => ({ ...prev, [id]: enabled }));
   }
 
-  async function onSubmit(e: FormEvent) {
+  function switchTab(next: ProfilTab) {
+    setTab(next);
+    setError(null);
+    setOk(null);
+  }
+
+  async function saveIdentification(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setOk(null);
-    if (password && password !== password2) {
+    setBusy(true);
+    try {
+      const updated = await patchMe(token, {
+        nom_complet: nom.trim(),
+        email: email.trim() || null,
+        telephone: telephone.trim() || null,
+      });
+      setSession(token, updated);
+      setOk("Identification mise à jour");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Mise à jour impossible");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveDigests(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setOk(null);
+    setBusy(true);
+    try {
+      const scopedPrefs: Record<string, boolean> = { ...prefs };
+      for (const d of digestOptions) {
+        if (!(d.id in scopedPrefs)) scopedPrefs[d.id] = true;
+      }
+      const updated = await patchMe(token, {
+        email_digests_actifs: digestsActifs,
+        email_format: emailFormat,
+        email_prefs: scopedPrefs,
+      });
+      setSession(token, updated);
+      setOk("Préférences digests enregistrées");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Mise à jour impossible");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function savePassword(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setOk(null);
+    if (!passwordActuel.trim()) {
+      setError("Indiquez votre mot de passe actuel");
+      return;
+    }
+    if (!password) {
+      setError("Indiquez le nouveau mot de passe");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Le nouveau mot de passe doit faire au moins 6 caractères");
+      return;
+    }
+    if (password !== password2) {
       setError("Les mots de passe ne correspondent pas");
       return;
     }
     setBusy(true);
     try {
-      // Ne persister que les prefs des digests du rôle (évite de « cocher » le reste)
-      const scopedPrefs: Record<string, boolean> = { ...prefs };
-      for (const d of digestOptions) {
-        if (!(d.id in scopedPrefs)) scopedPrefs[d.id] = true;
-      }
-      const body: Parameters<typeof patchMe>[1] = {
-        nom_complet: nom.trim(),
-        email: email.trim() || null,
-        telephone: telephone.trim() || null,
-        email_digests_actifs: digestsActifs,
-        email_format: emailFormat,
-        email_prefs: scopedPrefs,
-      };
-      if (password) body.mot_de_passe = password;
-      const updated = await patchMe(token, body);
+      const updated = await patchMe(token, {
+        mot_de_passe_actuel: passwordActuel,
+        mot_de_passe: password,
+      });
       setSession(token, updated);
+      setPasswordActuel("");
       setPassword("");
       setPassword2("");
-      setOk("Profil mis à jour");
+      setOk("Mot de passe modifié");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Mise à jour impossible");
+      setError(err instanceof Error ? err.message : "Changement impossible");
     } finally {
       setBusy(false);
     }
@@ -87,56 +149,77 @@ export function ProfilPage() {
           <p className="eyebrow">Compte</p>
           <h2>Mon profil</h2>
           <p className="lede">
-            Coordonnées et préférences des digests e-mail (HTML ou texte).
+            Identification, digests e-mail et changement de mot de passe.
           </p>
         </div>
       </header>
       {error && <div className="error banner">{error}</div>}
       {ok && <div className="ok banner">{ok}</div>}
 
-      <form className="profil-card glass" onSubmit={onSubmit}>
-        <dl className="profil-meta">
-          <div>
-            <dt>Identifiant</dt>
-            <dd className="mono">{user?.identifiant}</dd>
-          </div>
-          <div>
-            <dt>Profil</dt>
-            <dd>{user ? profilLabel(user.profil) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Statut</dt>
-            <dd>{user?.actif === false ? "Inactif" : "Actif"}</dd>
-          </div>
-        </dl>
+      <div className="tab-bar" role="tablist" aria-label="Sections du profil">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={tab === t.id ? "tab active" : "tab"}
+            onClick={() => switchTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-        <label>
-          Nom complet
-          <input required value={nom} onChange={(e) => setNom(e.target.value)} />
-        </label>
-        <label>
-          E-mail
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="prenom.nom@exemple.tn"
-            autoComplete="email"
-          />
-        </label>
-        <label>
-          Téléphone
-          <input
-            type="tel"
-            value={telephone}
-            onChange={(e) => setTelephone(e.target.value)}
-            placeholder="+216…"
-            autoComplete="tel"
-          />
-        </label>
+      {tab === "identification" && (
+        <form className="profil-card glass" onSubmit={saveIdentification}>
+          <dl className="profil-meta">
+            <div>
+              <dt>Identifiant</dt>
+              <dd className="mono">{user?.identifiant}</dd>
+            </div>
+            <div>
+              <dt>Profil</dt>
+              <dd>{user ? profilLabel(user.profil) : "—"}</dd>
+            </div>
+            <div>
+              <dt>Statut</dt>
+              <dd>{user?.actif === false ? "Inactif" : "Actif"}</dd>
+            </div>
+          </dl>
 
-        <fieldset className="prefs-block">
-          <legend>Digests e-mail</legend>
+          <label>
+            Nom complet
+            <input required value={nom} onChange={(e) => setNom(e.target.value)} />
+          </label>
+          <label>
+            E-mail
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="prenom.nom@exemple.tn"
+              autoComplete="email"
+            />
+          </label>
+          <label>
+            Téléphone
+            <input
+              type="tel"
+              value={telephone}
+              onChange={(e) => setTelephone(e.target.value)}
+              placeholder="+216…"
+              autoComplete="tel"
+            />
+          </label>
+          <button type="submit" className="btn-primary" disabled={busy}>
+            {busy ? "Enregistrement…" : "Enregistrer"}
+          </button>
+        </form>
+      )}
+
+      {tab === "digests" && (
+        <form className="profil-card glass" onSubmit={saveDigests}>
           <label className="check-row">
             <input
               type="checkbox"
@@ -156,7 +239,7 @@ export function ProfilPage() {
               <option value="text">Texte</option>
             </select>
           </label>
-          <p className="muted" style={{ marginBottom: "0.5rem" }}>
+          <p className="muted" style={{ marginBottom: "0.25rem" }}>
             Uniquement les digests de votre rôle. Désactivez ceux non souhaités
             (opt-out). File Redis hors v1 — envoi synchrone via cron/CLI.
           </p>
@@ -182,31 +265,50 @@ export function ProfilPage() {
               ))}
             </ul>
           )}
-        </fieldset>
+          <button type="submit" className="btn-primary" disabled={busy}>
+            {busy ? "Enregistrement…" : "Enregistrer"}
+          </button>
+        </form>
+      )}
 
-        <label>
-          Nouveau mot de passe
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Laisser vide pour conserver"
-            autoComplete="new-password"
-          />
-        </label>
-        <label>
-          Confirmer le mot de passe
-          <input
-            type="password"
-            value={password2}
-            onChange={(e) => setPassword2(e.target.value)}
-            autoComplete="new-password"
-          />
-        </label>
-        <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? "Enregistrement…" : "Enregistrer"}
-        </button>
-      </form>
+      {tab === "password" && (
+        <form className="profil-card glass" onSubmit={savePassword}>
+          <label>
+            Mot de passe actuel
+            <input
+              type="password"
+              required
+              value={passwordActuel}
+              onChange={(e) => setPasswordActuel(e.target.value)}
+              autoComplete="current-password"
+            />
+          </label>
+          <label>
+            Nouveau mot de passe
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Au moins 6 caractères"
+              autoComplete="new-password"
+            />
+          </label>
+          <label>
+            Confirmer le mot de passe
+            <input
+              type="password"
+              required
+              value={password2}
+              onChange={(e) => setPassword2(e.target.value)}
+              autoComplete="new-password"
+            />
+          </label>
+          <button type="submit" className="btn-primary" disabled={busy}>
+            {busy ? "Enregistrement…" : "Changer le mot de passe"}
+          </button>
+        </form>
+      )}
     </div>
   );
 }

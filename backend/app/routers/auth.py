@@ -122,6 +122,20 @@ async def update_me(
                     json.dumps(body.email_prefs),
                 )
             if body.mot_de_passe:
+                if not body.mot_de_passe_actuel:
+                    raise HTTPException(
+                        400, "Mot de passe actuel requis pour changer le mot de passe"
+                    )
+                auth_row = await conn.fetchrow(
+                    "SELECT mot_de_passe_hash FROM utilisateur_auth WHERE utilisateur_id = $1",
+                    user.id,
+                )
+                if auth_row is None or not verify_password(
+                    body.mot_de_passe_actuel, auth_row["mot_de_passe_hash"]
+                ):
+                    raise HTTPException(400, "Mot de passe actuel incorrect")
+                if len(body.mot_de_passe) < 6:
+                    raise HTTPException(400, "Le nouveau mot de passe doit faire au moins 6 caractères")
                 await conn.execute(
                     """
                     INSERT INTO utilisateur_auth (utilisateur_id, mot_de_passe_hash)

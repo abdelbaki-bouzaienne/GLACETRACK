@@ -235,6 +235,7 @@ class ProfilUpdate(BaseModel):
     email: str | None = None
     telephone: str | None = None
     mot_de_passe: str | None = None
+    mot_de_passe_actuel: str | None = None
     email_digests_actifs: bool | None = None
     email_format: str | None = None
     email_prefs: dict[str, bool] | None = None
