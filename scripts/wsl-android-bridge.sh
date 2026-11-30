@@ -1,25 +1,21 @@
 #!/usr/bin/env bash
 # Pont ADB WSL2 ↔ émulateur Android Windows (Android Studio).
 #
-# IMPORTANT : à charger avec « source » (ne doit PAS tuer le terminal).
-#
 #   source ./scripts/wsl-android-bridge.sh
 #   flutter devices
 #   cd mobile && flutter run -d emulator-5554 \
 #     --dart-define=API_BASE=http://10.0.2.2:8001
 #
-# Une fois par session Windows (PowerShell) :
+# AVANT (PowerShell Windows — obligatoire) :
 #   $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 #   & $adb kill-server
 #   & $adb -a -P 5037 start-server
 #   & $adb devices
 #
-# Sûr à sourcer : pas de « set -e », pas de « exit » (seulement return).
+# Sûr à sourcer : pas de set -e, pas d'exit du shell parent.
 
-# Détecter si on est sourcé (sinon rappeler d'utiliser source)
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   echo "À lancer avec :  source ./scripts/wsl-android-bridge.sh"
-  echo "(ne pas exécuter directement — ça n'exporter pas le PATH du terminal)"
   exit 0
 fi
 
@@ -28,13 +24,7 @@ if ! grep -qi microsoft /proc/version 2>/dev/null; then
   return 0
 fi
 
-WIN_HOST="$(grep -m1 '^nameserver' /etc/resolv.conf 2>/dev/null | awk '{print $2}')"
-if [[ -z "${WIN_HOST}" ]]; then
-  echo "! Impossible de lire l'IP hôte Windows (/etc/resolv.conf)."
-  return 0
-fi
-
-# SDK Android Windows monté sous /mnt/c
+# SDK Android (WSL ou Windows monté)
 WIN_USER=""
 if command -v cmd.exe >/dev/null 2>&1; then
   WIN_USER="$(cmd.exe /c "echo %USERNAME%" 2>/dev/null | tr -d '\r' | tr -d ' ')"
@@ -46,11 +36,12 @@ fi
 CANDIDATES=(
   "${ANDROID_HOME:-}"
   "${ANDROID_SDK_ROOT:-}"
+  "$HOME/android-sdk"
   "/mnt/c/Users/${WIN_USER}/AppData/Local/Android/Sdk"
   "/mnt/c/Android/Sdk"
 )
 for p in "${CANDIDATES[@]}"; do
-  if [[ -n "$p" && -d "$p/platform-tools" ]]; then
+  if [[ -n "$p" && -x "$p/platform-tools/adb" ]]; then
     export ANDROID_HOME="$p"
     export ANDROID_SDK_ROOT="$p"
     export PATH="${ANDROID_HOME}/platform-tools:${PATH}"
@@ -59,24 +50,69 @@ for p in "${CANDIDATES[@]}"; do
   fi
 done
 
-if [[ -z "${ANDROID_HOME:-}" ]]; then
-  echo "! SDK Android Windows introuvable sous /mnt/c"
-  echo "  Exemple : export ANDROID_HOME=/mnt/c/Users/<vous>/AppData/Local/Android/Sdk"
+if ! command -v adb >/dev/null 2>&1; then
+  echo "! adb introuvable. Installez platform-tools ou exportez ANDROID_HOME."
+  return 0
 fi
 
-export ADB_SERVER_SOCKET="tcp:${WIN_HOST}:5037"
+# Candidats hôte pour le serveur adb Windows :
+# - 127.0.0.1 : mode réseau « mirrored » WSL récent
+# - nameserver /etc/resolv.conf : mode NAT classique
+NS_HOST="$(grep -m1 '^nameserver' /etc/resolv.conf 2>/dev/null | awk '{print $2}')"
+HOSTS=("127.0.0.1")
+if [[ -n "${NS_HOST}" && "${NS_HOST}" != "127.0.0.1" ]]; then
+  HOSTS+=("${NS_HOST}")
+fi
+
+unset ADB_SERVER_SOCKET
+CHOSEN=""
+for h in "${HOSTS[@]}"; do
+  echo "Essai serveur adb Windows sur ${h}:5037 …"
+  export ADB_SERVER_SOCKET="tcp:${h}:5037"
+  if adb devices >/tmp/glacetrack-adb-devices.txt 2>/tmp/glacetrack-adb-err.txt; then
+    if grep -Eq 'emulator-|device$' /tmp/glacetrack-adb-devices.txt 2>/dev/null \
+      || grep -q $'\tdevice' /tmp/glacetrack-adb-devices.txt 2>/dev/null; then
+      CHOSEN="$h"
+      break
+    fi
+    # Connexion OK mais liste vide → serveur joignable quand même
+    if grep -q 'List of devices' /tmp/glacetrack-adb-devices.txt 2>/dev/null \
+      && ! grep -qi 'cannot connect\|Connection refused\|failed to connect' /tmp/glacetrack-adb-err.txt 2>/dev/null; then
+      CHOSEN="$h"
+      break
+    fi
+  fi
+  # Échec : essayer le suivant
+  unset ADB_SERVER_SOCKET
+done
+
+if [[ -z "${CHOSEN}" ]]; then
+  unset ADB_SERVER_SOCKET
+  echo
+  echo "! Impossible de joindre le serveur adb Windows (Connection refused)."
+  echo "  Ouvrez PowerShell Windows et lancez EXACTEMENT :"
+  echo
+  echo '    $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"'
+  echo '    & $adb kill-server'
+  echo '    & $adb -a -P 5037 start-server'
+  echo '    & $adb devices'
+  echo
+  echo "  Vous devez voir emulator-5554. Puis dans WSL :"
+  echo "    source ./scripts/wsl-android-bridge.sh"
+  echo
+  echo "  Alternative plus simple : lancer Flutter depuis PowerShell Windows :"
+  echo '    cd \\wsl$\Ubuntu\home\$env:USERNAME\projet\GLACETRACK\mobile'
+  echo "    flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001"
+  return 0
+fi
+
+export ADB_SERVER_SOCKET="tcp:${CHOSEN}:5037"
 echo "ADB_SERVER_SOCKET=${ADB_SERVER_SOCKET}"
 echo
-
-if command -v adb >/dev/null 2>&1; then
-  echo "adb devices :"
-  adb devices 2>/dev/null || echo "! adb devices a échoué — démarrez le serveur Windows (adb -a -P 5037 start-server)"
-else
-  echo "! adb absent du PATH — ajoutez platform-tools du SDK Windows"
-fi
-
+echo "adb devices :"
+cat /tmp/glacetrack-adb-devices.txt 2>/dev/null || adb devices
 echo
-echo "Ensuite (le terminal reste ouvert) :"
+echo "Ensuite :"
 echo "  flutter devices"
 echo "  cd ~/projet/GLACETRACK/mobile"
 echo "  flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001"
