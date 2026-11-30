@@ -11,6 +11,8 @@ from ..schemas import (
     ActionCorrectiveCreate,
     ActionCorrectiveOut,
     ActionCorrectiveUpdate,
+    AuditComparaisonCritere,
+    AuditComparaisonOut,
     AuditCreate,
     AuditOut,
     AuditUpdate,
@@ -384,3 +386,82 @@ async def update_action(
             action_id,
         )
     return ActionCorrectiveOut(**dict(row))
+
+
+@router.get("/audits/comparer", response_model=AuditComparaisonOut)
+async def comparer_audits(
+    audit_a: UUID,
+    audit_b: UUID,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+):
+    """Compare les résultats de deux audits (même modèle / PdV de préférence)."""
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        a = await conn.fetchrow(
+            """
+            SELECT id, reference, modele_id, point_vente_id, date_planifiee, date_realisation
+            FROM audit WHERE id = $1
+            """,
+            audit_a,
+        )
+        b = await conn.fetchrow(
+            """
+            SELECT id, reference, modele_id, point_vente_id, date_planifiee, date_realisation
+            FROM audit WHERE id = $1
+            """,
+            audit_b,
+        )
+        if a is None or b is None:
+            raise HTTPException(404, "Audit introuvable")
+        criteres = await conn.fetch(
+            """
+            SELECT id, code, libelle, ordre FROM critere_audit
+            WHERE modele_id = $1 ORDER BY ordre, code
+            """,
+            a["modele_id"],
+        )
+        ra = {
+            r["critere_id"]: r
+            for r in await conn.fetch(
+                "SELECT critere_id, resultat, gravite FROM resultat_audit WHERE audit_id = $1",
+                audit_a,
+            )
+        }
+        rb = {
+            r["critere_id"]: r
+            for r in await conn.fetch(
+                "SELECT critere_id, resultat, gravite FROM resultat_audit WHERE audit_id = $1",
+                audit_b,
+            )
+        }
+    items: list[AuditComparaisonCritere] = []
+    for c in criteres:
+        xa, xb = ra.get(c["id"]), rb.get(c["id"])
+        res_a = xa["resultat"] if xa else None
+        res_b = xb["resultat"] if xb else None
+        grav_a = xa["gravite"] if xa else None
+        grav_b = xb["gravite"] if xb else None
+        items.append(
+            AuditComparaisonCritere(
+                critere_id=c["id"],
+                code=c["code"],
+                libelle=c["libelle"],
+                resultat_a=res_a,
+                gravite_a=grav_a,
+                resultat_b=res_b,
+                gravite_b=grav_b,
+                change=(res_a != res_b) or (grav_a != grav_b),
+            )
+        )
+    return AuditComparaisonOut(
+        audit_a_id=a["id"],
+        audit_b_id=b["id"],
+        reference_a=a["reference"],
+        reference_b=b["reference"],
+        date_a=(a["date_realisation"] or a["date_planifiee"]),
+        date_b=(b["date_realisation"] or b["date_planifiee"]),
+        criteres=items,
+    )

@@ -1,9 +1,11 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   Audit,
+  AuditComparaison,
   ModeleAudit,
   PointVente,
   Utilisateur,
+  comparerAudits,
   createAudit,
   deleteAudit,
   fetchAudits,
@@ -31,6 +33,9 @@ export function AuditsPage() {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Audit | null>(null);
   const [realising, setRealising] = useState<Audit | null>(null);
+  const [cmpA, setCmpA] = useState("");
+  const [cmpB, setCmpB] = useState("");
+  const [cmp, setCmp] = useState<AuditComparaison | null>(null);
   const [form, setForm] = useState({
     reference: "",
     modele_id: "",
@@ -177,6 +182,83 @@ export function AuditsPage() {
         )}
       </header>
       {error && <div className="error banner">{error}</div>}
+
+      {(canPlan || canRealiser) && rows.length >= 2 && (
+        <section className="panel-block" style={{ marginBottom: "1rem" }}>
+          <header className="block-head">
+            <h3>Comparer deux audits</h3>
+          </header>
+          <div className="row-actions" style={{ flexWrap: "wrap", gap: "0.75rem" }}>
+            <select value={cmpA} onChange={(e) => setCmpA(e.target.value)}>
+              <option value="">Audit A…</option>
+              {rows.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.reference}
+                </option>
+              ))}
+            </select>
+            <select value={cmpB} onChange={(e) => setCmpB(e.target.value)}>
+              <option value="">Audit B…</option>
+              {rows.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.reference}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={!cmpA || !cmpB || cmpA === cmpB}
+              onClick={() => {
+                comparerAudits(token, cmpA, cmpB)
+                  .then(setCmp)
+                  .catch((e) =>
+                    setError(e instanceof Error ? e.message : "Comparaison impossible")
+                  );
+              }}
+            >
+              Comparer
+            </button>
+          </div>
+          {cmp && (
+            <div className="table-wrap" style={{ marginTop: "0.75rem" }}>
+              <p className="muted">
+                {cmp.reference_a} ({String(cmp.date_a ?? "").slice(0, 10)}) vs{" "}
+                {cmp.reference_b} ({String(cmp.date_b ?? "").slice(0, 10)})
+              </p>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Critère</th>
+                    <th>{cmp.reference_a}</th>
+                    <th>{cmp.reference_b}</th>
+                    <th>Δ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cmp.criteres.map((c) => (
+                    <tr key={c.critere_id}>
+                      <td>
+                        {c.code} — {c.libelle}
+                      </td>
+                      <td>
+                        {c.resultat_a ?? "—"}
+                        {c.gravite_a ? ` (${c.gravite_a})` : ""}
+                      </td>
+                      <td>
+                        {c.resultat_b ?? "—"}
+                        {c.gravite_b ? ` (${c.gravite_b})` : ""}
+                      </td>
+                      <td>{c.change ? "Oui" : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
       <FilterBar resultCount={filtered.length} resultLabel="audits">
         <FilterField label="Recherche">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Réf., PdV…" />

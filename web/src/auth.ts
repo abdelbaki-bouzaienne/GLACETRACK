@@ -89,9 +89,9 @@ export function scopeHint(profil: string): string {
     case "gros":
       return "CRUD réseau · validation pannes";
     case "detaille":
-      return "Mes PdV · réclamations panne";
+      return "Portail client · panne + suivi";
     case "technicien":
-      return "Mes interventions terrain";
+      return "Interventions · diagnostic · photos";
     case "auditeur":
       return "Mes audits points de vente";
     default:
@@ -160,7 +160,7 @@ export function navForRole(profil: string): NavItem[] {
         all.profil,
       ];
     case "technicien":
-      return [all.dash, all.carte, all.interv, all.profil];
+      return [all.dash, all.carte, all.frigos, all.interv, all.profil];
     case "auditeur":
       return [all.dash, all.carte, all.audits, all.profil];
     default:

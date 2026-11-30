@@ -1,6 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Affectation,
+  HistoriqueReparation,
   Intervention,
   PointVente,
   Reclamation,
@@ -9,6 +11,7 @@ import {
   createIntervention,
   deleteIntervention,
   fetchAffectations,
+  fetchHistoriqueFrigo,
   fetchInterventions,
   fetchPointsVente,
   fetchReclamations,
@@ -17,6 +20,7 @@ import {
   patchIntervention,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { PhotoSlots, SLOTS_INTERVENTION } from "../components/PhotoSlots";
 import { useSession } from "../session";
 
 const emptyForm = {
@@ -30,7 +34,7 @@ const emptyForm = {
 };
 
 export function InterventionsPage() {
-  const { token, canWriteSociete, estTechnicien } = useSession();
+  const { token, canWriteSociete, estTechnicien, user } = useSession();
   const [rows, setRows] = useState<Intervention[]>([]);
   const [techs, setTechs] = useState<Utilisateur[]>([]);
   const [affs, setAffs] = useState<Affectation[]>([]);
@@ -43,14 +47,23 @@ export function InterventionsPage() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Intervention | null>(null);
+  const [workspace, setWorkspace] = useState<Intervention | null>(null);
+  const [histo, setHisto] = useState<HistoriqueReparation[]>([]);
   const [form, setForm] = useState(emptyForm);
+  const [ws, setWs] = useState({
+    diagnostic: "",
+    pieces_utilisees: "",
+    rapport: "",
+    statut: "EN_COURS",
+    signe_par_nom: "",
+  });
 
   async function reload() {
     const [i, u, a, r, f, p] = await Promise.all([
       fetchInterventions(token),
-      fetchUtilisateurs(token),
+      fetchUtilisateurs(token).catch(() => [] as Utilisateur[]),
       fetchAffectations(token, true),
-      fetchReclamations(token),
+      fetchReclamations(token).catch(() => [] as Reclamation[]),
       fetchRefrigerateurs(token),
       fetchPointsVente(token),
     ]);
@@ -82,61 +95,65 @@ export function InterventionsPage() {
     return rows.filter((r) => {
       if (statutF && r.statut !== statutF) return false;
       if (!needle) return true;
-      return `${r.type_intervention} ${r.statut} ${affLabel(r.affectation_id)} ${techNom(r.technicien_id)}`
+      return `${r.type_intervention} ${r.statut} ${affLabel(r.affectation_id)}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [rows, q, statutF, affs, frigos, pdvs, techs]);
+  }, [rows, q, statutF, affs, frigos, pdvs]);
 
   function openCreate() {
     setEditing(null);
     setForm({
       ...emptyForm,
-      date_planifiee: new Date().toISOString().slice(0, 10),
+      technicien_id: estTechnicien ? user?.id ?? "" : "",
     });
     setOpen(true);
   }
 
-  function openEdit(r: Intervention) {
-    setEditing(r);
-    setForm({
-      reclamation_id: r.reclamation_id ?? "",
-      affectation_id: r.affectation_id,
-      technicien_id: r.technicien_id,
-      type_intervention: r.type_intervention,
-      date_planifiee: r.date_planifiee,
-      statut: r.statut,
+  async function openWorkspace(r: Intervention) {
+    setWorkspace(r);
+    setWs({
+      diagnostic: r.diagnostic ?? "",
+      pieces_utilisees: r.pieces_utilisees ?? "",
       rapport: r.rapport ?? "",
+      statut: r.statut === "PLANIFIEE" ? "EN_COURS" : r.statut,
+      signe_par_nom: r.signe_par_nom ?? user?.nom_complet ?? "",
     });
-    setOpen(true);
+    const aff = affs.find((a) => a.id === r.affectation_id);
+    if (aff) {
+      try {
+        setHisto(await fetchHistoriqueFrigo(token, aff.refrigerateur_id));
+      } catch {
+        setHisto([]);
+      }
+    }
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!canWriteSociete) return;
     setBusy(true);
     setError(null);
     try {
       if (editing) {
         await patchIntervention(token, editing.id, {
-          technicien_id: form.technicien_id,
-          type_intervention: form.type_intervention,
-          date_planifiee: form.date_planifiee,
+          version: editing.version,
           statut: form.statut,
           rapport: form.rapport || null,
-          version: editing.version,
+          type_intervention: form.type_intervention,
+          date_planifiee: form.date_planifiee,
+          technicien_id: form.technicien_id,
         });
       } else {
-        const rec = recs.find((r) => r.id === form.reclamation_id);
         await createIntervention(token, {
           reclamation_id: form.reclamation_id || null,
-          affectation_id: form.affectation_id || rec?.affectation_id,
+          affectation_id: form.affectation_id,
           technicien_id: form.technicien_id,
           type_intervention: form.type_intervention,
           date_planifiee: form.date_planifiee,
         });
       }
       setOpen(false);
-      setEditing(null);
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Enregistrement impossible");
@@ -145,7 +162,36 @@ export function InterventionsPage() {
     }
   }
 
+  async function saveWorkspace(cloturer: boolean) {
+    if (!workspace) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = {
+        version: workspace.version,
+        diagnostic: ws.diagnostic || null,
+        pieces_utilisees: ws.pieces_utilisees || null,
+        rapport: ws.rapport || null,
+        statut: cloturer ? "REALISEE" : ws.statut,
+      };
+      if (cloturer) {
+        body.date_realisation = new Date().toISOString();
+        body.signe_par_nom = ws.signe_par_nom || user?.nom_complet || "Technicien";
+        body.signe_le = new Date().toISOString();
+      }
+      const updated = await patchIntervention(token, workspace.id, body);
+      setWorkspace(updated);
+      await reload();
+      if (cloturer) setWorkspace(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Mise à jour impossible");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onDelete(r: Intervention) {
+    if (!canWriteSociete) return;
     if (!confirm("Supprimer cette intervention ?")) return;
     try {
       await deleteIntervention(token, r.id);
@@ -155,32 +201,40 @@ export function InterventionsPage() {
     }
   }
 
-  if (!canWriteSociete && !estTechnicien) {
-    return <p className="empty-hint padded">Réservé à la société ou au technicien.</p>;
-  }
+  const frigoId = workspace
+    ? affs.find((a) => a.id === workspace.affectation_id)?.refrigerateur_id
+    : null;
 
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">{estTechnicien ? "Terrain" : "Société"}</p>
+          <p className="eyebrow">{estTechnicien ? "Terrain tech" : "Société"}</p>
           <h2>Interventions</h2>
           <p className="lede">
             {estTechnicien
-              ? "Vos interventions assignées — mise à jour statut et rapport."
-              : "Affectation des techniciens après validation des pannes."}
+              ? "Diagnostic, pièces, photos avant/après, compte rendu et clôture signée. Offline = app mobile (étape suivante)."
+              : "Planification et suivi des interventions techniciens."}
           </p>
         </div>
-        {canWriteSociete && (
-          <button type="button" className="btn-primary" onClick={openCreate}>
-            Planifier
-          </button>
-        )}
+        <div className="row-actions">
+          {estTechnicien && (
+            <Link className="btn-text" to="/carte">
+              Carte / itinéraire →
+            </Link>
+          )}
+          {canWriteSociete && (
+            <button type="button" className="btn-primary" onClick={openCreate}>
+              Planifier
+            </button>
+          )}
+        </div>
       </header>
       {error && <div className="error banner">{error}</div>}
+
       <FilterBar resultCount={filtered.length} resultLabel="interventions">
         <FilterField label="Recherche">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type, tech, PdV…" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type, PdV…" />
         </FilterField>
         <FilterField label="Statut">
           <select value={statutF} onChange={(e) => setStatutF(e.target.value)}>
@@ -192,15 +246,16 @@ export function InterventionsPage() {
           </select>
         </FilterField>
       </FilterBar>
+
       <div className="table-wrap">
         <table className="data-table">
           <thead>
             <tr>
               <th>Type</th>
               <th>Affectation</th>
-              <th>Technicien</th>
-              <th>Planifiée</th>
+              <th>Date</th>
               <th>Statut</th>
+              {!estTechnicien && <th>Technicien</th>}
               <th>Actions</th>
             </tr>
           </thead>
@@ -209,15 +264,19 @@ export function InterventionsPage() {
               <tr key={r.id}>
                 <td>{r.type_intervention}</td>
                 <td>{affLabel(r.affectation_id)}</td>
-                <td>{techNom(r.technicien_id)}</td>
                 <td>{r.date_planifiee}</td>
                 <td>{r.statut}</td>
+                {!estTechnicien && <td>{techNom(r.technicien_id)}</td>}
                 <td className="row-actions">
-                  <button type="button" className="btn-link" onClick={() => openEdit(r)}>
-                    Modifier
+                  <button type="button" className="btn-link" onClick={() => openWorkspace(r)}>
+                    {estTechnicien ? "Ouvrir fiche" : "Détail"}
                   </button>
                   {canWriteSociete && (
-                    <button type="button" className="btn-link danger" onClick={() => onDelete(r)}>
+                    <button
+                      type="button"
+                      className="btn-link danger"
+                      onClick={() => onDelete(r)}
+                    >
                       Supprimer
                     </button>
                   )}
@@ -228,56 +287,191 @@ export function InterventionsPage() {
         </table>
         {filtered.length === 0 && <p className="empty-hint padded">Aucune intervention.</p>}
       </div>
-      {open && (
+
+      {workspace && (
+        <div className="drawer-backdrop" onClick={() => setWorkspace(null)}>
+          <div className="drawer glass drawer-wide" onClick={(e) => e.stopPropagation()}>
+            <header className="drawer-head">
+              <div>
+                <h3>
+                  Intervention {workspace.type_intervention} · {workspace.statut}
+                </h3>
+                <p className="muted">
+                  {affLabel(workspace.affectation_id)} · planifiée {workspace.date_planifiee}
+                </p>
+              </div>
+              <button type="button" className="btn-ghost" onClick={() => setWorkspace(null)}>
+                Fermer
+              </button>
+            </header>
+
+            <p className="muted">
+              Carte &amp; itinéraire :{" "}
+              <Link to="/carte">ouvrir la carte</Link>
+              {frigoId && (
+                <>
+                  {" "}
+                  · Fiche frigo : <Link to="/frigos">réfrigérateurs</Link>
+                </>
+              )}
+              {" · "}
+              Offline hors-ligne = application mobile (prochaine étape).
+            </p>
+
+            <h4>Historique pannes / terrain (frigo)</h4>
+            {histo.length === 0 ? (
+              <p className="empty-hint">Aucun historique.</p>
+            ) : (
+              <ul className="plain-list histo-list">
+                {histo.slice(0, 8).map((h) => (
+                  <li key={`${h.kind}-${h.id}`}>
+                    <strong>
+                      {h.kind} · {h.libelle}
+                    </strong>
+                    <span className="muted">
+                      {h.date_ref ? String(h.date_ref).slice(0, 19) : "—"} · {h.statut ?? "—"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {(estTechnicien || canWriteSociete) && workspace.statut !== "REALISEE" ? (
+              <>
+                <label>
+                  Diagnostic
+                  <textarea
+                    rows={3}
+                    value={ws.diagnostic}
+                    onChange={(e) => setWs({ ...ws, diagnostic: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Pièces utilisées
+                  <textarea
+                    rows={2}
+                    value={ws.pieces_utilisees}
+                    onChange={(e) => setWs({ ...ws, pieces_utilisees: e.target.value })}
+                    placeholder="Ex. thermostat, joint porte…"
+                  />
+                </label>
+                <label>
+                  Compte rendu
+                  <textarea
+                    rows={3}
+                    value={ws.rapport}
+                    onChange={(e) => setWs({ ...ws, rapport: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Statut
+                  <select
+                    value={ws.statut}
+                    onChange={(e) => setWs({ ...ws, statut: e.target.value })}
+                  >
+                    <option value="PLANIFIEE">Planifiée</option>
+                    <option value="EN_COURS">En cours</option>
+                    <option value="REALISEE">Réalisée</option>
+                    <option value="ANNULEE">Annulée</option>
+                  </select>
+                </label>
+                <h4>Photos avant / après</h4>
+                <PhotoSlots
+                  link={{ intervention_id: workspace.id }}
+                  slots={SLOTS_INTERVENTION}
+                />
+                <label>
+                  Signature (nom)
+                  <input
+                    value={ws.signe_par_nom}
+                    onChange={(e) => setWs({ ...ws, signe_par_nom: e.target.value })}
+                  />
+                </label>
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={busy}
+                    onClick={() => saveWorkspace(false)}
+                  >
+                    Enregistrer
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={busy}
+                    onClick={() => saveWorkspace(true)}
+                  >
+                    Signer &amp; clôturer
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p>
+                  <strong>Diagnostic :</strong> {workspace.diagnostic ?? "—"}
+                </p>
+                <p>
+                  <strong>Pièces :</strong> {workspace.pieces_utilisees ?? "—"}
+                </p>
+                <p>
+                  <strong>Compte rendu :</strong> {workspace.rapport ?? "—"}
+                </p>
+                <p className="muted">
+                  Signé : {workspace.signe_par_nom ?? "—"}{" "}
+                  {workspace.signe_le
+                    ? `le ${String(workspace.signe_le).slice(0, 19)}`
+                    : ""}
+                </p>
+                <PhotoSlots
+                  link={{ intervention_id: workspace.id }}
+                  slots={SLOTS_INTERVENTION}
+                  readOnly
+                />
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {open && canWriteSociete && (
         <div className="drawer-backdrop" onClick={() => setOpen(false)}>
           <form className="drawer glass" onClick={(e) => e.stopPropagation()} onSubmit={onSubmit}>
             <header className="drawer-head">
-              <h3>{editing ? "Modifier l'intervention" : "Planifier une intervention"}</h3>
+              <h3>Planifier une intervention</h3>
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
                 Fermer
               </button>
             </header>
-            {!editing && (
-              <>
-                <label>
-                  Réclamation (optionnel)
-                  <select
-                    value={form.reclamation_id}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      const rec = recs.find((r) => r.id === id);
-                      setForm({
-                        ...form,
-                        reclamation_id: id,
-                        affectation_id: rec?.affectation_id ?? form.affectation_id,
-                      });
-                    }}
-                  >
-                    <option value="">—</option>
-                    {recs.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.reference} · {r.statut}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Affectation
-                  <select
-                    required
-                    value={form.affectation_id}
-                    onChange={(e) => setForm({ ...form, affectation_id: e.target.value })}
-                  >
-                    <option value="">Choisir…</option>
-                    {affs.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {affLabel(a.id)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
+            <label>
+              Affectation
+              <select
+                required
+                value={form.affectation_id}
+                onChange={(e) => setForm({ ...form, affectation_id: e.target.value })}
+              >
+                <option value="">Choisir…</option>
+                {affs.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {affLabel(a.id)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Réclamation (optionnel)
+              <select
+                value={form.reclamation_id}
+                onChange={(e) => setForm({ ...form, reclamation_id: e.target.value })}
+              >
+                <option value="">—</option>
+                {recs.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.reference}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label>
               Technicien
               <select
@@ -314,32 +508,8 @@ export function InterventionsPage() {
                 onChange={(e) => setForm({ ...form, date_planifiee: e.target.value })}
               />
             </label>
-            {editing && (
-              <>
-                <label>
-                  Statut
-                  <select
-                    value={form.statut}
-                    onChange={(e) => setForm({ ...form, statut: e.target.value })}
-                  >
-                    <option value="PLANIFIEE">Planifiée</option>
-                    <option value="EN_COURS">En cours</option>
-                    <option value="REALISEE">Réalisée</option>
-                    <option value="ANNULEE">Annulée</option>
-                  </select>
-                </label>
-                <label>
-                  Rapport
-                  <textarea
-                    value={form.rapport}
-                    onChange={(e) => setForm({ ...form, rapport: e.target.value })}
-                    rows={3}
-                  />
-                </label>
-              </>
-            )}
             <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Planifier"}
+              Créer
             </button>
           </form>
         </div>

@@ -11,8 +11,8 @@ import {
   frigoQrUrl,
   patchRefrigerateur,
 } from "../api";
-import { FileUpload } from "../components/FileUpload";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { PhotoSlots, SLOTS_FRIGO } from "../components/PhotoSlots";
 import { useSession } from "../session";
 
 function etatLabel(etat: string): string {
@@ -277,11 +277,10 @@ export function FrigosPage() {
                 <p className="mono muted">GLACETRACK:FRIGO:{detail.numero_serie}</p>
               </div>
               <div>
-                <h4>Photos équipement</h4>
-                <FileUpload
-                  categorie="REFRIGERATEUR"
+                <h4>Photos (emplacement / vue / plaque)</h4>
+                <PhotoSlots
                   link={{ refrigerateur_id: detail.id }}
-                  label="Ajouter une photo"
+                  slots={SLOTS_FRIGO}
                   readOnly={!canWriteReseau}
                 />
               </div>

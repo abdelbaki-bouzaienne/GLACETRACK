@@ -309,6 +309,9 @@ class ReclamationOut(OrmModel):
     nb_interventions: int = 0
     nb_interventions_ouvertes: int = 0
     peut_cloturer: bool = True
+    confirmation_ok: bool | None = None
+    confirmation_le: datetime | None = None
+    confirmation_par: UUID | None = None
 
 
 class ReclamationUpdate(BaseModel):
@@ -342,6 +345,10 @@ class InterventionOut(OrmModel):
     date_realisation: datetime | None = None
     statut: str
     rapport: str | None = None
+    diagnostic: str | None = None
+    pieces_utilisees: str | None = None
+    signe_par_nom: str | None = None
+    signe_le: datetime | None = None
     updated_at: datetime | None = None
     version: int = 1
 
@@ -350,6 +357,10 @@ class InterventionUpdate(BaseModel):
     statut: str | None = None
     date_realisation: datetime | None = None
     rapport: str | None = None
+    diagnostic: str | None = None
+    pieces_utilisees: str | None = None
+    signe_par_nom: str | None = None
+    signe_le: datetime | None = None
     technicien_id: UUID | None = None
     type_intervention: str | None = None
     date_planifiee: date | None = None
@@ -487,12 +498,35 @@ class PieceJointeOut(OrmModel):
     intervention_id: UUID | None = None
     contrat_id: UUID | None = None
     prise_le: datetime | None = None
+    prise_par: UUID | None = None
+    prise_par_nom: str | None = None
     updated_at: datetime | None = None
     version: int = 1
     nom_fichier: str | None = None
     type_mime: str | None = None
     taille_octets: int | None = None
     empreinte_sha256: str | None = None
+
+
+class AuditComparaisonCritere(OrmModel):
+    critere_id: UUID
+    code: str
+    libelle: str
+    resultat_a: str | None = None
+    gravite_a: str | None = None
+    resultat_b: str | None = None
+    gravite_b: str | None = None
+    change: bool = False
+
+
+class AuditComparaisonOut(OrmModel):
+    audit_a_id: UUID
+    audit_b_id: UUID
+    reference_a: str
+    reference_b: str
+    date_a: date | None = None
+    date_b: date | None = None
+    criteres: list[AuditComparaisonCritere]
 
 
 class HistoriqueReparationOut(OrmModel):

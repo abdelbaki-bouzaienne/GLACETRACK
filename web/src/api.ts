@@ -82,6 +82,8 @@ export type PieceJointe = {
   type_mime?: string | null;
   taille_octets?: number | null;
   prise_le?: string | null;
+  prise_par?: string | null;
+  prise_par_nom?: string | null;
 };
 
 export type HistoriqueReparation = {
@@ -233,6 +235,10 @@ export type Intervention = {
   date_realisation?: string | null;
   statut: string;
   rapport?: string | null;
+  diagnostic?: string | null;
+  pieces_utilisees?: string | null;
+  signe_par_nom?: string | null;
+  signe_le?: string | null;
   updated_at?: string | null;
   version: number;
 };
@@ -288,6 +294,28 @@ export type Reclamation = {
   nb_interventions?: number;
   nb_interventions_ouvertes?: number;
   peut_cloturer?: boolean;
+  confirmation_ok?: boolean | null;
+  confirmation_le?: string | null;
+  confirmation_par?: string | null;
+};
+
+export type AuditComparaison = {
+  audit_a_id: string;
+  audit_b_id: string;
+  reference_a: string;
+  reference_b: string;
+  date_a?: string | null;
+  date_b?: string | null;
+  criteres: Array<{
+    critere_id: string;
+    code: string;
+    libelle: string;
+    resultat_a?: string | null;
+    gravite_a?: string | null;
+    resultat_b?: string | null;
+    gravite_b?: string | null;
+    change: boolean;
+  }>;
 };
 
 function apiUrl(path: string): string {
@@ -745,6 +773,18 @@ export async function genererContratPdf(token: string, contratId: string): Promi
 
 export function contratPdfUrl(contratId: string): string {
   return apiUrl(`/api/contrats/${contratId}/pdf`);
+}
+
+export async function confirmerReparation(token: string, id: string): Promise<Reclamation> {
+  return apiFetch(`/api/reclamations/${id}/confirmer-reparation`, token, { method: "POST" });
+}
+
+export async function comparerAudits(
+  token: string,
+  auditA: string,
+  auditB: string
+): Promise<AuditComparaison> {
+  return apiFetch(`/api/audits/comparer?audit_a=${auditA}&audit_b=${auditB}`, token);
 }
 
 export async function cloturerReclamation(token: string, id: string): Promise<Reclamation> {

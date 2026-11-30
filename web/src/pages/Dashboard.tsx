@@ -101,11 +101,11 @@ export function DashboardPage() {
       : role === "pilotage"
         ? "Santé du parc réfrigéré — vue société."
         : role === "detaille"
-          ? "Vos points de vente et réclamations de panne."
+          ? "Portail client : frigos, contrats, déclaration panne + photos, suivi et confirmation OK."
           : role === "technicien"
-            ? "Interventions qui vous sont assignées."
+            ? "Interventions, carte/itinéraire, diagnostic, pièces, photos avant/après, clôture."
             : role === "auditeur"
-              ? "Vos missions d'audit sur le réseau."
+              ? "Réalisation d'audits, photos critères, comparaison successive."
               : "Vue d'ensemble.";
 
   const ouvertes = recs.filter((r) => r.statut === "OUVERTE" || r.statut === "EN_COURS");

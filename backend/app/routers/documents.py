@@ -16,9 +16,13 @@ router = APIRouter(tags=["documents"])
 ALLOWED_CATEGORIES = {
     "FACADE",
     "INTERIEUR",
+    "EMPLACEMENT",
     "REFRIGERATEUR",
+    "PLAQUE",
     "AUDIT",
     "REPARATION",
+    "AVANT",
+    "APRES",
     "PREUVE_CORRECTION",
     "CONTRAT",
     "AUTRE",
@@ -113,7 +117,7 @@ async def upload_piece_jointe(
                 RETURNING id, document_id, categorie, point_vente_id, refrigerateur_id,
                           visite_id, audit_id, resultat_id, action_corrective_id,
                           reclamation_id, intervention_id, contrat_id, prise_le,
-                          updated_at, version
+                          prise_par, updated_at, version
                 """,
                 pj_id,
                 doc_id,
@@ -132,8 +136,10 @@ async def upload_piece_jointe(
         except Exception as exc:
             raise HTTPException(400, f"Enregistrement impossible : {exc}") from exc
 
+    # Liste GET enrichit prise_par_nom via JOIN ; ici nom d'affichage login.
     return PieceJointeOut(
         **dict(row),
+        prise_par_nom=user.identifiant,
         nom_fichier=name,
         type_mime=mime,
         taille_octets=size,
@@ -203,10 +209,12 @@ async def list_pieces_jointes(
             SELECT p.id, p.document_id, p.categorie, p.point_vente_id, p.refrigerateur_id,
                    p.visite_id, p.audit_id, p.resultat_id, p.action_corrective_id,
                    p.reclamation_id, p.intervention_id, p.contrat_id, p.prise_le,
-                   p.updated_at, p.version,
-                   d.nom_fichier, d.type_mime, d.taille_octets, d.empreinte_sha256
+                   p.prise_par, p.updated_at, p.version,
+                   d.nom_fichier, d.type_mime, d.taille_octets, d.empreinte_sha256,
+                   u.nom_complet AS prise_par_nom
             FROM piece_jointe p
             JOIN document d ON d.id = p.document_id
+            LEFT JOIN utilisateur u ON u.id = p.prise_par
             WHERE p.{col} = $1 AND p.supprime_le IS NULL
             ORDER BY p.prise_le DESC
             """,

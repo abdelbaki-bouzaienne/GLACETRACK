@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PieceJointe, documentDownloadUrl, fetchPiecesJointes, uploadPieceJointe } from "../api";
 import { useSession } from "../session";
 
@@ -21,18 +21,20 @@ export function FileUpload({
   const [items, setItems] = useState<PieceJointe[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
 
-  async function ensureLoaded() {
-    if (loaded) return;
+  async function reload() {
     try {
       const list = await fetchPiecesJointes(token, link);
-      setItems(list);
-      setLoaded(true);
+      setItems(list.filter((p) => p.categorie === categorie));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Chargement impossible");
     }
   }
+
+  useEffect(() => {
+    reload().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, categorie, JSON.stringify(link)]);
 
   async function onFile(file: File | null) {
     if (!file || readOnly) return;
@@ -41,7 +43,6 @@ export function FileUpload({
     try {
       const pj = await uploadPieceJointe(token, file, { categorie, ...link });
       setItems((prev) => [pj, ...prev]);
-      setLoaded(true);
       onUploaded?.(pj);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload impossible");
@@ -50,8 +51,20 @@ export function FileUpload({
     }
   }
 
+  function openDoc(documentId: string) {
+    fetch(documentDownloadUrl(documentId), {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.blob())
+      .then((b) => {
+        const u = URL.createObjectURL(b);
+        window.open(u, "_blank");
+      })
+      .catch(() => setError("Téléchargement impossible"));
+  }
+
   return (
-    <div className="file-upload" onFocus={ensureLoaded} onMouseEnter={ensureLoaded}>
+    <div className="file-upload">
       {!readOnly && (
         <label className="file-upload-label">
           {busy ? "Envoi…" : label}
@@ -68,31 +81,19 @@ export function FileUpload({
         <ul className="file-list">
           {items.map((p) => (
             <li key={p.id}>
-              <a
-                href={documentDownloadUrl(p.document_id)}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(e) => {
-                  e.preventDefault();
-                  fetch(documentDownloadUrl(p.document_id), {
-                    headers: { Authorization: `Bearer ${token}` },
-                  })
-                    .then((r) => r.blob())
-                    .then((b) => {
-                      const u = URL.createObjectURL(b);
-                      window.open(u, "_blank");
-                    })
-                    .catch(() => setError("Téléchargement impossible"));
-                }}
-              >
+              <button type="button" className="btn-link" onClick={() => openDoc(p.document_id)}>
                 {p.nom_fichier ?? p.document_id.slice(0, 8)}
-              </a>
-              <span className="muted"> · {p.categorie}</span>
+              </button>
+              <span className="muted">
+                {" "}
+                · {p.prise_par_nom ?? "—"} ·{" "}
+                {p.prise_le ? String(p.prise_le).slice(0, 19).replace("T", " ") : "—"}
+              </span>
             </li>
           ))}
         </ul>
       )}
-      {loaded && items.length === 0 && <p className="muted">Aucun fichier.</p>}
+      {items.length === 0 && <p className="muted">Aucune photo {categorie.toLowerCase()}.</p>}
     </div>
   );
 }

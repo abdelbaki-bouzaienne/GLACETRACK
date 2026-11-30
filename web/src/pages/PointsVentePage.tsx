@@ -10,8 +10,8 @@ import {
   fetchVilles,
   patchPointVente,
 } from "../api";
-import { FileUpload } from "../components/FileUpload";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { PhotoSlots, SLOTS_PDV } from "../components/PhotoSlots";
 import { useSession } from "../session";
 
 const TYPES = ["EPICERIE", "SUPERETTE", "SUPERMARCHE", "GRANDE_SURFACE", "AUTRE"];
@@ -367,10 +367,9 @@ export function PointsVentePage() {
               {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}
             </button>
             {editing && (
-              <FileUpload
-                categorie="FACADE"
+              <PhotoSlots
                 link={{ point_vente_id: editing.id }}
-                label="Photo façade / intérieur"
+                slots={SLOTS_PDV}
                 readOnly={!canWriteReseau}
               />
             )}

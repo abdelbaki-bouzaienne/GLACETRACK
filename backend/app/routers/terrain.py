@@ -97,6 +97,7 @@ async def create_visite(
 REC_SELECT = """
 SELECT r.id, r.reference, r.affectation_id, r.declaree_par, r.date_creation,
        r.description, r.priorite, r.statut, r.date_resolution, r.updated_at, r.version,
+       r.confirmation_ok, r.confirmation_le, r.confirmation_par,
        COALESCE((
          SELECT COUNT(*) FROM intervention i WHERE i.reclamation_id = r.id
        ), 0)::int AS nb_interventions,
@@ -107,6 +108,12 @@ SELECT r.id, r.reference, r.affectation_id, r.declaree_par, r.date_creation,
        ), 0)::int AS nb_interventions_ouvertes,
        peut_cloturer_reclamation(r.id) AS peut_cloturer
 FROM reclamation r
+"""
+
+INT_COLS = """
+id, reclamation_id, affectation_id, technicien_id, type_intervention,
+date_planifiee, date_realisation, statut, rapport, diagnostic, pieces_utilisees,
+signe_par_nom, signe_le, updated_at, version
 """
 
 
@@ -226,6 +233,7 @@ async def cloturer_reclamation_api(
                 SELECT r.id, r.reference, r.affectation_id, r.declaree_par, r.date_creation,
                        r.description, r.priorite, r.statut, r.date_resolution,
                        r.updated_at, r.version,
+                       r.confirmation_ok, r.confirmation_le, r.confirmation_par,
                        COALESCE((SELECT COUNT(*) FROM intervention i WHERE i.reclamation_id = r.id), 0)::int
                          AS nb_interventions,
                        0::int AS nb_interventions_ouvertes,
@@ -279,6 +287,52 @@ async def valider_reclamation(
     return _rec_out(full)
 
 
+@router.post("/reclamations/{rec_id}/confirmer-reparation", response_model=ReclamationOut)
+async def confirmer_reparation(
+    rec_id: UUID, user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    """Détaillant confirme que la réparation est OK (après interventions closes)."""
+    if not (user.est_detaille or user.est_pilotage or user.est_gros):
+        raise HTTPException(403, "Confirmation réservée au détaillant (ou pilotage)")
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        cur = await conn.fetchrow(
+            "SELECT id, statut FROM reclamation WHERE id = $1", rec_id
+        )
+        if cur is None:
+            raise HTTPException(404, "Réclamation introuvable")
+        if cur["statut"] not in ("EN_COURS", "RESOLUE", "CLOTUREE"):
+            raise HTTPException(400, "Réclamation non éligible à confirmation")
+        # Vérifier interventions closes si présentes
+        ouvertes = await conn.fetchval(
+            """
+            SELECT COUNT(*) FROM intervention
+            WHERE reclamation_id = $1 AND statut NOT IN ('REALISEE', 'ANNULEE')
+            """,
+            rec_id,
+        )
+        if ouvertes and ouvertes > 0:
+            raise HTTPException(400, "Des interventions restent ouvertes")
+        await conn.execute(
+            """
+            UPDATE reclamation
+            SET confirmation_ok = TRUE,
+                confirmation_le = clock_timestamp(),
+                confirmation_par = $2,
+                statut = CASE WHEN statut = 'EN_COURS' THEN 'RESOLUE' ELSE statut END,
+                date_resolution = COALESCE(date_resolution, clock_timestamp())
+            WHERE id = $1
+            """,
+            rec_id,
+            user.id,
+        )
+        row = await conn.fetchrow(REC_SELECT + " WHERE r.id = $1", rec_id)
+    return _rec_out(row)
+
+
 @router.get("/interventions", response_model=list[InterventionOut])
 async def list_interventions(user: Annotated[CurrentUser, Depends(get_current_user)]):
     async with acquire_with_context(
@@ -288,9 +342,8 @@ async def list_interventions(user: Annotated[CurrentUser, Depends(get_current_us
     ) as conn:
         if user.est_technicien:
             rows = await conn.fetch(
-                """
-                SELECT id, reclamation_id, affectation_id, technicien_id, type_intervention,
-                       date_planifiee, date_realisation, statut, rapport, updated_at, version
+                f"""
+                SELECT {INT_COLS}
                 FROM intervention WHERE technicien_id = $1
                 ORDER BY date_planifiee DESC
                 """,
@@ -298,11 +351,7 @@ async def list_interventions(user: Annotated[CurrentUser, Depends(get_current_us
             )
         else:
             rows = await conn.fetch(
-                """
-                SELECT id, reclamation_id, affectation_id, technicien_id, type_intervention,
-                       date_planifiee, date_realisation, statut, rapport, updated_at, version
-                FROM intervention ORDER BY date_planifiee DESC
-                """
+                f"SELECT {INT_COLS} FROM intervention ORDER BY date_planifiee DESC"
             )
     return [InterventionOut(**dict(r)) for r in rows]
 
@@ -316,13 +365,12 @@ async def create_intervention(
         pool_for_profil(user.profil), user_id=user.id
     ) as conn:
         row = await conn.fetchrow(
-            """
+            f"""
             INSERT INTO intervention
               (id, reclamation_id, affectation_id, technicien_id, type_intervention,
                date_planifiee, client_cree_le)
             VALUES ($1,$2,$3,$4,$5,$6,$7)
-            RETURNING id, reclamation_id, affectation_id, technicien_id, type_intervention,
-                      date_planifiee, date_realisation, statut, rapport, updated_at, version
+            RETURNING {INT_COLS}
             """,
             iid,
             body.reclamation_id,
@@ -359,6 +407,10 @@ async def update_intervention(
             ("statut", body.statut),
             ("date_realisation", body.date_realisation),
             ("rapport", body.rapport),
+            ("diagnostic", body.diagnostic),
+            ("pieces_utilisees", body.pieces_utilisees),
+            ("signe_par_nom", body.signe_par_nom),
+            ("signe_le", body.signe_le),
         ]
         if user.est_pilotage:
             allowed.extend(
@@ -380,11 +432,7 @@ async def update_intervention(
             f"UPDATE intervention SET {', '.join(fields)} WHERE id = $1", *args
         )
         row = await conn.fetchrow(
-            """
-            SELECT id, reclamation_id, affectation_id, technicien_id, type_intervention,
-                   date_planifiee, date_realisation, statut, rapport, updated_at, version
-            FROM intervention WHERE id = $1
-            """,
+            f"SELECT {INT_COLS} FROM intervention WHERE id = $1",
             int_id,
         )
     return InterventionOut(**dict(row))
