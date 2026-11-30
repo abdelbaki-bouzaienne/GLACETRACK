@@ -53,6 +53,21 @@ compose() {
   "${COMPOSE[@]}" "$@"
 }
 
+# docker-compose 1.29 + Docker Engine récent : KeyError 'ContainerConfig' au recreate.
+# Contournement : rm les services avant up (sans -v → volumes conservés).
+compose_recreate() {
+  local build_flag=()
+  if [[ "${1:-}" == "--build" ]]; then
+    build_flag=(--build)
+    shift
+  fi
+  local services=("$@")
+  if [[ "${COMPOSE[*]}" == *docker-compose* ]]; then
+    compose rm -f "${services[@]}" >/dev/null 2>&1 || true
+  fi
+  compose up -d "${build_flag[@]}" "${services[@]}"
+}
+
 # --- Prérequis Docker / Compose ---
 need docker
 if docker compose version >/dev/null 2>&1; then
@@ -104,9 +119,9 @@ fi
 
 log "Démarrage API + web"
 if [[ "$NO_BUILD" -eq 1 ]]; then
-  compose up -d api web
+  compose_recreate api web
 else
-  compose up -d --build api web
+  compose_recreate --build api web
 fi
 
 log "Attente santé API sur http://127.0.0.1:${API_PORT}/health"
