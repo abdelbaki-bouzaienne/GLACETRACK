@@ -359,6 +359,10 @@ class AffectationOut(OrmModel):
     periode_fin: date | None = None
     updated_at: datetime | None = None
     version: int = 1
+    confirme_le: datetime | None = None
+    confirme_par: UUID | None = None
+    execute_le: datetime | None = None
+    execute_par: UUID | None = None
 
 
 class AffectationCreate(BaseModel):

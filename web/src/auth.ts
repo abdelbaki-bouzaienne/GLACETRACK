@@ -101,7 +101,7 @@ export function scopeHint(profil: string): string {
     case "admin":
       return "Utilisateurs · rôles · config · référentiels";
     case "responsable":
-      return "Gros · techniciens · contrats · interventions · audits · lecture parc";
+      return "Gros · techniciens · contrats · interventions · audits · CRUD frigos/affectations";
     case "gros":
       return "CRUD réseau · validation pannes";
     case "detaille":

@@ -125,9 +125,15 @@ def require_gros(user: Annotated[CurrentUser, Depends(get_current_user)]) -> Cur
 def require_write_reseau(
     user: Annotated[CurrentUser, Depends(get_current_user)],
 ) -> CurrentUser:
-    """Écriture clients / PdV / frigos / affectations — gros uniquement
-    (responsable société = lecture seule)."""
+    """Écriture clients / PdV — gros uniquement (responsable société = lecture seule)."""
     return require_gros(user)
+
+
+def require_write_parc(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> CurrentUser:
+    """Écriture frigos + affectations — société ou gros."""
+    return require_gros_or_societe(user)
 
 
 def user_pool(user: CurrentUser):

@@ -356,6 +356,10 @@ export type Affectation = {
   periode_fin?: string | null;
   updated_at?: string | null;
   version: number;
+  confirme_le?: string | null;
+  confirme_par?: string | null;
+  execute_le?: string | null;
+  execute_par?: string | null;
 };
 
 export type Ville = {
@@ -784,6 +788,20 @@ export async function cloturerAffectation(
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export async function confirmerAffectation(
+  token: string,
+  id: string
+): Promise<Affectation> {
+  return apiFetch(`/api/affectations/${id}/confirmer`, token, { method: "POST" });
+}
+
+export async function executerAffectation(
+  token: string,
+  id: string
+): Promise<Affectation> {
+  return apiFetch(`/api/affectations/${id}/executer`, token, { method: "POST" });
 }
 
 export async function deleteAffectation(token: string, id: string): Promise<void> {

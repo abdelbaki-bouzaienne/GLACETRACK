@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ..db import acquire_with_context, pool_for_profil
-from ..deps import CurrentUser, get_current_user, require_write_reseau
+from ..deps import CurrentUser, get_current_user, require_gros, require_write_parc
 from ..schemas import (
     AffectationCloture,
     AffectationCreate,
@@ -18,6 +18,9 @@ from ..schemas import (
     RefrigerateurOut,
     RefrigerateurUpdate,
 )
+
+_AFF_COLS = """id, refrigerateur_id, point_vente_id, periode, updated_at, version,
+               confirme_le, confirme_par, execute_le, execute_par"""
 
 router = APIRouter(tags=["parc"])
 
@@ -51,19 +54,24 @@ def _frigo_out(row: Any) -> RefrigerateurOut:
 
 
 def _aff_row(row) -> AffectationOut:
-    periode = row["periode"]
+    data = dict(row)
+    periode = data["periode"]
     debut = periode.lower if hasattr(periode, "lower") else periode[0]
     fin = None
     if hasattr(periode, "upper") and not periode.upper_inf:
         fin = periode.upper
     return AffectationOut(
-        id=row["id"],
-        refrigerateur_id=row["refrigerateur_id"],
-        point_vente_id=row["point_vente_id"],
+        id=data["id"],
+        refrigerateur_id=data["refrigerateur_id"],
+        point_vente_id=data["point_vente_id"],
         periode_debut=debut,
         periode_fin=fin,
-        updated_at=row["updated_at"],
-        version=row["version"],
+        updated_at=data["updated_at"],
+        version=data["version"],
+        confirme_le=data.get("confirme_le"),
+        confirme_par=data.get("confirme_par"),
+        execute_le=data.get("execute_le"),
+        execute_par=data.get("execute_par"),
     )
 
 
@@ -266,12 +274,15 @@ async def qr_png(frigo_id: UUID, user: Annotated[CurrentUser, Depends(get_curren
 @router.post("/refrigerateurs", response_model=RefrigerateurOut, status_code=201)
 async def create_refrigerateur(
     body: RefrigerateurCreate,
-    user: Annotated[CurrentUser, Depends(require_write_reseau)],
+    user: Annotated[CurrentUser, Depends(require_write_parc)],
 ):
     rid = body.id or uuid4()
     gros_id = user.revendeur_gros_id if user.est_gros else body.revendeur_gros_id
-    if user.est_gros and gros_id is None:
-        raise HTTPException(400, "revendeur_gros_id manquant pour le profil gros")
+    if gros_id is None:
+        raise HTTPException(
+            400,
+            "revendeur_gros_id requis (sélectionner le revendeur gros pour ce frigo)",
+        )
     async with acquire_with_context(
         pool_for_profil(user.profil),
         user_id=user.id,
@@ -299,7 +310,7 @@ async def create_refrigerateur(
 async def update_refrigerateur(
     frigo_id: UUID,
     body: RefrigerateurUpdate,
-    user: Annotated[CurrentUser, Depends(require_write_reseau)],
+    user: Annotated[CurrentUser, Depends(require_write_parc)],
 ):
     async with acquire_with_context(
         pool_for_profil(user.profil),
@@ -339,7 +350,7 @@ async def update_refrigerateur(
 @router.delete("/refrigerateurs/{frigo_id}", status_code=204)
 async def delete_refrigerateur(
     frigo_id: UUID,
-    user: Annotated[CurrentUser, Depends(require_write_reseau)],
+    user: Annotated[CurrentUser, Depends(require_write_parc)],
 ):
     async with acquire_with_context(
         pool_for_profil(user.profil),
@@ -395,7 +406,7 @@ async def list_affectations(
     ) as conn:
         rows = await conn.fetch(
             f"""
-            SELECT id, refrigerateur_id, point_vente_id, periode, updated_at, version
+            SELECT {_AFF_COLS}
             FROM affectation_equipement {where}
             ORDER BY lower(periode) DESC
             """,
@@ -407,28 +418,49 @@ async def list_affectations(
 @router.post("/affectations", response_model=AffectationOut, status_code=201)
 async def create_affectation(
     body: AffectationCreate,
-    user: Annotated[CurrentUser, Depends(require_write_reseau)],
+    user: Annotated[CurrentUser, Depends(require_write_parc)],
 ):
+    """Société : affectation proposée (à confirmer/exécuter par le gros).
+    Gros : affectation créée déjà confirmée et exécutée."""
     aid = body.id or uuid4()
     debut = body.date_debut or date.today()
+    # Gros qui crée = livraison prise en charge immédiatement
+    auto_livraison = user.est_gros
     async with acquire_with_context(
         pool_for_profil(user.profil),
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         try:
-            row = await conn.fetchrow(
-                """
-                INSERT INTO affectation_equipement
-                  (id, refrigerateur_id, point_vente_id, periode)
-                VALUES ($1, $2, $3, daterange($4, NULL, '[)'))
-                RETURNING id, refrigerateur_id, point_vente_id, periode, updated_at, version
-                """,
-                aid,
-                body.refrigerateur_id,
-                body.point_vente_id,
-                debut,
-            )
+            if auto_livraison:
+                row = await conn.fetchrow(
+                    f"""
+                    INSERT INTO affectation_equipement
+                      (id, refrigerateur_id, point_vente_id, periode,
+                       confirme_le, confirme_par, execute_le, execute_par)
+                    VALUES ($1, $2, $3, daterange($4, NULL, '[)'),
+                            now(), $5, now(), $5)
+                    RETURNING {_AFF_COLS}
+                    """,
+                    aid,
+                    body.refrigerateur_id,
+                    body.point_vente_id,
+                    debut,
+                    user.id,
+                )
+            else:
+                row = await conn.fetchrow(
+                    f"""
+                    INSERT INTO affectation_equipement
+                      (id, refrigerateur_id, point_vente_id, periode)
+                    VALUES ($1, $2, $3, daterange($4, NULL, '[)'))
+                    RETURNING {_AFF_COLS}
+                    """,
+                    aid,
+                    body.refrigerateur_id,
+                    body.point_vente_id,
+                    debut,
+                )
         except Exception as exc:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
@@ -437,11 +469,67 @@ async def create_affectation(
     return _aff_row(row)
 
 
+@router.post("/affectations/{aff_id}/confirmer", response_model=AffectationOut)
+async def confirmer_affectation(
+    aff_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_gros)],
+):
+    """Gros : confirme la livraison proposée par la société."""
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        try:
+            row = await conn.fetchrow(
+                f"SELECT {_AFF_COLS} FROM confirmer_affectation_livraison($1)",
+                aff_id,
+            )
+        except Exception as exc:
+            msg = str(exc)
+            if "introuvable" in msg.lower():
+                raise HTTPException(404, "Affectation introuvable") from exc
+            if "déjà confirmée" in msg.lower():
+                raise HTTPException(400, "Affectation déjà confirmée") from exc
+            if "périmètre" in msg.lower() or "42501" in msg:
+                raise HTTPException(403, "Affectation hors périmètre") from exc
+            raise HTTPException(400, f"Confirmation impossible : {exc}") from exc
+    return _aff_row(row)
+
+
+@router.post("/affectations/{aff_id}/executer", response_model=AffectationOut)
+async def executer_affectation(
+    aff_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_gros)],
+):
+    """Gros : marque la livraison comme exécutée (confirme aussi si besoin)."""
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        try:
+            row = await conn.fetchrow(
+                f"SELECT {_AFF_COLS} FROM executer_affectation_livraison($1)",
+                aff_id,
+            )
+        except Exception as exc:
+            msg = str(exc)
+            if "introuvable" in msg.lower():
+                raise HTTPException(404, "Affectation introuvable") from exc
+            if "déjà exécutée" in msg.lower():
+                raise HTTPException(400, "Affectation déjà exécutée") from exc
+            if "périmètre" in msg.lower() or "42501" in msg:
+                raise HTTPException(403, "Affectation hors périmètre") from exc
+            raise HTTPException(400, f"Exécution impossible : {exc}") from exc
+    return _aff_row(row)
+
+
 @router.post("/affectations/{aff_id}/cloturer", response_model=AffectationOut)
 async def cloturer_affectation(
     aff_id: UUID,
     body: AffectationCloture,
-    user: Annotated[CurrentUser, Depends(require_write_reseau)],
+    user: Annotated[CurrentUser, Depends(require_write_parc)],
 ):
     async with acquire_with_context(
         pool_for_profil(user.profil),
@@ -456,11 +544,11 @@ async def cloturer_affectation(
         if cur["version"] != body.version:
             raise HTTPException(status.HTTP_409_CONFLICT, "Conflit de version")
         row = await conn.fetchrow(
-            """
+            f"""
             UPDATE affectation_equipement
             SET periode = daterange(lower(periode), $2, '[)')
             WHERE id = $1
-            RETURNING id, refrigerateur_id, point_vente_id, periode, updated_at, version
+            RETURNING {_AFF_COLS}
             """,
             aff_id,
             body.date_fin,
@@ -471,7 +559,7 @@ async def cloturer_affectation(
 @router.delete("/affectations/{aff_id}", status_code=204)
 async def delete_affectation(
     aff_id: UUID,
-    user: Annotated[CurrentUser, Depends(require_write_reseau)],
+    user: Annotated[CurrentUser, Depends(require_write_parc)],
 ):
     """Supprime une affectation sans historique terrain ; sinon clôturer."""
     async with acquire_with_context(

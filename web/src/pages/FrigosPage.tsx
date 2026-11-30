@@ -36,7 +36,7 @@ function etatLabel(etat: string): string {
 const ETATS = ["FONCTIONNEL", "EN_MAINTENANCE", "EN_PANNE", "HORS_SERVICE"];
 
 export function FrigosPage() {
-  const { token, canWriteReseau, estGros } = useSession();
+  const { token, canWriteParc, estGros } = useSession();
   const [rows, setRows] = useState<Refrigerateur[]>([]);
   const [modeles, setModeles] = useState<ModeleRefrigerateur[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
@@ -58,11 +58,13 @@ export function FrigosPage() {
   const [gouvF, setGouvF] = useState("");
   const [delF, setDelF] = useState("");
   const [villeF, setVilleF] = useState("");
+  const [affecteF, setAffecteF] = useState("");
   const [form, setForm] = useState({
     numero_serie: "",
     modele_id: "",
     date_acquisition: "",
     etat: "FONCTIONNEL",
+    revendeur_gros_id: "",
   });
 
   async function reload() {
@@ -112,14 +114,17 @@ export function FrigosPage() {
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return rows;
-    return rows.filter((r) =>
-      [r.numero_serie, modeleLabel(r), r.etat, String(volumeOf(r))]
+    return rows.filter((r) => {
+      const affecte = Boolean(r.point_vente_id);
+      if (affecteF === "oui" && !affecte) return false;
+      if (affecteF === "non" && affecte) return false;
+      if (!needle) return true;
+      return [r.numero_serie, modeleLabel(r), r.etat, String(volumeOf(r))]
         .join(" ")
         .toLowerCase()
-        .includes(needle)
-    );
-  }, [rows, q, modeles]);
+        .includes(needle);
+    });
+  }, [rows, q, modeles, affecteF]);
 
   const volumeTotal = useMemo(
     () => filtered.reduce((sum, r) => sum + volumeOf(r), 0),
@@ -152,6 +157,7 @@ export function FrigosPage() {
       modele_id: "",
       date_acquisition: "",
       etat: "FONCTIONNEL",
+      revendeur_gros_id: "",
     });
     setOpen(true);
   }
@@ -163,6 +169,7 @@ export function FrigosPage() {
       modele_id: r.modele_id,
       date_acquisition: r.date_acquisition ?? "",
       etat: r.etat,
+      revendeur_gros_id: r.revendeur_gros_id ?? "",
     });
     setOpen(true);
   }
@@ -180,12 +187,21 @@ export function FrigosPage() {
           version: editing.version,
         });
       } else {
-        await createRefrigerateur(token, {
+        const body: Record<string, unknown> = {
           numero_serie: form.numero_serie,
           modele_id: form.modele_id,
           date_acquisition: form.date_acquisition || null,
           etat: form.etat,
-        });
+        };
+        if (!estGros) {
+          if (!form.revendeur_gros_id) {
+            setError("Sélectionnez le revendeur gros");
+            setBusy(false);
+            return;
+          }
+          body.revendeur_gros_id = form.revendeur_gros_id;
+        }
+        await createRefrigerateur(token, body);
       }
       setOpen(false);
       setEditing(null);
@@ -198,7 +214,7 @@ export function FrigosPage() {
   }
 
   async function onDelete(r: Refrigerateur) {
-    if (!canWriteReseau) return;
+    if (!canWriteParc) return;
     if (!confirm(`Supprimer le frigo ${r.numero_serie} ?`)) return;
     try {
       await deleteRefrigerateur(token, r.id);
@@ -227,9 +243,11 @@ export function FrigosPage() {
         <div>
           <p className="eyebrow">Parc</p>
           <h2>Frigos</h2>
-          <p className="lede">Frigos du réseau — CRUD revendeur gros, affectés aux PdV.</p>
+          <p className="lede">
+            Création sans affectation → affectation société → confirmation/livraison gros.
+          </p>
         </div>
-        {canWriteReseau && (
+        {canWriteParc && (
           <button type="button" className="btn-primary" onClick={openCreate}>
             Nouveau frigo
           </button>
@@ -330,6 +348,13 @@ export function FrigosPage() {
             ))}
           </select>
         </FilterField>
+        <FilterField label="Affecté PdV">
+          <select value={affecteF} onChange={(e) => setAffecteF(e.target.value)}>
+            <option value="">Tous</option>
+            <option value="oui">Oui</option>
+            <option value="non">Non</option>
+          </select>
+        </FilterField>
       </FilterBar>
 
       <p className="banner muted" style={{ marginTop: 0 }}>
@@ -346,6 +371,7 @@ export function FrigosPage() {
               <th>Volume (L)</th>
               <th>Acquisition</th>
               <th>État</th>
+              <th>Affecté PdV</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -359,11 +385,12 @@ export function FrigosPage() {
                 <td>
                   <span className={`badge etat-${r.etat}`}>{etatLabel(r.etat)}</span>
                 </td>
+                <td>{r.point_vente_id ? "Oui" : "Non"}</td>
                 <td className="row-actions">
                   <button type="button" className="btn-link" onClick={() => openDetail(r)}>
                     Fiche / QR
                   </button>
-                  {canWriteReseau && (
+                  {canWriteParc && (
                     <>
                       <button type="button" className="btn-link" onClick={() => openEdit(r)}>
                         Modifier
@@ -425,7 +452,7 @@ export function FrigosPage() {
                 <PhotoSlots
                   link={{ refrigerateur_id: detail.id }}
                   slots={SLOTS_FRIGO}
-                  readOnly={!canWriteReseau}
+                  readOnly={!canWriteParc}
                 />
               </div>
             </div>
@@ -454,7 +481,7 @@ export function FrigosPage() {
         </div>
       )}
 
-      {open && canWriteReseau && (
+      {open && canWriteParc && (
         <div className="drawer-backdrop" onClick={() => setOpen(false)}>
           <form
             className="drawer glass"
@@ -475,6 +502,25 @@ export function FrigosPage() {
                   value={form.numero_serie}
                   onChange={(e) => setForm({ ...form, numero_serie: e.target.value })}
                 />
+              </label>
+            )}
+            {!editing && !estGros && (
+              <label>
+                Revendeur gros
+                <select
+                  required
+                  value={form.revendeur_gros_id}
+                  onChange={(e) =>
+                    setForm({ ...form, revendeur_gros_id: e.target.value })
+                  }
+                >
+                  <option value="">Choisir…</option>
+                  {gros.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.code} — {g.raison_sociale}
+                    </option>
+                  ))}
+                </select>
               </label>
             )}
             <label>
@@ -521,6 +567,11 @@ export function FrigosPage() {
                 ))}
               </select>
             </label>
+            {!editing && (
+              <p className="muted">
+                Le frigo est créé non affecté. Créez ensuite une affectation PdV.
+              </p>
+            )}
             <footer className="drawer-foot">
               <button type="submit" className="btn-primary" disabled={busy}>
                 {busy ? "Enregistrement…" : "Enregistrer"}

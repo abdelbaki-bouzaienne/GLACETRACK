@@ -4,8 +4,10 @@ import {
   PointVente,
   Refrigerateur,
   cloturerAffectation,
+  confirmerAffectation,
   createAffectation,
   deleteAffectation,
+  executerAffectation,
   fetchAffectations,
   fetchPointsVente,
   fetchRefrigerateurs,
@@ -13,8 +15,12 @@ import {
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
+function ouiNon(v: string | null | undefined): string {
+  return v ? "Oui" : "Non";
+}
+
 export function AffectationsPage() {
-  const { token, canWriteReseau } = useSession();
+  const { token, canWriteParc, estGros } = useSession();
   const [rows, setRows] = useState<Affectation[]>([]);
   const [frigos, setFrigos] = useState<Refrigerateur[]>([]);
   const [pdvs, setPdvs] = useState<PointVente[]>([]);
@@ -25,6 +31,7 @@ export function AffectationsPage() {
   const [pdvF, setPdvF] = useState("");
   const [duF, setDuF] = useState("");
   const [auF, setAuF] = useState("");
+  const [livraisonF, setLivraisonF] = useState("");
   const [activesOnly, setActivesOnly] = useState(true);
   const [form, setForm] = useState({
     refrigerateur_id: "",
@@ -54,21 +61,29 @@ export function AffectationsPage() {
     return p ? `${p.code} — ${p.nom}` : id.slice(0, 8);
   };
 
+  /** Frigos non affectés (pour création société / gros) */
+  const frigosLibres = useMemo(
+    () => frigos.filter((f) => !f.point_vente_id),
+    [frigos]
+  );
+
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return rows.filter((r) => {
       if (pdvF && r.point_vente_id !== pdvF) return false;
       const debut = (r.periode_debut ?? "").slice(0, 10);
       const fin = (r.periode_fin ?? "9999-12-31").slice(0, 10);
-      // Chevauchement [Du, Au] avec la période d'affectation
       if (duF && fin < duF) return false;
       if (auF && debut > auF) return false;
+      if (livraisonF === "attente" && r.confirme_le) return false;
+      if (livraisonF === "confirme" && (!r.confirme_le || r.execute_le)) return false;
+      if (livraisonF === "execute" && !r.execute_le) return false;
       if (!needle) return true;
       return `${serie(r.refrigerateur_id)} ${pdvNom(r.point_vente_id)} ${r.periode_debut}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [rows, q, pdvF, duF, auF, frigos, pdvs]);
+  }, [rows, q, pdvF, duF, auF, livraisonF, frigos, pdvs]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -90,7 +105,7 @@ export function AffectationsPage() {
   }
 
   async function onCloture(a: Affectation) {
-    if (!canWriteReseau) return;
+    if (!canWriteParc) return;
     const date_fin = new Date().toISOString().slice(0, 10);
     try {
       await cloturerAffectation(token, a.id, { date_fin, version: a.version });
@@ -101,7 +116,7 @@ export function AffectationsPage() {
   }
 
   async function onDelete(a: Affectation) {
-    if (!canWriteReseau) return;
+    if (!canWriteParc) return;
     if (!confirm("Supprimer définitivement cette affectation ?")) return;
     try {
       await deleteAffectation(token, a.id);
@@ -111,15 +126,37 @@ export function AffectationsPage() {
     }
   }
 
+  async function onConfirmer(a: Affectation) {
+    if (!estGros) return;
+    try {
+      await confirmerAffectation(token, a.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Confirmation impossible");
+    }
+  }
+
+  async function onExecuter(a: Affectation) {
+    if (!estGros) return;
+    try {
+      await executerAffectation(token, a.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Exécution impossible");
+    }
+  }
+
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <p className="eyebrow">Parc</p>
           <h2>Affectations</h2>
-          <p className="lede">Frigo ↔ PdV — gérées par le revendeur gros.</p>
+          <p className="lede">
+            Société propose l’affectation → gros confirme / exécute la livraison.
+          </p>
         </div>
-        {canWriteReseau && (
+        {canWriteParc && (
           <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
             Nouvelle affectation
           </button>
@@ -151,6 +188,14 @@ export function AffectationsPage() {
         <FilterField label="Au">
           <input type="date" value={auF} onChange={(e) => setAuF(e.target.value)} />
         </FilterField>
+        <FilterField label="Livraison">
+          <select value={livraisonF} onChange={(e) => setLivraisonF(e.target.value)}>
+            <option value="">Toutes</option>
+            <option value="attente">En attente</option>
+            <option value="confirme">Confirmée</option>
+            <option value="execute">Exécutée</option>
+          </select>
+        </FilterField>
         <FilterField label="Période">
           <select
             value={activesOnly ? "1" : "0"}
@@ -170,6 +215,8 @@ export function AffectationsPage() {
               <th>Point de vente</th>
               <th>Début</th>
               <th>Fin</th>
+              <th>Confirmé</th>
+              <th>Exécuté</th>
               <th />
             </tr>
           </thead>
@@ -180,8 +227,28 @@ export function AffectationsPage() {
                 <td>{pdvNom(r.point_vente_id)}</td>
                 <td>{r.periode_debut}</td>
                 <td>{r.periode_fin ?? "—"}</td>
+                <td>{ouiNon(r.confirme_le)}</td>
+                <td>{ouiNon(r.execute_le)}</td>
                 <td className="row-actions">
-                  {canWriteReseau && !r.periode_fin && (
+                  {estGros && !r.periode_fin && !r.confirme_le && (
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => onConfirmer(r)}
+                    >
+                      Confirmer
+                    </button>
+                  )}
+                  {estGros && !r.periode_fin && !r.execute_le && (
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => onExecuter(r)}
+                    >
+                      Exécuter
+                    </button>
+                  )}
+                  {canWriteParc && !r.periode_fin && (
                     <>
                       <button type="button" className="btn-link" onClick={() => onCloture(r)}>
                         Clôturer
@@ -203,7 +270,7 @@ export function AffectationsPage() {
         {filtered.length === 0 && <p className="empty-hint padded">Aucune affectation.</p>}
       </div>
 
-      {open && (
+      {open && canWriteParc && (
         <div className="drawer-backdrop" onClick={() => setOpen(false)}>
           <form
             className="drawer glass"
@@ -217,14 +284,14 @@ export function AffectationsPage() {
               </button>
             </header>
             <label>
-              Frigo
+              Frigo (non affecté)
               <select
                 required
                 value={form.refrigerateur_id}
                 onChange={(e) => setForm({ ...form, refrigerateur_id: e.target.value })}
               >
                 <option value="">Choisir…</option>
-                {frigos.map((f) => (
+                {frigosLibres.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.numero_serie} · {f.etat}
                   </option>
@@ -255,6 +322,17 @@ export function AffectationsPage() {
                 onChange={(e) => setForm({ ...form, date_debut: e.target.value })}
               />
             </label>
+            {!estGros && (
+              <p className="muted">
+                Affectation proposée : le revendeur gros confirmera puis exécutera la
+                livraison.
+              </p>
+            )}
+            {estGros && (
+              <p className="muted">
+                Création gros : confirmation et exécution marquées automatiquement.
+              </p>
+            )}
             <button type="submit" className="btn-primary" disabled={busy}>
               {busy ? "Enregistrement…" : "Affecter"}
             </button>
