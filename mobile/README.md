@@ -77,37 +77,26 @@ Si `flutter: command not found`, ajoute le SDK au PATH (ex. `export PATH="$HOME/
 
 ### WSL2 + émulateur Android Studio (Windows)
 
-Flutter dans Ubuntu/WSL ne voit **pas** l’AVD Windows (`flutter devices` → seulement `Linux`). Il faut brancher ADB sur le serveur Windows :
+Flutter dans Ubuntu/WSL ne voit **pas** l’AVD Windows (`flutter devices` → seulement `Linux`) tant qu’ADB n’est pas relié.
 
-1. **PowerShell (Windows)** — démarrer adb en écoute réseau :
-
-```powershell
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-& $adb kill-server
-& $adb -a -P 5037 start-server
-& $adb devices   # doit lister emulator-5554
-```
-
-2. **Terminal WSL** (une commande à la fois — `source` ne doit pas fermer le terminal) :
+**Méthode recommandée** — `adb connect` depuis WSL (AVD déjà démarré dans Studio) :
 
 ```bash
+# PowerShell Windows : juste vérifier
+adb devices   # → emulator-5554 device
+
+# WSL
 cd ~/projet/GLACETRACK
-git pull
-source ./scripts/wsl-android-bridge.sh
+source ./scripts/wsl-android-bridge.sh   # adb connect 127.0.0.1:5555
+flutter devices
+cd mobile
+flutter run -d 127.0.0.1:5555 --dart-define=API_BASE=http://10.0.2.2:8001
 ```
 
-Vérifiez que le prompt revient, puis :
+**Depuis Android Studio** : ouvrir `mobile/`, choisir l’AVD, bouton **Run ▶** (ajouter
+`--dart-define=API_BASE=http://10.0.2.2:8001` dans *Run → Edit Configurations → Additional run args*).
 
-```bash
-flutter devices   # doit montrer l’émulateur
-cd ~/projet/GLACETRACK/mobile
-flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001
-```
-
-(`10.0.2.2` = localhost Windows vu depuis l’émulateur ; Docker WSL sur `:8001` est en général joignable via le port forwarding WSL.)
-
-Alternative : lancer Flutter depuis **PowerShell Windows** sur le projet
-`\\wsl$\Ubuntu\home\<user>\projet\GLACETRACK\mobile` (évite le pont ADB).
+(`10.0.2.2` = localhost Windows vu depuis l’émulateur.)
 
 Au premier sync, l’app enregistre un **appareil** (`POST /api/sync/appareils`) et stocke `appareil_id` pour le push.
 

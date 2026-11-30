@@ -6,11 +6,10 @@
 #   cd mobile && flutter run -d emulator-5554 \
 #     --dart-define=API_BASE=http://10.0.2.2:8001
 #
-# AVANT (PowerShell Windows — obligatoire) :
-#   $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-#   & $adb kill-server
-#   & $adb -a -P 5037 start-server
-#   & $adb devices
+# Stratégie (réseau WSL « mirrored » / NAT) :
+#   1) serveur adb LOCAL WSL + « adb connect 127.0.0.1:5555 »
+#      (port adb de emulator-5554 — pas besoin de adb -a côté Windows)
+#   2) sinon ADB_SERVER_SOCKET vers le serveur Windows
 #
 # Sûr à sourcer : pas de set -e, pas d'exit du shell parent.
 
@@ -24,7 +23,7 @@ if ! grep -qi microsoft /proc/version 2>/dev/null; then
   return 0
 fi
 
-# SDK Android (WSL ou Windows monté)
+# SDK Android
 WIN_USER=""
 if command -v cmd.exe >/dev/null 2>&1; then
   WIN_USER="$(cmd.exe /c "echo %USERNAME%" 2>/dev/null | tr -d '\r' | tr -d ' ')"
@@ -55,65 +54,48 @@ if ! command -v adb >/dev/null 2>&1; then
   return 0
 fi
 
-# Candidats hôte pour le serveur adb Windows :
-# - 127.0.0.1 : mode réseau « mirrored » WSL récent
-# - nameserver /etc/resolv.conf : mode NAT classique
-NS_HOST="$(grep -m1 '^nameserver' /etc/resolv.conf 2>/dev/null | awk '{print $2}')"
-HOSTS=("127.0.0.1")
-if [[ -n "${NS_HOST}" && "${NS_HOST}" != "127.0.0.1" ]]; then
-  HOSTS+=("${NS_HOST}")
-fi
-
+# Ne pas forcer le serveur Windows — on utilise d'abord un serveur local WSL
 unset ADB_SERVER_SOCKET
-CHOSEN=""
-for h in "${HOSTS[@]}"; do
-  echo "Essai serveur adb Windows sur ${h}:5037 …"
-  export ADB_SERVER_SOCKET="tcp:${h}:5037"
-  if adb devices >/tmp/glacetrack-adb-devices.txt 2>/tmp/glacetrack-adb-err.txt; then
-    if grep -Eq 'emulator-|device$' /tmp/glacetrack-adb-devices.txt 2>/dev/null \
-      || grep -q $'\tdevice' /tmp/glacetrack-adb-devices.txt 2>/dev/null; then
-      CHOSEN="$h"
-      break
-    fi
-    # Connexion OK mais liste vide → serveur joignable quand même
-    if grep -q 'List of devices' /tmp/glacetrack-adb-devices.txt 2>/dev/null \
-      && ! grep -qi 'cannot connect\|Connection refused\|failed to connect' /tmp/glacetrack-adb-err.txt 2>/dev/null; then
-      CHOSEN="$h"
-      break
-    fi
+
+echo "Démarrage serveur adb local (WSL)…"
+adb kill-server >/dev/null 2>&1 || true
+adb start-server >/dev/null 2>&1 || true
+
+# emulator-5554 → port adb 5555 ; emulator-5556 → 5557 ; etc.
+PORTS=(5555 5557 5559)
+CONNECTED=0
+for port in "${PORTS[@]}"; do
+  echo "adb connect 127.0.0.1:${port} …"
+  out="$(adb connect "127.0.0.1:${port}" 2>&1 || true)"
+  echo "  → ${out}"
+  if echo "$out" | grep -qiE 'connected|already connected'; then
+    CONNECTED=1
   fi
-  # Échec : essayer le suivant
-  unset ADB_SERVER_SOCKET
 done
 
-if [[ -z "${CHOSEN}" ]]; then
-  unset ADB_SERVER_SOCKET
+echo
+echo "adb devices :"
+adb devices 2>&1 || true
+echo
+
+if adb devices 2>/dev/null | grep -Eq 'emulator-|127\.0\.0\.1:[0-9]+\s+device'; then
+  echo "OK — émulateur visible depuis WSL."
   echo
-  echo "! Impossible de joindre le serveur adb Windows (Connection refused)."
-  echo "  Ouvrez PowerShell Windows et lancez EXACTEMENT :"
-  echo
-  echo '    $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"'
-  echo '    & $adb kill-server'
-  echo '    & $adb -a -P 5037 start-server'
-  echo '    & $adb devices'
-  echo
-  echo "  Vous devez voir emulator-5554. Puis dans WSL :"
-  echo "    source ./scripts/wsl-android-bridge.sh"
-  echo
-  echo "  Alternative plus simple : lancer Flutter depuis PowerShell Windows :"
-  echo '    cd \\wsl$\Ubuntu\home\$env:USERNAME\projet\GLACETRACK\mobile'
-  echo "    flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001"
+  echo "Ensuite :"
+  echo "  flutter devices"
+  echo "  cd ~/projet/GLACETRACK/mobile"
+  # device id peut être emulator-5554 ou 127.0.0.1:5555
+  DEV="$(adb devices 2>/dev/null | awk '/\tdevice$/{print $1; exit}')"
+  echo "  flutter run -d ${DEV:-emulator-5554} --dart-define=API_BASE=http://10.0.2.2:8001"
   return 0
 fi
 
-export ADB_SERVER_SOCKET="tcp:${CHOSEN}:5037"
-echo "ADB_SERVER_SOCKET=${ADB_SERVER_SOCKET}"
+echo "! Émulateur toujours invisible."
+echo "  Vérifiez dans PowerShell Windows :  adb devices  → emulator-5554 device"
+echo "  L'AVD doit être démarré (Android Studio Device Manager)."
 echo
-echo "adb devices :"
-cat /tmp/glacetrack-adb-devices.txt 2>/dev/null || adb devices
-echo
-echo "Ensuite :"
-echo "  flutter devices"
-echo "  cd ~/projet/GLACETRACK/mobile"
-echo "  flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001"
+echo "  Contournement : Run depuis Android Studio (bouton ▶ vert) ou PowerShell :"
+echo '    cd \\wsl$\Ubuntu\home\abouzayen\projet\GLACETRACK\mobile'
+echo "    # si flutter Windows installé :"
+echo "    flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001"
 return 0
