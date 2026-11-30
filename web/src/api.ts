@@ -23,14 +23,54 @@ export type Utilisateur = {
 };
 
 /** Digests connus (alignés sur backend/app/digests.py) */
-export const DIGEST_PREF_OPTIONS: { id: string; label: string }[] = [
-  { id: "contrats_expirer", label: "Contrats à expirer" },
-  { id: "interventions_tech", label: "Interventions technicien" },
-  { id: "audits_auditeur", label: "Audits auditeur" },
-  { id: "reclamations", label: "Réclamations" },
-  { id: "affectations_livraison", label: "Affectations à confirmer / exécuter" },
-  { id: "synthese_reseau", label: "Synthèse hebdomadaire réseau" },
-  { id: "detaille_reclamations", label: "Suivi détaillant" },
+export const DIGEST_PREF_OPTIONS: {
+  id: string;
+  label: string;
+  cadence: "daily" | "weekly";
+  cadenceLabel: string;
+}[] = [
+  {
+    id: "contrats_expirer",
+    label: "Contrats à expirer",
+    cadence: "daily",
+    cadenceLabel: "Quotidien",
+  },
+  {
+    id: "interventions_tech",
+    label: "Interventions technicien",
+    cadence: "daily",
+    cadenceLabel: "Quotidien",
+  },
+  {
+    id: "audits_auditeur",
+    label: "Audits auditeur",
+    cadence: "daily",
+    cadenceLabel: "Quotidien",
+  },
+  {
+    id: "reclamations",
+    label: "Réclamations",
+    cadence: "daily",
+    cadenceLabel: "Quotidien",
+  },
+  {
+    id: "affectations_livraison",
+    label: "Affectations à confirmer / exécuter",
+    cadence: "daily",
+    cadenceLabel: "Quotidien",
+  },
+  {
+    id: "synthese_reseau",
+    label: "Synthèse réseau",
+    cadence: "weekly",
+    cadenceLabel: "Hebdomadaire",
+  },
+  {
+    id: "detaille_reclamations",
+    label: "Suivi détaillant",
+    cadence: "weekly",
+    cadenceLabel: "Hebdomadaire",
+  },
 ];
 
 export type Audit = {

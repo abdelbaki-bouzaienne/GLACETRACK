@@ -150,7 +150,7 @@ export function ProfilPage() {
             Désactivez les digests non souhaités (opt-out). File Redis hors v1 —
             l’envoi reste synchrone via cron/CLI.
           </p>
-          <ul className="plain-list">
+          <ul className="plain-list digest-prefs-list">
             {DIGEST_PREF_OPTIONS.map((d) => (
               <li key={d.id}>
                 <label className="check-row">
@@ -160,8 +160,10 @@ export function ProfilPage() {
                     disabled={!digestsActifs}
                     onChange={(e) => togglePref(d.id, e.target.checked)}
                   />
-                  {d.label}
-                  <span className="mono muted"> ({d.id})</span>
+                  <span className="digest-pref-label">{d.label}</span>
+                  <span className="digest-cadence muted" title={d.cadence}>
+                    {d.cadenceLabel}
+                  </span>
                 </label>
               </li>
             ))}
