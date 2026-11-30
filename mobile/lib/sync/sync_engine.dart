@@ -115,7 +115,7 @@ class SyncEngine {
     }
   }
 
-  Future<void> syncAll({String plateforme = 'android'}) async {
+  Future<void> syncAll({String plateforme = 'ANDROID'}) async {
     await ensureAppareil(plateforme: plateforme);
     await push();
     await pull();

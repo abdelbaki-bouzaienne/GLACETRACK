@@ -74,6 +74,9 @@ def _serialize_row(row) -> dict[str, Any]:
 async def register_appareil(
     body: AppareilCreate, user: Annotated[CurrentUser, Depends(get_current_user)]
 ):
+    plateforme = body.plateforme.strip().upper()
+    if plateforme not in ("ANDROID", "IOS"):
+        raise HTTPException(400, "plateforme doit être ANDROID ou IOS")
     async with acquire_with_context(
         pool_for_profil(user.profil),
         user_id=user.id,
@@ -90,7 +93,7 @@ async def register_appareil(
                 body.code.upper(),
                 user.id,
                 body.libelle,
-                body.plateforme,
+                plateforme,
                 body.version_appli,
             )
         except Exception as exc:

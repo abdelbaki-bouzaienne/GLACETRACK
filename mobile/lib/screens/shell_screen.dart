@@ -1,6 +1,5 @@
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,13 +40,13 @@ class _ShellScreenState extends State<ShellScreen> {
 
   SessionUser? get _user => SessionUser.fromPrefs(widget.prefs);
 
+  /// Valeurs alignées sur CHECK appareil_plateforme_check (ANDROID | IOS).
   String get _plateforme {
-    if (kIsWeb) return 'web';
     try {
-      if (Platform.isIOS) return 'ios';
-      if (Platform.isAndroid) return 'android';
+      if (Platform.isIOS) return 'IOS';
+      if (Platform.isAndroid) return 'ANDROID';
     } catch (_) {}
-    return 'android';
+    return 'ANDROID';
   }
 
   List<_TabSpec> get _tabs {

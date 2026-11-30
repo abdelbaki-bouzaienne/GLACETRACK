@@ -11,6 +11,18 @@ AFFECTATION_TUNIS = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa001"
 
 
 @pytest.mark.asyncio
+async def test_register_appareil_normalizes_plateforme(client: AsyncClient, token_gros: str):
+    code = f"T{uuid4().hex[:4].upper()}"
+    r = await client.post(
+        "/api/sync/appareils",
+        headers=auth(token_gros),
+        json={"code": code, "plateforme": "android", "libelle": "Test casing"},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["plateforme"] == "ANDROID"
+
+
+@pytest.mark.asyncio
 async def test_sync_pull(client: AsyncClient, token_gros: str):
     r = await client.get(
         "/api/sync/pull",
