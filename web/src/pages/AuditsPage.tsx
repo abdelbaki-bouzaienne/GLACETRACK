@@ -12,12 +12,14 @@ import {
   fetchUtilisateurs,
   patchAudit,
 } from "../api";
+import { AuditRealisation } from "../components/AuditRealisation";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
 export function AuditsPage() {
   const { token, estAuditeur, canWriteSociete, canWriteReseau, estGros } = useSession();
   const canPlan = canWriteSociete || estGros;
+  const canRealiser = estAuditeur || canWriteSociete;
   const [rows, setRows] = useState<Audit[]>([]);
   const [pdvs, setPdvs] = useState<PointVente[]>([]);
   const [modeles, setModeles] = useState<ModeleAudit[]>([]);
@@ -28,6 +30,7 @@ export function AuditsPage() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Audit | null>(null);
+  const [realising, setRealising] = useState<Audit | null>(null);
   const [form, setForm] = useState({
     reference: "",
     modele_id: "",
@@ -212,6 +215,15 @@ export function AuditsPage() {
                 )}
                 {(canPlan || estAuditeur) && (
                   <td className="row-actions">
+                    {canRealiser && r.statut !== "ANNULE" && (
+                      <button
+                        type="button"
+                        className="btn-link"
+                        onClick={() => setRealising(r)}
+                      >
+                        {r.statut === "TERMINE" ? "Voir résultats" : "Réaliser"}
+                      </button>
+                    )}
                     <button type="button" className="btn-link" onClick={() => openEdit(r)}>
                       Modifier
                     </button>
@@ -232,6 +244,16 @@ export function AuditsPage() {
         </table>
         {filtered.length === 0 && <p className="empty-hint padded">Aucun audit.</p>}
       </div>
+
+      {realising && (
+        <AuditRealisation
+          audit={realising}
+          onClose={() => setRealising(null)}
+          onChanged={() => {
+            reload().catch(() => undefined);
+          }}
+        />
+      )}
 
       {open && (
         <div className="drawer-backdrop" onClick={() => setOpen(false)}>

@@ -26,7 +26,8 @@
 --   revendeurs gros / détaillants / utilisateurs : S L+E | G L (son périmètre)
 --   points de vente, réfrigérateurs, affectations équipement : S L+E | G L (son périmètre)
 --   visites, réclamations, pièces jointes, documents : S L+E | G L+E (son périmètre)
---   interventions, audits, résultats, contrats, signatures : S L+E | G L (son périmètre)
+--   interventions : S L+E | G L (son périmètre)
+--   audits, résultats, contrats, signatures : S L+E | G L+E planification/engagement (Walid ; voir init/51)
 --   actions correctives : S L+E | G L + mise à jour du statut (pas de vérification)
 --   commandes, livraisons, stock : S L+E | G L+E (son périmètre / ses données)
 --   notifications : chacun les siennes

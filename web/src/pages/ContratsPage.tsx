@@ -1,15 +1,21 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   Contrat,
+  ContratSignature,
   RevendeurDetaille,
   RevendeurGros,
+  addContratSignature,
+  contratPdfUrl,
   createContrat,
   deleteContrat,
   fetchClients,
+  fetchContratSignatures,
   fetchContrats,
   fetchRevendeursGros,
+  genererContratPdf,
   patchContrat,
 } from "../api";
+import { FileUpload } from "../components/FileUpload";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
@@ -23,6 +29,7 @@ const TYPES = [
 export function ContratsPage() {
   const { token, canWriteSociete, estGros, estDetaille, user } = useSession();
   const canWrite = canWriteSociete || estGros;
+  const canSign = canWrite || estDetaille;
   const [rows, setRows] = useState<Contrat[]>([]);
   const [clients, setClients] = useState<RevendeurDetaille[]>([]);
   const [grosList, setGrosList] = useState<RevendeurGros[]>([]);
@@ -33,6 +40,14 @@ export function ContratsPage() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Contrat | null>(null);
+  const [sigPanel, setSigPanel] = useState<Contrat | null>(null);
+  const [signatures, setSignatures] = useState<ContratSignature[]>([]);
+  const [sigForm, setSigForm] = useState({
+    partie: "REVENDEUR",
+    signataire_nom: "",
+    fonction: "",
+    mode_signature: "TABLETTE",
+  });
   const [form, setForm] = useState({
     reference: "",
     type_contrat: "EQUIPEMENT",
@@ -162,6 +177,59 @@ export function ContratsPage() {
     }
   }
 
+  async function openSignatures(r: Contrat) {
+    setSigPanel(r);
+    setSigForm({
+      partie: estDetaille ? "REVENDEUR" : canWriteSociete ? "SOCIETE" : "REVENDEUR",
+      signataire_nom: user?.nom_complet ?? "",
+      fonction: user?.profil ?? "",
+      mode_signature: "TABLETTE",
+    });
+    try {
+      setSignatures(await fetchContratSignatures(token, r.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Signatures impossibles");
+      setSignatures([]);
+    }
+  }
+
+  async function onSign(e: FormEvent) {
+    e.preventDefault();
+    if (!sigPanel) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await addContratSignature(token, sigPanel.id, sigForm);
+      setSignatures(await fetchContratSignatures(token, sigPanel.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Signature impossible");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onPdf(r: Contrat) {
+    if (!canWrite) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await genererContratPdf(token, r.id);
+      await reload();
+      const res = await fetch(contratPdfUrl(r.id), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Téléchargement PDF impossible");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank");
+      if (sigPanel?.id === updated.id) setSigPanel(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "PDF impossible");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="page">
       <header className="page-head">
@@ -217,7 +285,8 @@ export function ContratsPage() {
               <th>Signature</th>
               <th>Fin</th>
               <th>Statut</th>
-              {canWrite && <th>Actions</th>}
+              <th>PDF</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -235,20 +304,29 @@ export function ContratsPage() {
                 <td>{r.date_signature ?? "—"}</td>
                 <td>{r.date_fin ?? "—"}</td>
                 <td>{r.statut}</td>
-                {canWrite && (
-                  <td className="row-actions">
-                    <button type="button" className="btn-link" onClick={() => openEdit(r)}>
-                      Modifier
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-link danger"
-                      onClick={() => onDelete(r)}
-                    >
-                      Résilier
-                    </button>
-                  </td>
-                )}
+                <td>{r.document_id ? "Oui" : "—"}</td>
+                <td className="row-actions">
+                  <button type="button" className="btn-link" onClick={() => openSignatures(r)}>
+                    Signatures
+                  </button>
+                  {canWrite && (
+                    <>
+                      <button type="button" className="btn-link" onClick={() => onPdf(r)}>
+                        PDF
+                      </button>
+                      <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                        Modifier
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-link danger"
+                        onClick={() => onDelete(r)}
+                      >
+                        Résilier
+                      </button>
+                    </>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -370,6 +448,98 @@ export function ContratsPage() {
               {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}
             </button>
           </form>
+        </div>
+      )}
+
+      {sigPanel && (
+        <div className="drawer-backdrop" onClick={() => setSigPanel(null)}>
+          <div className="drawer glass drawer-wide" onClick={(e) => e.stopPropagation()}>
+            <header className="drawer-head">
+              <div>
+                <h3>Signatures — {sigPanel.reference}</h3>
+                <p className="muted">Signature écran (tablette) + PDF d&apos;engagement</p>
+              </div>
+              <button type="button" className="btn-ghost" onClick={() => setSigPanel(null)}>
+                Fermer
+              </button>
+            </header>
+            <ul className="plain-list">
+              {signatures.map((s) => (
+                <li key={s.id}>
+                  <strong>
+                    {s.partie} — {s.signataire_nom}
+                  </strong>
+                  <span className="muted">
+                    {s.fonction ?? "—"} · {String(s.signe_le).slice(0, 19)} · {s.mode_signature}
+                  </span>
+                </li>
+              ))}
+              {signatures.length === 0 && <li className="muted">Aucune signature.</li>}
+            </ul>
+            {canSign && (
+              <form onSubmit={onSign}>
+                <label>
+                  Partie
+                  <select
+                    value={sigForm.partie}
+                    onChange={(e) => setSigForm({ ...sigForm, partie: e.target.value })}
+                  >
+                    <option value="SOCIETE">Société</option>
+                    <option value="REVENDEUR">Revendeur</option>
+                  </select>
+                </label>
+                <label>
+                  Signataire
+                  <input
+                    required
+                    value={sigForm.signataire_nom}
+                    onChange={(e) =>
+                      setSigForm({ ...sigForm, signataire_nom: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Fonction
+                  <input
+                    value={sigForm.fonction}
+                    onChange={(e) => setSigForm({ ...sigForm, fonction: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Mode
+                  <select
+                    value={sigForm.mode_signature}
+                    onChange={(e) =>
+                      setSigForm({ ...sigForm, mode_signature: e.target.value })
+                    }
+                  >
+                    <option value="TABLETTE">Tablette (écran)</option>
+                    <option value="ELECTRONIQUE">Électronique</option>
+                    <option value="PAPIER_SCANNE">Papier scanné</option>
+                  </select>
+                </label>
+                <button type="submit" className="btn-primary" disabled={busy}>
+                  Signer
+                </button>
+              </form>
+            )}
+            {canWrite && (
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy}
+                onClick={() => onPdf(sigPanel)}
+              >
+                Générer / télécharger PDF
+              </button>
+            )}
+            <FileUpload
+              categorie="CONTRAT"
+              link={{ contrat_id: sigPanel.id }}
+              label="Joindre scan / preuve"
+              readOnly={!canWrite}
+            />
+          </div>
         </div>
       )}
     </div>

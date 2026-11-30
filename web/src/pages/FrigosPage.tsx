@@ -1,13 +1,17 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
+  HistoriqueReparation,
   ModeleRefrigerateur,
   Refrigerateur,
   createRefrigerateur,
   deleteRefrigerateur,
+  fetchHistoriqueFrigo,
   fetchModeles,
   fetchRefrigerateurs,
+  frigoQrUrl,
   patchRefrigerateur,
 } from "../api";
+import { FileUpload } from "../components/FileUpload";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
@@ -29,6 +33,8 @@ export function FrigosPage() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Refrigerateur | null>(null);
+  const [detail, setDetail] = useState<Refrigerateur | null>(null);
+  const [histo, setHisto] = useState<HistoriqueReparation[]>([]);
   const [q, setQ] = useState("");
   const [etatF, setEtatF] = useState("");
   const [modeleF, setModeleF] = useState("");
@@ -133,6 +139,16 @@ export function FrigosPage() {
     }
   }
 
+  async function openDetail(r: Refrigerateur) {
+    setDetail(r);
+    try {
+      setHisto(await fetchHistoriqueFrigo(token, r.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Historique impossible");
+      setHisto([]);
+    }
+  }
+
   return (
     <div className="page">
       <header className="page-head">
@@ -187,7 +203,7 @@ export function FrigosPage() {
               <th>Modèle</th>
               <th>Acquisition</th>
               <th>État</th>
-              {canWriteReseau && <th>Actions</th>}
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -199,22 +215,100 @@ export function FrigosPage() {
                 <td>
                   <span className={`badge etat-${r.etat}`}>{etatLabel(r.etat)}</span>
                 </td>
-                {canWriteReseau && (
-                  <td className="row-actions">
-                    <button type="button" className="btn-link" onClick={() => openEdit(r)}>
-                      Modifier
-                    </button>
-                    <button type="button" className="btn-link danger" onClick={() => onDelete(r)}>
-                      Supprimer
-                    </button>
-                  </td>
-                )}
+                <td className="row-actions">
+                  <button type="button" className="btn-link" onClick={() => openDetail(r)}>
+                    Fiche / QR
+                  </button>
+                  {canWriteReseau && (
+                    <>
+                      <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                        Modifier
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-link danger"
+                        onClick={() => onDelete(r)}
+                      >
+                        Supprimer
+                      </button>
+                    </>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
         {filtered.length === 0 && <p className="empty-hint padded">Aucun réfrigérateur.</p>}
       </div>
+
+      {detail && (
+        <div className="drawer-backdrop" onClick={() => setDetail(null)}>
+          <div className="drawer glass drawer-wide" onClick={(e) => e.stopPropagation()}>
+            <header className="drawer-head">
+              <div>
+                <h3>Fiche {detail.numero_serie}</h3>
+                <p className="muted">
+                  {modeleLabel(detail.modele_id)} · {etatLabel(detail.etat)}
+                </p>
+              </div>
+              <button type="button" className="btn-ghost" onClick={() => setDetail(null)}>
+                Fermer
+              </button>
+            </header>
+            <div className="frigo-detail-grid">
+              <div>
+                <h4>QR code</h4>
+                <img
+                  className="qr-preview"
+                  src={`${frigoQrUrl(detail.id)}?t=${token.slice(0, 8)}`}
+                  alt={`QR ${detail.numero_serie}`}
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    fetch(frigoQrUrl(detail.id), {
+                      headers: { Authorization: `Bearer ${token}` },
+                    })
+                      .then((r) => r.blob())
+                      .then((b) => {
+                        img.src = URL.createObjectURL(b);
+                      })
+                      .catch(() => undefined);
+                  }}
+                />
+                <p className="mono muted">GLACETRACK:FRIGO:{detail.numero_serie}</p>
+              </div>
+              <div>
+                <h4>Photos équipement</h4>
+                <FileUpload
+                  categorie="REFRIGERATEUR"
+                  link={{ refrigerateur_id: detail.id }}
+                  label="Ajouter une photo"
+                  readOnly={!canWriteReseau}
+                />
+              </div>
+            </div>
+            <h4>Historique réparations / terrain</h4>
+            {histo.length === 0 ? (
+              <p className="empty-hint">Aucun événement.</p>
+            ) : (
+              <ul className="plain-list histo-list">
+                {histo.map((h) => (
+                  <li key={`${h.kind}-${h.id}`}>
+                    <div>
+                      <strong>
+                        {h.kind} · {h.libelle}
+                      </strong>
+                      <span className="muted">
+                        {h.date_ref ? String(h.date_ref).slice(0, 19) : "—"} · {h.statut ?? "—"}
+                      </span>
+                      {h.detail && <span className="muted">{h.detail.slice(0, 120)}</span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
 
       {open && (
         <div className="drawer-backdrop" onClick={() => setOpen(false)}>

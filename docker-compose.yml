@@ -36,7 +36,10 @@ services:
       DB_SOCIETE_URL: postgresql://app_societe:societe_dev@db:5432/glacetrack
       DB_GROS_URL: postgresql://app_gros:gros_dev@db:5432/glacetrack
       JWT_SECRET: glacetrack-dev-secret-change-me
+      UPLOAD_DIR: /data/uploads
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080,http://web
+    volumes:
+      - api_uploads:/data/uploads
     ports:
       - "8001:8000"
     depends_on:
@@ -61,3 +64,4 @@ services:
 
 volumes:
   pgdata:
+  api_uploads:

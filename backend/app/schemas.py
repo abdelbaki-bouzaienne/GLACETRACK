@@ -461,6 +461,51 @@ class ActionCorrectiveUpdate(BaseModel):
     version: int
 
 
+# ---- Documents / pièces jointes ----
+class DocumentOut(OrmModel):
+    id: UUID
+    nom_fichier: str
+    type_mime: str
+    taille_octets: int | None = None
+    chemin_stockage: str
+    empreinte_sha256: str | None = None
+    cree_le: datetime | None = None
+    cree_par: UUID | None = None
+
+
+class PieceJointeOut(OrmModel):
+    id: UUID
+    document_id: UUID
+    categorie: str
+    point_vente_id: UUID | None = None
+    refrigerateur_id: UUID | None = None
+    visite_id: UUID | None = None
+    audit_id: UUID | None = None
+    resultat_id: UUID | None = None
+    action_corrective_id: UUID | None = None
+    reclamation_id: UUID | None = None
+    intervention_id: UUID | None = None
+    contrat_id: UUID | None = None
+    prise_le: datetime | None = None
+    updated_at: datetime | None = None
+    version: int = 1
+    nom_fichier: str | None = None
+    type_mime: str | None = None
+    taille_octets: int | None = None
+    empreinte_sha256: str | None = None
+
+
+class HistoriqueReparationOut(OrmModel):
+    kind: str  # INTERVENTION | RECLAMATION | VISITE
+    id: UUID
+    date_ref: date | datetime | None = None
+    statut: str | None = None
+    libelle: str
+    detail: str | None = None
+    reclamation_id: UUID | None = None
+    intervention_id: UUID | None = None
+
+
 # ---- Contrats ----
 class ContratCreate(BaseModel):
     id: UUID | None = None

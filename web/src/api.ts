@@ -39,6 +39,73 @@ export type ModeleAudit = {
   actif: boolean;
 };
 
+export type CritereAudit = {
+  id: string;
+  modele_id: string;
+  code: string;
+  libelle: string;
+  ordre: number;
+  obligatoire: boolean;
+  photo_requise: boolean;
+};
+
+export type ResultatAudit = {
+  id: string;
+  audit_id: string;
+  modele_id: string;
+  critere_id: string;
+  resultat: string;
+  gravite?: string | null;
+  commentaire?: string | null;
+  updated_at?: string | null;
+  version: number;
+};
+
+export type ActionCorrective = {
+  id: string;
+  resultat_id: string;
+  description: string;
+  responsable_id?: string | null;
+  echeance: string;
+  statut: string;
+  date_realisation?: string | null;
+  verifiee_par?: string | null;
+  commentaire?: string | null;
+  version: number;
+};
+
+export type PieceJointe = {
+  id: string;
+  document_id: string;
+  categorie: string;
+  nom_fichier?: string | null;
+  type_mime?: string | null;
+  taille_octets?: number | null;
+  prise_le?: string | null;
+};
+
+export type HistoriqueReparation = {
+  kind: string;
+  id: string;
+  date_ref?: string | null;
+  statut?: string | null;
+  libelle: string;
+  detail?: string | null;
+  reclamation_id?: string | null;
+  intervention_id?: string | null;
+};
+
+export type ContratSignature = {
+  id: string;
+  contrat_id: string;
+  partie: string;
+  signataire_nom: string;
+  fonction?: string | null;
+  signe_le: string;
+  mode_signature: string;
+  document_id?: string | null;
+};
+
 export type Contrat = {
   id: string;
   reference: string;
@@ -561,6 +628,123 @@ export async function patchAudit(
 
 export async function deleteAudit(token: string, id: string): Promise<void> {
   return apiFetch(`/api/audits/${id}`, token, { method: "DELETE" });
+}
+
+export async function fetchCriteresAudit(
+  token: string,
+  modeleId: string
+): Promise<CritereAudit[]> {
+  return apiFetch(`/api/modeles-audit/${modeleId}/criteres`, token);
+}
+
+export async function fetchResultatsAudit(
+  token: string,
+  auditId: string
+): Promise<ResultatAudit[]> {
+  return apiFetch(`/api/audits/${auditId}/resultats`, token);
+}
+
+export async function saveResultatAudit(
+  token: string,
+  body: Record<string, unknown>
+): Promise<ResultatAudit> {
+  return apiFetch("/api/resultats-audit", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchActionsCorrectives(token: string): Promise<ActionCorrective[]> {
+  return apiFetch("/api/actions-correctives", token);
+}
+
+export async function createActionCorrective(
+  token: string,
+  body: Record<string, unknown>
+): Promise<ActionCorrective> {
+  return apiFetch("/api/actions-correctives", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function patchActionCorrective(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<ActionCorrective> {
+  return apiFetch(`/api/actions-correctives/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function uploadPieceJointe(
+  token: string,
+  file: File,
+  fields: Record<string, string>
+): Promise<PieceJointe> {
+  const fd = new FormData();
+  fd.append("file", file);
+  for (const [k, v] of Object.entries(fields)) {
+    if (v) fd.append(k, v);
+  }
+  const r = await fetch(apiUrl("/api/documents/upload"), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: fd,
+  });
+  if (!r.ok) throw new Error(await readError(r));
+  return r.json();
+}
+
+export async function fetchPiecesJointes(
+  token: string,
+  filter: Record<string, string>
+): Promise<PieceJointe[]> {
+  const q = new URLSearchParams(filter).toString();
+  return apiFetch(`/api/pieces-jointes?${q}`, token);
+}
+
+export function documentDownloadUrl(documentId: string): string {
+  return apiUrl(`/api/documents/${documentId}/download`);
+}
+
+export async function fetchHistoriqueFrigo(
+  token: string,
+  frigoId: string
+): Promise<HistoriqueReparation[]> {
+  return apiFetch(`/api/refrigerateurs/${frigoId}/historique`, token);
+}
+
+export function frigoQrUrl(frigoId: string): string {
+  return apiUrl(`/api/refrigerateurs/${frigoId}/qr.png`);
+}
+
+export async function fetchContratSignatures(
+  token: string,
+  contratId: string
+): Promise<ContratSignature[]> {
+  return apiFetch(`/api/contrats/${contratId}/signatures`, token);
+}
+
+export async function addContratSignature(
+  token: string,
+  contratId: string,
+  body: Record<string, unknown>
+): Promise<ContratSignature> {
+  return apiFetch(`/api/contrats/${contratId}/signatures`, token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function genererContratPdf(token: string, contratId: string): Promise<Contrat> {
+  return apiFetch(`/api/contrats/${contratId}/generer-pdf`, token, { method: "POST" });
+}
+
+export function contratPdfUrl(contratId: string): string {
+  return apiUrl(`/api/contrats/${contratId}/pdf`);
 }
 
 export async function cloturerReclamation(token: string, id: string): Promise<Reclamation> {

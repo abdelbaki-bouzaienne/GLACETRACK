@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 12
 
     sync_overlap_seconds: int = 120
+    # Stockage fichiers local (pilote). Remplaçable plus tard par MinIO/S3.
+    upload_dir: str = "data/uploads"
     # Origines front locales (Vite, preview, nginx Compose sur 8080)
     cors_origins: str = (
         "http://localhost:5173,http://127.0.0.1:5173,"

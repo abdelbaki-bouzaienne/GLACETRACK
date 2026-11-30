@@ -10,6 +10,7 @@ import {
   fetchVilles,
   patchPointVente,
 } from "../api";
+import { FileUpload } from "../components/FileUpload";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
@@ -365,6 +366,14 @@ export function PointsVentePage() {
             <button type="submit" className="btn-primary" disabled={busy}>
               {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}
             </button>
+            {editing && (
+              <FileUpload
+                categorie="FACADE"
+                link={{ point_vente_id: editing.id }}
+                label="Photo façade / intérieur"
+                readOnly={!canWriteReseau}
+              />
+            )}
           </form>
         </div>
       )}

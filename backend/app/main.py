@@ -12,6 +12,7 @@ from .routers import (
     auth,
     carte,
     contrats,
+    documents,
     referentiels,
     refrigerateurs,
     sync,
@@ -54,6 +55,7 @@ app.include_router(refrigerateurs.router, prefix="/api")
 app.include_router(terrain.router, prefix="/api")
 app.include_router(audits.router, prefix="/api")
 app.include_router(contrats.router, prefix="/api")
+app.include_router(documents.router, prefix="/api")
 app.include_router(sync.router, prefix="/api")
 app.include_router(carte.router, prefix="/api")
 

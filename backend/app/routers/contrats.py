@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import io
 from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import Response
 
 from ..db import acquire_with_context, pool_for_profil
 from ..deps import CurrentUser, get_current_user, require_gros_or_societe
@@ -15,6 +17,7 @@ from ..schemas import (
     ContratSignatureOut,
     ContratUpdate,
 )
+from ..services.storage import abs_path_for_db, save_bytes
 
 router = APIRouter(tags=["contrats"])
 
@@ -175,6 +178,167 @@ async def delete_contrat(
         )
         if row is None:
             raise HTTPException(404, "Contrat introuvable ou déjà clos")
+
+
+def _build_contrat_pdf(contrat: dict, signatures: list, partie_nom: str) -> bytes:
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    w, h = A4
+    y = h - 60
+    c.setFont("Helvetica-Bold", 16)
+    c.drawString(50, y, "GLACETRACK — Contrat d'engagement")
+    y -= 30
+    c.setFont("Helvetica", 11)
+    lines = [
+        f"Référence : {contrat['reference']}",
+        f"Type : {contrat['type_contrat']}",
+        f"Partie : {partie_nom}",
+        f"Statut : {contrat['statut']}",
+        f"Date de signature : {contrat['date_signature'] or '—'}",
+        f"Date de fin : {contrat['date_fin'] or '—'}",
+        "",
+        "Engagement : le responsable du point de vente s'engage à utiliser",
+        "les équipements frigorifiques mis à disposition exclusivement pour",
+        "les produits de la marque, à les entretenir et à signaler toute panne.",
+        "",
+        "Signatures :",
+    ]
+    for line in lines:
+        c.drawString(50, y, line)
+        y -= 18
+    for s in signatures:
+        c.drawString(
+            60,
+            y,
+            f"- {s['partie']} : {s['signataire_nom']} ({s['fonction'] or '—'}) "
+            f"le {s['signe_le']} [{s['mode_signature']}]",
+        )
+        y -= 16
+        if y < 80:
+            c.showPage()
+            y = h - 60
+    y -= 20
+    c.setFont("Helvetica-Oblique", 9)
+    c.drawString(50, y, f"Généré le {datetime.now(timezone.utc).isoformat()}")
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+@router.post("/contrats/{contrat_id}/generer-pdf", response_model=ContratOut)
+async def generer_pdf_contrat(
+    contrat_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+):
+    """Génère un PDF d'engagement, calcule SHA-256 et attache le document au contrat."""
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        contrat = await conn.fetchrow(
+            f"SELECT {CONTRAT_COLS} FROM contrat WHERE id = $1", contrat_id
+        )
+        if contrat is None:
+            raise HTTPException(404, "Contrat introuvable")
+        sigs = await conn.fetch(
+            """
+            SELECT partie, signataire_nom, fonction, signe_le, mode_signature
+            FROM contrat_signature WHERE contrat_id = $1 ORDER BY signe_le
+            """,
+            contrat_id,
+        )
+        partie_nom = "—"
+        if contrat["revendeur_detaille_id"]:
+            partie_nom = await conn.fetchval(
+                "SELECT raison_sociale FROM revendeur_detaille WHERE id = $1",
+                contrat["revendeur_detaille_id"],
+            ) or "—"
+        elif contrat["revendeur_gros_id"]:
+            partie_nom = await conn.fetchval(
+                "SELECT raison_sociale FROM revendeur_gros WHERE id = $1",
+                contrat["revendeur_gros_id"],
+            ) or "—"
+
+        pdf_bytes = _build_contrat_pdf(dict(contrat), [dict(s) for s in sigs], partie_nom)
+        rel, digest, size = save_bytes(
+            pdf_bytes, f"{contrat['reference']}.pdf", "application/pdf"
+        )
+        chemin = abs_path_for_db(rel)
+        doc_id = uuid4()
+        await conn.execute(
+            """
+            INSERT INTO document
+              (id, nom_fichier, type_mime, taille_octets, chemin_stockage,
+               empreinte_sha256, cree_par)
+            VALUES ($1,$2,'application/pdf',$3,$4,$5,$6)
+            """,
+            doc_id,
+            f"{contrat['reference']}.pdf",
+            size,
+            chemin,
+            digest,
+            user.id,
+        )
+        row = await conn.fetchrow(
+            f"""
+            UPDATE contrat SET document_id = $2
+            WHERE id = $1
+            RETURNING {CONTRAT_COLS}
+            """,
+            contrat_id,
+            doc_id,
+        )
+        # Pièce jointe liée au contrat
+        await conn.execute(
+            """
+            INSERT INTO piece_jointe (document_id, categorie, contrat_id, prise_par)
+            VALUES ($1, 'CONTRAT', $2, $3)
+            """,
+            doc_id,
+            contrat_id,
+            user.id,
+        )
+    return ContratOut(**dict(row))
+
+
+@router.get("/contrats/{contrat_id}/pdf")
+async def telecharger_pdf_contrat(
+    contrat_id: UUID, user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    from ..services.storage import resolve_path
+
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT c.reference, d.chemin_stockage, d.nom_fichier, d.type_mime
+            FROM contrat c
+            LEFT JOIN document d ON d.id = c.document_id
+            WHERE c.id = $1
+            """,
+            contrat_id,
+        )
+    if row is None:
+        raise HTTPException(404, "Contrat introuvable")
+    if not row["chemin_stockage"]:
+        raise HTTPException(404, "Aucun PDF généré — utilisez POST .../generer-pdf")
+    path = resolve_path(row["chemin_stockage"])
+    if not path.is_file():
+        raise HTTPException(404, "Fichier PDF absent")
+    return Response(
+        content=path.read_bytes(),
+        media_type=row["type_mime"] or "application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{row["nom_fichier"] or "contrat.pdf"}"'
+        },
+    )
 
 
 @router.get(

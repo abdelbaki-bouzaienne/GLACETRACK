@@ -12,6 +12,7 @@ from ..schemas import (
     AffectationCloture,
     AffectationCreate,
     AffectationOut,
+    HistoriqueReparationOut,
     ModeleRefrigerateurOut,
     RefrigerateurCreate,
     RefrigerateurOut,
@@ -109,6 +110,104 @@ async def get_refrigerateur(
     if row is None:
         raise HTTPException(404, "Réfrigérateur introuvable")
     return RefrigerateurOut(**dict(row), qr_payload=_qr_payload(row["numero_serie"]))
+
+
+@router.get(
+    "/refrigerateurs/{frigo_id}/historique",
+    response_model=list[HistoriqueReparationOut],
+)
+async def historique_reparations(
+    frigo_id: UUID, user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    """Timeline réclamations / interventions / visites liées aux affectations du frigo."""
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        exists = await conn.fetchval(
+            "SELECT 1 FROM refrigerateur WHERE id = $1", frigo_id
+        )
+        if not exists:
+            raise HTTPException(404, "Réfrigérateur introuvable")
+        items: list[HistoriqueReparationOut] = []
+        intervs = await conn.fetch(
+            """
+            SELECT i.id, i.type_intervention, i.statut, i.date_planifiee,
+                   i.date_realisation, i.rapport, i.reclamation_id
+            FROM intervention i
+            JOIN affectation_equipement ae ON ae.id = i.affectation_id
+            WHERE ae.refrigerateur_id = $1
+            ORDER BY COALESCE(i.date_realisation::date, i.date_planifiee) DESC
+            """,
+            frigo_id,
+        )
+        for r in intervs:
+            items.append(
+                HistoriqueReparationOut(
+                    kind="INTERVENTION",
+                    id=r["id"],
+                    date_ref=r["date_realisation"] or r["date_planifiee"],
+                    statut=r["statut"],
+                    libelle=f"Intervention {r['type_intervention']}",
+                    detail=r["rapport"],
+                    reclamation_id=r["reclamation_id"],
+                    intervention_id=r["id"],
+                )
+            )
+        recs = await conn.fetch(
+            """
+            SELECT r.id, r.reference, r.statut, r.date_creation, r.description, r.priorite
+            FROM reclamation r
+            JOIN affectation_equipement ae ON ae.id = r.affectation_id
+            WHERE ae.refrigerateur_id = $1
+            ORDER BY r.date_creation DESC
+            """,
+            frigo_id,
+        )
+        for r in recs:
+            items.append(
+                HistoriqueReparationOut(
+                    kind="RECLAMATION",
+                    id=r["id"],
+                    date_ref=r["date_creation"],
+                    statut=r["statut"],
+                    libelle=f"Réclamation {r['reference']} ({r['priorite']})",
+                    detail=r["description"],
+                    reclamation_id=r["id"],
+                )
+            )
+        visites = await conn.fetch(
+            """
+            SELECT v.id, v.date_visite, v.commentaire
+            FROM visite_equipement v
+            JOIN affectation_equipement ae ON ae.id = v.affectation_id
+            WHERE ae.refrigerateur_id = $1
+            ORDER BY v.date_visite DESC
+            LIMIT 50
+            """,
+            frigo_id,
+        )
+        for r in visites:
+            items.append(
+                HistoriqueReparationOut(
+                    kind="VISITE",
+                    id=r["id"],
+                    date_ref=r["date_visite"],
+                    statut=None,
+                    libelle="Visite terrain",
+                    detail=r["commentaire"],
+                )
+            )
+
+    def _sort_key(x: HistoriqueReparationOut):
+        d = x.date_ref
+        if d is None:
+            return ""
+        return str(d)
+
+    items.sort(key=_sort_key, reverse=True)
+    return items
 
 
 @router.get("/refrigerateurs/{frigo_id}/qr.png")

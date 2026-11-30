@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from ..db import acquire_with_context, pool_for_profil
-from ..deps import CurrentUser, get_current_user, require_gros_or_societe, require_societe
+from ..deps import CurrentUser, get_current_user, require_gros_or_societe
 from ..schemas import (
     ActionCorrectiveCreate,
     ActionCorrectiveOut,
@@ -207,28 +207,69 @@ async def delete_audit(
 async def create_resultat(
     body: ResultatAuditCreate, user: Annotated[CurrentUser, Depends(get_current_user)]
 ):
+    """Saisie / mise à jour d'un résultat de critère (upsert par audit+critère)."""
     if not (user.est_pilotage or user.est_auditeur):
         raise HTTPException(403, "Réservé à l'auditeur ou à la société")
+    if body.resultat == "NON_CONFORME" and not body.gravite:
+        raise HTTPException(400, "Gravité obligatoire si non conforme")
+    if body.resultat != "NON_CONFORME":
+        body.gravite = None
     rid = body.id or uuid4()
     async with acquire_with_context(
-        pool_for_profil(user.profil), user_id=user.id
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        row = await conn.fetchrow(
+        # Passer en EN_COURS si encore planifié
+        await conn.execute(
             """
-            INSERT INTO resultat_audit
-              (id, audit_id, critere_id, resultat, gravite, commentaire, client_cree_le)
-            VALUES ($1,$2,$3,$4,$5,$6,$7)
-            RETURNING id, audit_id, modele_id, critere_id, resultat, gravite,
-                      commentaire, updated_at, version
+            UPDATE audit SET statut = 'EN_COURS'
+            WHERE id = $1 AND statut = 'PLANIFIE'
             """,
-            rid,
+            body.audit_id,
+        )
+        existing = await conn.fetchrow(
+            """
+            SELECT id, version FROM resultat_audit
+            WHERE audit_id = $1 AND critere_id = $2
+            """,
             body.audit_id,
             body.critere_id,
-            body.resultat,
-            body.gravite,
-            body.commentaire,
-            body.client_cree_le,
         )
+        try:
+            if existing:
+                row = await conn.fetchrow(
+                    """
+                    UPDATE resultat_audit
+                    SET resultat = $2, gravite = $3, commentaire = $4
+                    WHERE id = $1
+                    RETURNING id, audit_id, modele_id, critere_id, resultat, gravite,
+                              commentaire, updated_at, version
+                    """,
+                    existing["id"],
+                    body.resultat,
+                    body.gravite,
+                    body.commentaire,
+                )
+            else:
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO resultat_audit
+                      (id, audit_id, critere_id, resultat, gravite, commentaire, client_cree_le)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7)
+                    RETURNING id, audit_id, modele_id, critere_id, resultat, gravite,
+                              commentaire, updated_at, version
+                    """,
+                    rid,
+                    body.audit_id,
+                    body.critere_id,
+                    body.resultat,
+                    body.gravite,
+                    body.commentaire,
+                    body.client_cree_le,
+                )
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
     return ResultatAuditOut(**dict(row))
 
 
@@ -254,11 +295,16 @@ async def list_resultats(
 
 @router.post("/actions-correctives", response_model=ActionCorrectiveOut, status_code=201)
 async def create_action(
-    body: ActionCorrectiveCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+    body: ActionCorrectiveCreate, user: Annotated[CurrentUser, Depends(get_current_user)]
 ):
+    """Création : société / auditeur (pool société)."""
+    if not (user.est_pilotage or user.est_auditeur):
+        raise HTTPException(403, "Réservé à la société ou à l'auditeur")
     aid = body.id or uuid4()
     async with acquire_with_context(
-        pool_for_profil(user.profil), user_id=user.id
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         row = await conn.fetchrow(
             """
