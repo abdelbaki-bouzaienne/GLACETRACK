@@ -14,7 +14,7 @@ web/dist/
 web/tsconfig.tsbuildinfo
 *.log
 
-# Flutter
+# Flutter (app = mobile/ uniquement — ne pas flutter create à la racine)
 mobile/.dart_tool/
 mobile/.flutter-plugins
 mobile/.flutter-plugins-dependencies
@@ -24,6 +24,13 @@ mobile/.pub-cache/
 mobile/ios/Pods/
 mobile/android/.gradle/
 mobile/android/local.properties
+# Scaffold Flutter accidentel à la racine du monorepo
+/pubspec.yaml
+/pubspec.lock
+/.dart_tool/
+/.flutter-plugins
+/.flutter-plugins-dependencies
+/build/
 
 # IDE / OS
 .idea/
