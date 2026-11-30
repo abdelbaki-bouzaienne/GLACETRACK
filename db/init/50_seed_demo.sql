@@ -17,6 +17,7 @@ INSERT INTO revendeur_gros (id, code, raison_sociale, matricule_fiscal, adresse,
   ('11111111-1111-1111-1111-111111111002', 'RG-NAB-01', 'Cap Bon Froid SARL',
    '7654321/B/A/000', '8 Rue de la République, Nabeul', '+21672234567', 'info@capbonfroid.tn');
 
+-- Utilisateurs sans détaillant d'abord (FK utilisateur.revendeur_detaille_id).
 -- E-mails : renseignés par init/62_utilisateur_email.sql (colonne absente avant 62).
 INSERT INTO utilisateur (id, identifiant, nom_complet, profil, revendeur_gros_id, revendeur_detaille_id) VALUES
   ('22222222-2222-2222-2222-222222222001', 'admin',         'Administrateur Société',   'ADMIN_SOCIETE',                   NULL, NULL),
@@ -24,8 +25,7 @@ INSERT INTO utilisateur (id, identifiant, nom_complet, profil, revendeur_gros_id
   ('22222222-2222-2222-2222-222222222003', 'resp.rgtun01',  'Karim Ben Salah',           'RESPONSABLE_REVENDEUR_GROS',      '11111111-1111-1111-1111-111111111001', NULL),
   ('22222222-2222-2222-2222-222222222004', 'resp.rgnab01',  'Sami Trabelsi',             'RESPONSABLE_REVENDEUR_GROS',      '11111111-1111-1111-1111-111111111002', NULL),
   ('22222222-2222-2222-2222-222222222005', 'auditeur',      'Nadia Jebali',              'AUDITEUR',                        NULL, NULL),
-  ('22222222-2222-2222-2222-222222222006', 'technicien',    'Mohamed Khelifi',           'TECHNICIEN',                      NULL, NULL),
-  ('22222222-2222-2222-2222-222222222007', 'client.rd01',   'Ali Mejri (client)',        'RESPONSABLE_REVENDEUR_DETAILLE',  NULL, '66666666-6666-6666-6666-666666666001');
+  ('22222222-2222-2222-2222-222222222006', 'technicien',    'Mohamed Khelifi',           'TECHNICIEN',                      NULL, NULL);
 
 INSERT INTO utilisateur_auth (utilisateur_id, mot_de_passe_hash) VALUES
   ('22222222-2222-2222-2222-222222222001', 'pbkdf2_sha256$600000$427ac007a6b3ae778dbbc771bb964a02$86a525cdec1bbcb8a56f0a68a91b9a6e1f9d97f4381a752eab2d94bad77e7ba3'),
@@ -33,8 +33,7 @@ INSERT INTO utilisateur_auth (utilisateur_id, mot_de_passe_hash) VALUES
   ('22222222-2222-2222-2222-222222222003', 'pbkdf2_sha256$600000$c0cc5234d33dac0879f86863edf3f59a$2ada7c73fb61a31d1f19deff795ffad5550f23a7dea7bc6962e45eef364ea12e'),
   ('22222222-2222-2222-2222-222222222004', 'pbkdf2_sha256$600000$d822cf37ddca5d6c471ad039460ce0a7$28c4481e0baf0fd24c37b421292da13df75af08e43e8c5c7f0c4cb5164c964fb'),
   ('22222222-2222-2222-2222-222222222005', 'pbkdf2_sha256$600000$572932a3be6817fd177ec79bcc79fa0c$6035a5ae5b309e788462846f7b37a5697f5ad12a9ad86d10b000e80e1ec721c7'),
-  ('22222222-2222-2222-2222-222222222006', 'pbkdf2_sha256$600000$fad7b06bb8f34e923ee07aef2c6fec86$24af738d272436437bad5768cbadf1447b36f121cd692c8c42ae57218e60d52f'),
-  ('22222222-2222-2222-2222-222222222007', 'pbkdf2_sha256$600000$c6ded5b714e567b42b1210b0e9a8a8ef$f36652244285949d753ed00edf5821571c8fead088413bdc655aa406ee34f5fb');
+  ('22222222-2222-2222-2222-222222222006', 'pbkdf2_sha256$600000$fad7b06bb8f34e923ee07aef2c6fec86$24af738d272436437bad5768cbadf1447b36f121cd692c8c42ae57218e60d52f');
 
 -- Gouvernorats / délégations : uniquement codes INS (pas de TN-11 / TN-21).
 -- Tunis=11, Nabeul=15 ; délégations 1153/1171/1551/1566 (init/45 + 47 / 55).
@@ -87,13 +86,20 @@ INSERT INTO affectation_zone_gros (zone_id, revendeur_gros_id, periode, autorise
   ('44444444-4444-4444-4444-444444444002', '11111111-1111-1111-1111-111111111002',
    daterange(CURRENT_DATE - 365, NULL, '[)'), '22222222-2222-2222-2222-222222222001', 'Initialisation démo');
 
-INSERT INTO revendeur_detaille (id, code, raison_sociale, responsable, adresse, telephone) VALUES
+INSERT INTO revendeur_detaille (id, code, raison_sociale, responsable, adresse, telephone, revendeur_gros_id) VALUES
   ('66666666-6666-6666-6666-666666666001', 'RD-TUN-01', 'Épiceries du Centre', 'Ali Mejri',
-   '5 Rue de Marseille, Tunis', '+21698111222'),
+   '5 Rue de Marseille, Tunis', '+21698111222', '11111111-1111-1111-1111-111111111001'),
   ('66666666-6666-6666-6666-666666666002', 'RD-TUN-02', 'Superette La Marsa', 'Fatma Said',
-   'Avenue Taieb Mhiri, La Marsa', '+21698222333'),
+   'Avenue Taieb Mhiri, La Marsa', '+21698222333', '11111111-1111-1111-1111-111111111001'),
   ('66666666-6666-6666-6666-666666666003', 'RD-NAB-01', 'Commerce Cap Bon', 'Hedi Mansouri',
-   'Avenue Habib Thameur, Nabeul', '+21698333444');
+   'Avenue Habib Thameur, Nabeul', '+21698333444', '11111111-1111-1111-1111-111111111002');
+
+-- Compte détaillant après création de revendeur_detaille (FK + scope check)
+INSERT INTO utilisateur (id, identifiant, nom_complet, profil, revendeur_gros_id, revendeur_detaille_id) VALUES
+  ('22222222-2222-2222-2222-222222222007', 'client.rd01', 'Ali Mejri (client)',
+   'RESPONSABLE_REVENDEUR_DETAILLE', NULL, '66666666-6666-6666-6666-666666666001');
+INSERT INTO utilisateur_auth (utilisateur_id, mot_de_passe_hash) VALUES
+  ('22222222-2222-2222-2222-222222222007', 'pbkdf2_sha256$600000$c6ded5b714e567b42b1210b0e9a8a8ef$f36652244285949d753ed00edf5821571c8fead088413bdc655aa406ee34f5fb');
 
 INSERT INTO point_vente (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id, geom, telephone) VALUES
   ('77777777-7777-7777-7777-777777777001', 'PV-TUN-001', 'Épicerie Bourguiba',
