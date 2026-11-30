@@ -407,6 +407,31 @@ code {
   box-shadow: inset 3px 0 0 var(--sea);
 }
 
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0.45rem 0 0.2rem;
+  padding: 0.35rem 0 0.15rem;
+  border-top: 1px solid var(--line);
+}
+
+.nav-group-label {
+  margin: 0 0 0.2rem;
+  padding: 0.35rem 0.85rem 0.15rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(20, 32, 40, 0.45);
+}
+
+.nav-link-nested {
+  padding-left: 1.15rem;
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+
 .sidebar-foot {
   margin-top: auto;
   padding-top: 1rem;

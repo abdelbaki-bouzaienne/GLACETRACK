@@ -1,6 +1,37 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { navForRole, profilLabel, scopeHint } from "../auth";
+import {
+  isNavGroup,
+  navForRole,
+  profilLabel,
+  scopeHint,
+  type NavItem,
+} from "../auth";
 import { useSession } from "../session";
+
+function NavLinks({ items, nested }: { items: NavItem[]; nested?: boolean }) {
+  return (
+    <>
+      {items.map((item) => (
+        <NavLink
+          key={item.to}
+          to={item.to}
+          end={item.end}
+          className={({ isActive }) =>
+            [
+              "nav-link",
+              nested ? "nav-link-nested" : "",
+              isActive ? "active" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")
+          }
+        >
+          {item.label}
+        </NavLink>
+      ))}
+    </>
+  );
+}
 
 export function AppShell() {
   const { user, logout } = useSession();
@@ -15,18 +46,16 @@ export function AppShell() {
           <h1 className="brand">GLACETRACK</h1>
         </div>
         <nav className="sidebar-nav" aria-label="Navigation principale">
-          {nav.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                isActive ? "nav-link active" : "nav-link"
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {nav.map((entry) =>
+            isNavGroup(entry) ? (
+              <div key={entry.label} className="nav-group">
+                <p className="nav-group-label">{entry.label}</p>
+                <NavLinks items={entry.items} nested />
+              </div>
+            ) : (
+              <NavLinks key={entry.to} items={[entry]} />
+            )
+          )}
         </nav>
         <div className="sidebar-foot">
           <div className="user-chip">

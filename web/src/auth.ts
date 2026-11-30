@@ -117,8 +117,18 @@ export function scopeHint(profil: string): string {
 
 /** Matrice navigation métier — pages visibles par rôle */
 export type NavItem = { to: string; label: string; end?: boolean };
+export type NavGroup = { label: string; items: NavItem[] };
+export type NavEntry = NavItem | NavGroup;
 
-export function navForRole(profil: string): NavItem[] {
+export function isNavGroup(entry: NavEntry): entry is NavGroup {
+  return "items" in entry;
+}
+
+export function flattenNav(entries: NavEntry[]): NavItem[] {
+  return entries.flatMap((e) => (isNavGroup(e) ? e.items : [e]));
+}
+
+export function navForRole(profil: string): NavEntry[] {
   const all: Record<string, NavItem> = {
     dash: { to: "/", label: "Dashboard", end: true },
     carte: { to: "/carte", label: "Carte" },
@@ -138,6 +148,11 @@ export function navForRole(profil: string): NavItem[] {
     profil: { to: "/profil", label: "Mon profil" },
   };
 
+  const reseau: NavGroup = {
+    label: "Réseau",
+    items: [all.clients, all.pdv, all.frigos, all.aff, all.rec],
+  };
+
   switch (roleKey(profil)) {
     case "admin":
       return [all.dash, all.users, all.refs, all.config, all.profil];
@@ -145,12 +160,8 @@ export function navForRole(profil: string): NavItem[] {
       return [
         all.dash,
         all.carte,
-        all.clients,
-        all.pdv,
-        all.frigos,
-        all.aff,
-        all.rec,
         all.gros,
+        reseau,
         all.tech,
         all.interv,
         all.audits,
@@ -190,7 +201,7 @@ export function navForRole(profil: string): NavItem[] {
 }
 
 export function pathAllowed(profil: string, pathname: string): boolean {
-  const items = navForRole(profil);
+  const items = flattenNav(navForRole(profil));
   const path = pathname.replace(/\/$/, "") || "/";
   return items.some((i) => {
     const to = i.to.replace(/\/$/, "") || "/";
