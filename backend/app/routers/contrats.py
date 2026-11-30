@@ -389,6 +389,21 @@ async def add_signature(
             raise HTTPException(404, "Contrat introuvable")
         if user.est_detaille and c["revendeur_detaille_id"] != user.revendeur_detaille_id:
             raise HTTPException(403, "Contrat hors périmètre")
+        if user.est_detaille and body.partie != "REVENDEUR":
+            raise HTTPException(403, "Le détaillant ne peut signer que comme REVENDEUR")
+        existing = await conn.fetchrow(
+            """
+            SELECT id FROM contrat_signature
+            WHERE contrat_id = $1 AND partie = $2
+            """,
+            contrat_id,
+            body.partie,
+        )
+        if existing is not None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"La partie {body.partie} a déjà signé ce contrat",
+            )
         try:
             row = await conn.fetchrow(
                 """
@@ -406,5 +421,11 @@ async def add_signature(
                 body.mode_signature,
             )
         except Exception as exc:
-            raise HTTPException(400, str(exc)) from exc
+            msg = str(exc)
+            if "contrat_signature_contrat_id_partie_key" in msg:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    f"La partie {body.partie} a déjà signé ce contrat",
+                ) from exc
+            raise HTTPException(400, msg) from exc
     return ContratSignatureOut(**dict(row))
