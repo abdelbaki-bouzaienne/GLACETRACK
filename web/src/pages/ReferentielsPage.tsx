@@ -20,7 +20,6 @@ import {
   patchGouvernorat,
   patchVille,
   patchZone,
-  syncTnGeo,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
@@ -35,7 +34,6 @@ export function ReferentielsPage() {
   const [dels, setDels] = useState<Delegation[]>([]);
   const [villes, setVilles] = useState<Ville[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
   const [gouvF, setGouvF] = useState("");
@@ -303,32 +301,6 @@ export function ReferentielsPage() {
     }
   }
 
-  async function onSync(scope: "gouvernorats" | "delegations" | "imadas") {
-    setBusy(true);
-    setError(null);
-    setInfo(null);
-    try {
-      const body: { scope: string; zone_id?: string } = { scope };
-      if (scope === "imadas") {
-        const zoneActive = zones.find((z) => z.actif !== false) ?? zones[0];
-        if (!zoneActive) throw new Error("Créez d'abord une zone commerciale");
-        body.zone_id = zoneActive.id;
-      }
-      const res = await syncTnGeo(token, body);
-      const labels: Record<string, string> = {
-        gouvernorats: "Import gouvernorats INS",
-        delegations: "Import délégations INS",
-        imadas: "Création villes depuis imadas",
-      };
-      setInfo(`${labels[scope] ?? scope} : ${JSON.stringify(res)}`);
-      await reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Sync tn_geo impossible");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   if (!canAdmin) {
     return (
       <div className="page">
@@ -359,33 +331,6 @@ export function ReferentielsPage() {
           </p>
         </div>
         <div className="row-actions">
-          <button
-            type="button"
-            className="btn-text"
-            disabled={busy}
-            title="Importe / met à jour les 24 gouvernorats depuis le schéma tn_geo (référentiel INS Tunisie). N’ajoute pas de zones."
-            onClick={() => onSync("gouvernorats")}
-          >
-            Importer gouvernorats INS
-          </button>
-          <button
-            type="button"
-            className="btn-text"
-            disabled={busy}
-            title="Importe / met à jour les délégations INS depuis tn_geo vers la table délégation. À lancer après les gouvernorats."
-            onClick={() => onSync("delegations")}
-          >
-            Importer délégations INS
-          </button>
-          <button
-            type="button"
-            className="btn-text"
-            disabled={busy}
-            title="Crée les villes manquantes à partir des imadas INS (tn_geo). Les rattache à la 1ʳᵉ zone active. N’écrase pas les villes déjà présentes."
-            onClick={() => onSync("imadas")}
-          >
-            Créer villes depuis imadas
-          </button>
           <button type="button" className="btn-primary" onClick={openCreate}>
             Nouveau
           </button>
@@ -393,7 +338,6 @@ export function ReferentielsPage() {
       </header>
 
       {error && <div className="error banner">{error}</div>}
-      {info && <div className="banner muted">{info}</div>}
 
       <div className="tab-bar" role="tablist">
         {tabs.map((t) => (
