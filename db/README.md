@@ -27,6 +27,8 @@ Schéma PostgreSQL 16 + PostGIS v2.1, fourni **tel quel** (ne pas le réécrire)
 | `init/58_supprimer_zone.sql` | Soft-delete zone (`supprimer_zone`) : ferme affectations puis `actif=false` |
 | `init/59_affecter_ville_zone.sql` | Réaffectation immédiate ville ↔ zone (`affecter_ville_zone`) |
 | `init/60_purge_zones_test_et_supprimer_zone.sql` | Soft-delete/purge zone + suppression zones test |
+| `init/61_affectation_livraison_confirm_execute.sql` | Confirmé / exécuté livraison affectation (gros) |
+| `init/62_utilisateur_email.sql` | Colonne `utilisateur.email` + seed démo |
 
 ## Initialisation manuelle
 

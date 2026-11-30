@@ -6,6 +6,7 @@ import { useSession } from "../session";
 export function ProfilPage() {
   const { token, user, setSession } = useSession();
   const [nom, setNom] = useState(user?.nom_complet ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -16,6 +17,7 @@ export function ProfilPage() {
     fetchMe(token)
       .then((u) => {
         setNom(u.nom_complet);
+        setEmail(u.email ?? "");
         setSession(token, u);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Erreur profil"));
@@ -31,10 +33,16 @@ export function ProfilPage() {
     }
     setBusy(true);
     try {
-      const body: { nom_complet?: string; mot_de_passe?: string } = {};
+      const body: {
+        nom_complet?: string;
+        email?: string | null;
+        mot_de_passe?: string;
+      } = {};
       if (nom.trim() && nom.trim() !== user?.nom_complet) body.nom_complet = nom.trim();
+      const nextEmail = email.trim();
+      if (nextEmail !== (user?.email ?? "")) body.email = nextEmail || null;
       if (password) body.mot_de_passe = password;
-      if (!body.nom_complet && !body.mot_de_passe) {
+      if (!body.nom_complet && body.email === undefined && !body.mot_de_passe) {
         setError("Aucune modification");
         return;
       }
@@ -56,7 +64,9 @@ export function ProfilPage() {
         <div>
           <p className="eyebrow">Compte</p>
           <h2>Mon profil</h2>
-          <p className="lede">Afficher et modifier vos informations personnelles.</p>
+          <p className="lede">
+            Informations personnelles et e-mail pour les digests / alertes.
+          </p>
         </div>
       </header>
       {error && <div className="error banner">{error}</div>}
@@ -81,6 +91,16 @@ export function ProfilPage() {
         <label>
           Nom complet
           <input required value={nom} onChange={(e) => setNom(e.target.value)} />
+        </label>
+        <label>
+          E-mail
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="prenom.nom@exemple.tn"
+            autoComplete="email"
+          />
         </label>
         <label>
           Nouveau mot de passe

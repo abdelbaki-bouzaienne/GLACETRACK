@@ -11,6 +11,9 @@ from ..security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+_USER_COLS = """id, identifiant, nom_complet, email, profil, revendeur_gros_id,
+                revendeur_detaille_id, actif"""
+
 
 @router.post("/login", response_model=TokenResponse)
 async def login(body: LoginRequest) -> TokenResponse:
@@ -18,8 +21,9 @@ async def login(body: LoginRequest) -> TokenResponse:
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT u.id, u.identifiant, u.nom_complet, u.profil, u.revendeur_gros_id,
-                   u.revendeur_detaille_id, u.actif, a.mot_de_passe_hash
+            SELECT u.id, u.identifiant, u.nom_complet, u.email, u.profil,
+                   u.revendeur_gros_id, u.revendeur_detaille_id, u.actif,
+                   a.mot_de_passe_hash
             FROM utilisateur u
             JOIN utilisateur_auth a ON a.utilisateur_id = u.id
             WHERE u.identifiant = $1
@@ -38,17 +42,11 @@ async def login(body: LoginRequest) -> TokenResponse:
         revendeur_gros_id=row["revendeur_gros_id"],
         revendeur_detaille_id=row["revendeur_detaille_id"],
     )
+    data = dict(row)
+    data.pop("mot_de_passe_hash", None)
     return TokenResponse(
         access_token=token,
-        utilisateur=UtilisateurOut(
-            id=row["id"],
-            identifiant=row["identifiant"],
-            nom_complet=row["nom_complet"],
-            profil=row["profil"],
-            revendeur_gros_id=row["revendeur_gros_id"],
-            revendeur_detaille_id=row["revendeur_detaille_id"],
-            actif=row["actif"],
-        ),
+        utilisateur=UtilisateurOut(**data),
     )
 
 
@@ -59,11 +57,7 @@ async def me(user: Annotated[CurrentUser, Depends(get_current_user)]) -> Utilisa
         pool, user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
         row = await conn.fetchrow(
-            """
-            SELECT id, identifiant, nom_complet, profil, revendeur_gros_id,
-                   revendeur_detaille_id, actif
-            FROM utilisateur WHERE id = $1
-            """,
+            f"SELECT {_USER_COLS} FROM utilisateur WHERE id = $1",
             user.id,
         )
     if row is None:
@@ -75,8 +69,8 @@ async def me(user: Annotated[CurrentUser, Depends(get_current_user)]) -> Utilisa
 async def update_me(
     body: ProfilUpdate, user: Annotated[CurrentUser, Depends(get_current_user)]
 ) -> UtilisateurOut:
-    """Chaque utilisateur peut modifier son propre profil (nom, mot de passe)."""
-    if body.nom_complet is None and not body.mot_de_passe:
+    """Chaque utilisateur peut modifier son propre profil (nom, e-mail, mot de passe)."""
+    if body.nom_complet is None and body.email is None and not body.mot_de_passe:
         raise HTTPException(400, "Aucune modification")
     # Pool admin : contourne RLS pour self-service (vérif JWT = soi-même)
     async with admin_pool().acquire() as conn:
@@ -86,6 +80,13 @@ async def update_me(
                     "UPDATE utilisateur SET nom_complet = $2 WHERE id = $1",
                     user.id,
                     body.nom_complet.strip(),
+                )
+            if body.email is not None:
+                email = body.email.strip() or None
+                await conn.execute(
+                    "UPDATE utilisateur SET email = $2 WHERE id = $1",
+                    user.id,
+                    email,
                 )
             if body.mot_de_passe:
                 await conn.execute(
@@ -99,11 +100,7 @@ async def update_me(
                     hash_password(body.mot_de_passe),
                 )
             row = await conn.fetchrow(
-                """
-                SELECT id, identifiant, nom_complet, profil, revendeur_gros_id,
-                       revendeur_detaille_id, actif
-                FROM utilisateur WHERE id = $1
-                """,
+                f"SELECT {_USER_COLS} FROM utilisateur WHERE id = $1",
                 user.id,
             )
     if row is None:

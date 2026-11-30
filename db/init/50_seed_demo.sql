@@ -17,6 +17,7 @@ INSERT INTO revendeur_gros (id, code, raison_sociale, matricule_fiscal, adresse,
   ('11111111-1111-1111-1111-111111111002', 'RG-NAB-01', 'Cap Bon Froid SARL',
    '7654321/B/A/000', '8 Rue de la République, Nabeul', '+21672234567', 'info@capbonfroid.tn');
 
+-- E-mails : renseignés par init/62_utilisateur_email.sql (colonne absente avant 62).
 INSERT INTO utilisateur (id, identifiant, nom_complet, profil, revendeur_gros_id, revendeur_detaille_id) VALUES
   ('22222222-2222-2222-2222-222222222001', 'admin',         'Administrateur Société',   'ADMIN_SOCIETE',                   NULL, NULL),
   ('22222222-2222-2222-2222-222222222002', 'resp.societe',  'Responsable Réseau',        'RESPONSABLE_SOCIETE',             NULL, NULL),

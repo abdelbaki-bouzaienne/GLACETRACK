@@ -80,6 +80,10 @@ export function ConfigPage() {
             Stockage fichiers pilote : répertoire local <code>UPLOAD_DIR</code> (MinIO
             hors v1). Auth JWT custom (Keycloak hors v1).
           </p>
+          <p className="muted">
+            E-mails / digests : socle optionnel via <code>MAIL_ENABLED</code> + SMTP
+            (stub journalisé si désactivé). Voir doc digests automatiques.
+          </p>
         </section>
       </div>
     </div>

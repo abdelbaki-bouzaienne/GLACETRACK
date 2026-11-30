@@ -28,6 +28,15 @@ class Settings(BaseSettings):
         "http://localhost:8080,http://127.0.0.1:8080"
     )
 
+    # E-mail optionnel (digests / alertes). Désactivé par défaut → stub log.
+    mail_enabled: bool = False
+    mail_from: str = "noreply@glacetrack.local"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_tls: bool = True
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

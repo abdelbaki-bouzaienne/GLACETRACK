@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Annotated
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -12,6 +12,9 @@ from ..security import hash_password
 
 router = APIRouter(prefix="/utilisateurs", tags=["utilisateurs"])
 
+_USER_COLS = """id, identifiant, nom_complet, email, profil, revendeur_gros_id,
+                revendeur_detaille_id, actif"""
+
 
 @router.get("", response_model=list[UtilisateurOut])
 async def list_utilisateurs(user: Annotated[CurrentUser, Depends(get_current_user)]):
@@ -21,11 +24,7 @@ async def list_utilisateurs(user: Annotated[CurrentUser, Depends(get_current_use
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         rows = await conn.fetch(
-            """
-            SELECT id, identifiant, nom_complet, profil, revendeur_gros_id,
-                   revendeur_detaille_id, actif
-            FROM utilisateur ORDER BY identifiant
-            """
+            f"SELECT {_USER_COLS} FROM utilisateur ORDER BY identifiant"
         )
     return [UtilisateurOut(**dict(r)) for r in rows]
 
@@ -40,19 +39,21 @@ async def create_utilisateur(
             403, "Le responsable société ne peut créer que des comptes technicien"
         )
     uid = uuid4()
+    email = (body.email or "").strip() or None
     async with acquire_with_context(societe_pool(), user_id=user.id) as conn:
         try:
             row = await conn.fetchrow(
-                """
+                f"""
                 INSERT INTO utilisateur
-                  (id, identifiant, nom_complet, profil, revendeur_gros_id, revendeur_detaille_id)
-                VALUES ($1,$2,$3,$4,$5,$6)
-                RETURNING id, identifiant, nom_complet, profil, revendeur_gros_id,
-                          revendeur_detaille_id, actif
+                  (id, identifiant, nom_complet, email, profil,
+                   revendeur_gros_id, revendeur_detaille_id)
+                VALUES ($1,$2,$3,$4,$5,$6,$7)
+                RETURNING {_USER_COLS}
                 """,
                 uid,
                 body.identifiant,
                 body.nom_complet,
+                email,
                 body.profil,
                 body.revendeur_gros_id,
                 body.revendeur_detaille_id,
@@ -76,8 +77,6 @@ async def update_utilisateur(
     body: UtilisateurUpdate,
     user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
-    from uuid import UUID
-
     uid = UUID(user_id)
     # Pilotage société : tout compte ; sinon uniquement soi-même
     if not user.est_pilotage and uid != user.id:
@@ -107,6 +106,10 @@ async def update_utilisateur(
         if "nom_complet" in data:
             fields.append(f"nom_complet = ${n}")
             args.append(data["nom_complet"])
+            n += 1
+        if "email" in data:
+            fields.append(f"email = ${n}")
+            args.append((data["email"] or "").strip() or None)
             n += 1
         if "profil" in data:
             if not user.est_admin:
@@ -148,11 +151,7 @@ async def update_utilisateur(
                 hash_password(body.mot_de_passe),
             )
         row = await conn.fetchrow(
-            """
-            SELECT id, identifiant, nom_complet, profil, revendeur_gros_id,
-                   revendeur_detaille_id, actif
-            FROM utilisateur WHERE id = $1
-            """,
+            f"SELECT {_USER_COLS} FROM utilisateur WHERE id = $1",
             uid,
         )
     return UtilisateurOut(**dict(row))
@@ -162,8 +161,6 @@ async def update_utilisateur(
 async def delete_utilisateur(
     user_id: str, user: Annotated[CurrentUser, Depends(require_societe)]
 ):
-    from uuid import UUID
-
     uid = UUID(user_id)
     if uid == user.id:
         raise HTTPException(400, "Impossible de supprimer son propre compte")

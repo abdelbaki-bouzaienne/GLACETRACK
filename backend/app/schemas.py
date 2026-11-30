@@ -27,6 +27,7 @@ class UtilisateurOut(OrmModel):
     id: UUID
     identifiant: str
     nom_complet: str
+    email: str | None = None
     profil: str
     revendeur_gros_id: UUID | None = None
     revendeur_detaille_id: UUID | None = None
@@ -38,12 +39,14 @@ class UtilisateurCreate(BaseModel):
     nom_complet: str
     profil: str
     mot_de_passe: str
+    email: str | None = None
     revendeur_gros_id: UUID | None = None
     revendeur_detaille_id: UUID | None = None
 
 
 class UtilisateurUpdate(BaseModel):
     nom_complet: str | None = None
+    email: str | None = None
     profil: str | None = None
     actif: bool | None = None
     mot_de_passe: str | None = None
@@ -220,6 +223,7 @@ class ProfilUpdate(BaseModel):
     """Mise à jour du profil de l'utilisateur connecté."""
 
     nom_complet: str | None = None
+    email: str | None = None
     mot_de_passe: str | None = None
 
 

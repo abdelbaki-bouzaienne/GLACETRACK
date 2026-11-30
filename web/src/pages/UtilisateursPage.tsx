@@ -29,6 +29,7 @@ export function UtilisateursPage() {
   const [form, setForm] = useState({
     identifiant: "",
     nom_complet: "",
+    email: "",
     profil: "TECHNICIEN",
     mot_de_passe: "",
     revendeur_gros_id: "",
@@ -60,7 +61,7 @@ export function UtilisateursPage() {
       if (actifF === "1" && !actif) return false;
       if (actifF === "0" && actif) return false;
       if (!needle) return true;
-      return [r.identifiant, r.nom_complet, r.profil]
+      return [r.identifiant, r.nom_complet, r.email, r.profil]
         .join(" ")
         .toLowerCase()
         .includes(needle);
@@ -72,6 +73,7 @@ export function UtilisateursPage() {
     setForm({
       identifiant: "",
       nom_complet: "",
+      email: "",
       profil: "TECHNICIEN",
       mot_de_passe: "",
       revendeur_gros_id: "",
@@ -86,6 +88,7 @@ export function UtilisateursPage() {
     setForm({
       identifiant: r.identifiant,
       nom_complet: r.nom_complet,
+      email: r.email ?? "",
       profil: r.profil,
       mot_de_passe: "",
       revendeur_gros_id: r.revendeur_gros_id ?? "",
@@ -103,6 +106,7 @@ export function UtilisateursPage() {
       if (editing) {
         const body: Record<string, unknown> = {
           nom_complet: form.nom_complet,
+          email: form.email.trim() || null,
           profil: form.profil,
           actif: form.actif,
           revendeur_gros_id: form.revendeur_gros_id || null,
@@ -114,6 +118,7 @@ export function UtilisateursPage() {
         await createUtilisateur(token, {
           identifiant: form.identifiant,
           nom_complet: form.nom_complet,
+          email: form.email.trim() || null,
           profil: form.profil,
           mot_de_passe: form.mot_de_passe,
           revendeur_gros_id: form.revendeur_gros_id || null,
@@ -169,7 +174,7 @@ export function UtilisateursPage() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Identifiant, nom…"
+            placeholder="Identifiant, nom, e-mail…"
           />
         </FilterField>
         <FilterField label="Profil">
@@ -197,6 +202,7 @@ export function UtilisateursPage() {
             <tr>
               <th>Identifiant</th>
               <th>Nom</th>
+              <th>E-mail</th>
               <th>Profil</th>
               <th>Actif</th>
               <th />
@@ -207,6 +213,7 @@ export function UtilisateursPage() {
               <tr key={r.id}>
                 <td className="mono">{r.identifiant}</td>
                 <td>{r.nom_complet}</td>
+                <td>{r.email || "—"}</td>
                 <td>{profilLabel(r.profil)}</td>
                 <td>{r.actif === false ? "Non" : "Oui"}</td>
                 <td className="row-actions">
@@ -252,6 +259,15 @@ export function UtilisateursPage() {
                 required
                 value={form.nom_complet}
                 onChange={(e) => setForm({ ...form, nom_complet: e.target.value })}
+              />
+            </label>
+            <label>
+              E-mail
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="prenom.nom@exemple.tn"
               />
             </label>
             <label>

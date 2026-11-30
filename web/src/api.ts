@@ -11,6 +11,7 @@ export type Utilisateur = {
   id: string;
   identifiant: string;
   nom_complet: string;
+  email?: string | null;
   profil: string;
   revendeur_gros_id?: string | null;
   revendeur_detaille_id?: string | null;
@@ -684,7 +685,7 @@ export async function fetchMe(token: string): Promise<Utilisateur> {
 
 export async function patchMe(
   token: string,
-  body: { nom_complet?: string; mot_de_passe?: string }
+  body: { nom_complet?: string; email?: string | null; mot_de_passe?: string }
 ): Promise<Utilisateur> {
   return apiFetch("/api/auth/me", token, {
     method: "PATCH",
