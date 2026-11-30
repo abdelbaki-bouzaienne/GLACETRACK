@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glacetrack/models/session_user.dart';
+import 'package:glacetrack/widgets/pdv_pin.dart';
 
 void main() {
   test('SessionUser role helpers', () {
@@ -35,5 +36,14 @@ void main() {
     expect(gros.estGros, isTrue);
     expect(gros.roleLabel, 'Revendeur gros');
     expect(gros.displayName, 'Resp Tunis');
+  });
+
+  test('types de point de vente', () {
+    expect(pdvTypeSpec('EPICERIE').label, 'Épicerie');
+    expect(pdvTypeSpec('SUPERETTE').label, 'Superette');
+    expect(pdvTypeSpec('SUPERMARCHE').label, 'Supermarché');
+    expect(pdvTypeSpec('GRANDE_SURFACE').label, 'Grande surface');
+    expect(pdvTypeSpec('inconnu').code, 'AUTRE');
+    expect(pdvTypes, hasLength(5));
   });
 }

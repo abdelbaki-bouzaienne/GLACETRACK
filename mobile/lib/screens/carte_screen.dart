@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../api/client.dart';
 import '../db/local_store.dart';
+import '../widgets/pdv_pin.dart';
 
 /// Carte du parc. Même source que le web : `GET /api/carte/points-vente`.
 class CarteScreen extends StatefulWidget {
@@ -42,6 +43,7 @@ class _CarteScreenState extends State<CarteScreen> {
       'code': p['code']?.toString() ?? '',
       'nom': p['nom']?.toString() ?? '',
       'adresse': p['adresse']?.toString() ?? '',
+      'type': p['type_point_vente']?.toString() ?? 'AUTRE',
       'lat': (p['lat'] as num).toDouble(),
       'lon': (p['lon'] as num).toDouble(),
       'frigos': frigos,
@@ -96,12 +98,6 @@ class _CarteScreenState extends State<CarteScreen> {
     });
   }
 
-  Color _color(Map<String, dynamic> p) {
-    if (((p['nb_panne'] as num?)?.toInt() ?? 0) > 0) return const Color(0xFFB42318);
-    if (((p['nb_maint'] as num?)?.toInt() ?? 0) > 0) return const Color(0xFFB54708);
-    return const Color(0xFF067647);
-  }
-
   void _open(Map<String, dynamic> p) {
     final frigos = (p['frigos'] as List).cast<Map<String, String>>();
     showModalBottomSheet<void>(
@@ -117,6 +113,13 @@ class _CarteScreenState extends State<CarteScreen> {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               Text(p['code'] as String? ?? ''),
+              Text(
+                pdvTypeSpec(p['type'] as String?).label,
+                style: TextStyle(
+                  color: pdvTypeSpec(p['type'] as String?).color,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               if ((p['adresse'] as String).isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -195,15 +198,23 @@ class _CarteScreenState extends State<CarteScreen> {
             child: Row(
               children: [
                 Text(
-                  '${_points.length} point${_points.length > 1 ? 's' : ''}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  '${_points.length}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                const Spacer(),
-                _dot(const Color(0xFF067647), 'OK'),
                 const SizedBox(width: 8),
-                _dot(const Color(0xFFB54708), 'Maint.'),
-                const SizedBox(width: 8),
-                _dot(const Color(0xFFB42318), 'Panne'),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final spec in pdvTypes) ...[
+                          _dot(spec.color, spec.label),
+                          const SizedBox(width: 10),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -225,15 +236,15 @@ class _CarteScreenState extends State<CarteScreen> {
                   for (final p in _points)
                     Marker(
                       point: LatLng(p['lat'] as double, p['lon'] as double),
-                      width: 44,
+                      width: 36,
                       height: 44,
+                      alignment: Alignment.topCenter,
                       child: GestureDetector(
                         onTap: () => _open(p),
-                        child: Icon(
-                          Icons.location_on,
-                          color: _color(p),
-                          size: 40,
-                          shadows: const [Shadow(blurRadius: 4, color: Colors.black26)],
+                        child: PdvPin(
+                          type: p['type'] as String?,
+                          panne: ((p['nb_panne'] as num?)?.toInt() ?? 0) > 0,
+                          maintenance: ((p['nb_maint'] as num?)?.toInt() ?? 0) > 0,
                         ),
                       ),
                     ),

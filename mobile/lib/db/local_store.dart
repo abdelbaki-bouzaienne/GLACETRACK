@@ -375,6 +375,9 @@ class LocalStore {
       payload['code'] = p['code'] ?? payload['code'] ?? '';
       payload['nom'] = p['nom'] ?? payload['nom'] ?? '';
       if (p['adresse'] != null) payload['adresse'] = p['adresse'];
+      if (p['type_point_vente'] != null) {
+        payload['type_point_vente'] = p['type_point_vente'];
+      }
       payload['lat'] = p['lat'];
       payload['lon'] = p['lon'];
       await upsertPointVente(payload);
@@ -423,6 +426,7 @@ class LocalStore {
         'code': pv['code'],
         'nom': pv['nom'],
         'adresse': payload['adresse']?.toString() ?? '',
+        'type': payload['type_point_vente']?.toString() ?? 'AUTRE',
         'lat': lat,
         'lon': lon,
         'frigos': fr,
