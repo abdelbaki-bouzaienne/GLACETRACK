@@ -4,6 +4,7 @@ import {
   PointVente,
   Reclamation,
   Refrigerateur,
+  cloturerReclamation,
   createReclamation,
   fetchAffectations,
   fetchPointsVente,
@@ -15,9 +16,17 @@ import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
 export function ReclamationsPage() {
-  const { token, canCreateReclamation, canValiderReclamation, estDetaille } = useSession();
+  const {
+    token,
+    canCreateReclamation,
+    canValiderReclamation,
+    canWriteSociete,
+    estDetaille,
+    estGros,
+  } = useSession();
   const canCreate = canCreateReclamation;
   const canValider = canValiderReclamation;
+  const canCloturer = canWriteSociete || estGros;
   const [rows, setRows] = useState<Reclamation[]>([]);
   const [affs, setAffs] = useState<Affectation[]>([]);
   const [frigos, setFrigos] = useState<Refrigerateur[]>([]);
@@ -102,6 +111,24 @@ export function ReclamationsPage() {
     }
   }
 
+  async function onCloturer(r: Reclamation) {
+    if (!canCloturer) return;
+    if (
+      !confirm(
+        `Clôturer ${r.reference} ? (${r.nb_interventions ?? 0} intervention(s), ` +
+          `${r.nb_interventions_ouvertes ?? 0} ouverte(s))`
+      )
+    ) {
+      return;
+    }
+    try {
+      await cloturerReclamation(token, r.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Clôture impossible");
+    }
+  }
+
   return (
     <div className="page">
       <header className="page-head">
@@ -111,7 +138,7 @@ export function ReclamationsPage() {
           <p className="lede">
             {estDetaille
               ? "Déclarez une panne sur vos frigos — validation par le revendeur gros."
-              : "Élaboration détaillant → validation gros → notification société."}
+              : "0, 1 ou N interventions possibles ; clôture seulement si toutes sont closes."}
           </p>
         </div>
         {canCreate && (
@@ -168,6 +195,7 @@ export function ReclamationsPage() {
               <th>Affectation</th>
               <th>Priorité</th>
               <th>Statut</th>
+              <th>Interventions</th>
               <th>Description</th>
               <th />
             </tr>
@@ -181,13 +209,34 @@ export function ReclamationsPage() {
                   <span className={`prio prio-${r.priorite}`}>{r.priorite}</span>
                 </td>
                 <td>{r.statut}</td>
-                <td className="clamp">{r.description}</td>
                 <td>
+                  {r.nb_interventions ?? 0}
+                  {(r.nb_interventions_ouvertes ?? 0) > 0 && (
+                    <span className="muted"> ({r.nb_interventions_ouvertes} ouv.)</span>
+                  )}
+                </td>
+                <td className="clamp">{r.description}</td>
+                <td className="row-actions">
                   {canValider && r.statut === "OUVERTE" && (
                     <button type="button" className="btn-link" onClick={() => onValider(r)}>
                       Valider → société
                     </button>
                   )}
+                  {canCloturer &&
+                    r.statut !== "CLOTUREE" &&
+                    r.statut !== "RESOLUE" &&
+                    r.peut_cloturer !== false && (
+                      <button type="button" className="btn-link" onClick={() => onCloturer(r)}>
+                        Clôturer
+                      </button>
+                    )}
+                  {canCloturer &&
+                    r.statut !== "CLOTUREE" &&
+                    r.peut_cloturer === false && (
+                      <span className="muted" title="Interventions encore ouvertes">
+                        Clôture bloquée
+                      </span>
+                    )}
                 </td>
               </tr>
             ))}

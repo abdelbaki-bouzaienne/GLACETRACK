@@ -94,6 +94,26 @@ async def create_visite(
     return _visite(row)
 
 
+REC_SELECT = """
+SELECT r.id, r.reference, r.affectation_id, r.declaree_par, r.date_creation,
+       r.description, r.priorite, r.statut, r.date_resolution, r.updated_at, r.version,
+       COALESCE((
+         SELECT COUNT(*) FROM intervention i WHERE i.reclamation_id = r.id
+       ), 0)::int AS nb_interventions,
+       COALESCE((
+         SELECT COUNT(*) FROM intervention i
+         WHERE i.reclamation_id = r.id
+           AND i.statut NOT IN ('REALISEE', 'ANNULEE')
+       ), 0)::int AS nb_interventions_ouvertes,
+       peut_cloturer_reclamation(r.id) AS peut_cloturer
+FROM reclamation r
+"""
+
+
+def _rec_out(row) -> ReclamationOut:
+    return ReclamationOut(**dict(row))
+
+
 @router.get("/reclamations", response_model=list[ReclamationOut])
 async def list_reclamations(user: Annotated[CurrentUser, Depends(get_current_user)]):
     async with acquire_with_context(
@@ -103,11 +123,8 @@ async def list_reclamations(user: Annotated[CurrentUser, Depends(get_current_use
     ) as conn:
         if user.est_detaille and user.revendeur_detaille_id:
             rows = await conn.fetch(
-                """
-                SELECT r.id, r.reference, r.affectation_id, r.declaree_par, r.date_creation,
-                       r.description, r.priorite, r.statut, r.date_resolution,
-                       r.updated_at, r.version
-                FROM reclamation r
+                REC_SELECT
+                + """
                 JOIN affectation_equipement ae ON ae.id = r.affectation_id
                 JOIN point_vente pv ON pv.id = ae.point_vente_id
                 WHERE pv.revendeur_detaille_id = $1 OR r.declaree_par = $2
@@ -117,14 +134,8 @@ async def list_reclamations(user: Annotated[CurrentUser, Depends(get_current_use
                 user.id,
             )
         else:
-            rows = await conn.fetch(
-                """
-                SELECT id, reference, affectation_id, declaree_par, date_creation, description,
-                       priorite, statut, date_resolution, updated_at, version
-                FROM reclamation ORDER BY date_creation DESC
-                """
-            )
-    return [ReclamationOut(**dict(r)) for r in rows]
+            rows = await conn.fetch(REC_SELECT + " ORDER BY r.date_creation DESC")
+    return [_rec_out(r) for r in rows]
 
 
 @router.post("/reclamations", response_model=ReclamationOut, status_code=201)
@@ -152,17 +163,10 @@ async def create_reclamation(
             body.priorite,
             body.client_cree_le,
         )
-        row = await conn.fetchrow(
-            """
-            SELECT id, reference, affectation_id, declaree_par, date_creation, description,
-                   priorite, statut, date_resolution, updated_at, version
-            FROM reclamation WHERE id = $1
-            """,
-            rid,
-        )
+        row = await conn.fetchrow(REC_SELECT + " WHERE r.id = $1", rid)
     if row is None:
         raise HTTPException(400, "Réclamation non créée (périmètre ou conflit)")
-    return ReclamationOut(**dict(row))
+    return _rec_out(row)
 
 
 @router.patch("/reclamations/{rec_id}", response_model=ReclamationOut)
@@ -195,18 +199,44 @@ async def update_reclamation(
                 n += 1
         if not fields:
             raise HTTPException(400, "Aucune modification")
-        await conn.execute(
-            f"UPDATE reclamation SET {', '.join(fields)} WHERE id = $1", *args
-        )
-        row = await conn.fetchrow(
-            """
-            SELECT id, reference, affectation_id, declaree_par, date_creation, description,
-                   priorite, statut, date_resolution, updated_at, version
-            FROM reclamation WHERE id = $1
-            """,
-            rec_id,
-        )
-    return ReclamationOut(**dict(row))
+        try:
+            await conn.execute(
+                f"UPDATE reclamation SET {', '.join(fields)} WHERE id = $1", *args
+            )
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
+        row = await conn.fetchrow(REC_SELECT + " WHERE r.id = $1", rec_id)
+    return _rec_out(row)
+
+
+@router.post("/reclamations/{rec_id}/cloturer", response_model=ReclamationOut)
+async def cloturer_reclamation_api(
+    rec_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+):
+    """Clôture si 0 intervention ou si toutes sont REALISEE/ANNULEE."""
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        try:
+            row = await conn.fetchrow(
+                """
+                SELECT r.id, r.reference, r.affectation_id, r.declaree_par, r.date_creation,
+                       r.description, r.priorite, r.statut, r.date_resolution,
+                       r.updated_at, r.version,
+                       COALESCE((SELECT COUNT(*) FROM intervention i WHERE i.reclamation_id = r.id), 0)::int
+                         AS nb_interventions,
+                       0::int AS nb_interventions_ouvertes,
+                       TRUE AS peut_cloturer
+                FROM cloturer_reclamation($1::uuid) r
+                """,
+                rec_id,
+            )
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
+    return _rec_out(row)
 
 
 @router.post("/reclamations/{rec_id}/valider", response_model=ReclamationOut)
@@ -238,19 +268,15 @@ async def valider_reclamation(
             if "périmètre" in msg.lower() or "réservée" in msg.lower():
                 raise HTTPException(status.HTTP_403_FORBIDDEN, msg) from exc
             raise HTTPException(400, msg) from exc
-    return ReclamationOut(
-        id=row["id"],
-        reference=row["reference"],
-        affectation_id=row["affectation_id"],
-        declaree_par=row["declaree_par"],
-        date_creation=row["date_creation"],
-        description=row["description"],
-        priorite=row["priorite"],
-        statut=row["statut"],
-        date_resolution=row["date_resolution"],
-        updated_at=row["updated_at"],
-        version=row["version"],
-    )
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn2:
+        full = await conn2.fetchrow(REC_SELECT + " WHERE r.id = $1", rec_id)
+    if full is None:
+        raise HTTPException(500, "Réclamation validée mais relecture impossible")
+    return _rec_out(full)
 
 
 @router.get("/interventions", response_model=list[InterventionOut])

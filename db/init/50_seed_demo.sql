@@ -184,7 +184,7 @@ INSERT INTO reclamation (id, reference, affectation_id, declaree_par, descriptio
    'Compresseur bruyant, température insuffisante (déclaré par le détaillant)', 'HAUTE', 'OUVERTE'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbb002', 'R-DET-20261115-0002',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa010', '22222222-2222-2222-2222-222222222003',
-   'Fuite d''eau sous le meuble froid — signalement client détaillant', 'NORMALE', 'OUVERTE');
+   'Fuite d''eau sous le meuble froid — signalement client détaillant', 'NORMALE', 'EN_COURS');
 
 INSERT INTO modele_audit (id, code, nom, description) VALUES
   ('cccccccc-cccc-cccc-cccc-ccccccccc001', 'AUD-STD', 'Audit standard point de vente',
@@ -208,20 +208,41 @@ INSERT INTO audit (id, reference, modele_id, point_vente_id, auditeur_id, date_p
    'cccccccc-cccc-cccc-cccc-ccccccccc001', '77777777-7777-7777-7777-777777777002',
    '22222222-2222-2222-2222-222222222005', CURRENT_DATE - 5, NOW() - INTERVAL '5 days', 'TERMINE');
 
+-- 0 / 1 / N interventions par réclamation (règle Walid) :
+-- R-DET-20261101-0001 → 0 intervention (clôturable)
+-- R-DET-20261115-0002 → 2 interventions ouvertes (clôture bloquée)
 INSERT INTO intervention (id, reclamation_id, affectation_id, technicien_id, type_intervention, date_planifiee, statut)
 VALUES
-  ('dddddddd-dddd-dddd-dddd-ddddddddd101', NULL,
+  ('dddddddd-dddd-dddd-dddd-ddddddddd101', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbb002',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa010', '22222222-2222-2222-2222-222222222006',
    'CORRECTIVE', CURRENT_DATE + 1, 'PLANIFIEE'),
   ('dddddddd-dddd-dddd-dddd-ddddddddd102', NULL,
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa001', '22222222-2222-2222-2222-222222222006',
-   'PREVENTIVE', CURRENT_DATE - 2, 'EN_COURS');
+   'PREVENTIVE', CURRENT_DATE - 2, 'EN_COURS'),
+  ('dddddddd-dddd-dddd-dddd-ddddddddd103', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbb002',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaa010', '22222222-2222-2222-2222-222222222006',
+   'CORRECTIVE', CURRENT_DATE, 'EN_COURS');
 
 INSERT INTO contrat (id, reference, type_contrat, revendeur_gros_id, date_signature, date_fin, statut) VALUES
   ('dddddddd-dddd-dddd-dddd-ddddddddd001', 'CTR-RG-TUN-2024', 'REVENDEUR_GROS',
    '11111111-1111-1111-1111-111111111001', '2024-01-15', '2026-12-31', 'ACTIF'),
   ('dddddddd-dddd-dddd-dddd-ddddddddd002', 'CTR-RG-NAB-2024', 'REVENDEUR_GROS',
    '11111111-1111-1111-1111-111111111002', '2024-02-01', '2026-12-31', 'ACTIF');
+
+-- Contrats d'engagement : responsable PdV / détaillant s'engage pour les frigos
+INSERT INTO contrat (id, reference, type_contrat, revendeur_detaille_id, date_signature, date_fin, statut) VALUES
+  ('dddddddd-dddd-dddd-dddd-ddddddddd011', 'ENG-RD-TUN-01-2024', 'EQUIPEMENT',
+   '66666666-6666-6666-6666-666666666001', '2024-03-01', '2026-12-31', 'ACTIF'),
+  ('dddddddd-dddd-dddd-dddd-ddddddddd012', 'ENG-RD-TUN-02-2024', 'EQUIPEMENT',
+   '66666666-6666-6666-6666-666666666002', '2024-04-10', '2026-12-31', 'ACTIF'),
+  ('dddddddd-dddd-dddd-dddd-ddddddddd013', 'ENG-RD-NAB-01-2024', 'EQUIPEMENT',
+   '66666666-6666-6666-6666-666666666003', NULL, NULL, 'BROUILLON');
+
+INSERT INTO contrat_signature (id, contrat_id, partie, signataire_nom, fonction, signe_le, mode_signature) VALUES
+  ('dddddddd-dddd-dddd-dddd-ddddddddd021', 'dddddddd-dddd-dddd-dddd-ddddddddd011',
+   'REVENDEUR', 'Ali Mejri', 'Responsable PdV', '2024-03-01 10:00:00+01', 'PAPIER_SCANNE'),
+  ('dddddddd-dddd-dddd-dddd-ddddddddd022', 'dddddddd-dddd-dddd-dddd-ddddddddd011',
+   'SOCIETE', 'Administrateur Société', 'Admin', '2024-03-01 11:00:00+01', 'ELECTRONIQUE');
 
 INSERT INTO appareil (id, code, utilisateur_id, libelle, plateforme, version_appli) VALUES
   ('eeeeeeee-eeee-eeee-eeee-eeeeeeeee001', 'A001',

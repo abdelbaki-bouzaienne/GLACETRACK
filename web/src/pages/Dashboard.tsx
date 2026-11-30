@@ -43,7 +43,7 @@ export function DashboardPage() {
         } else {
           tasks.push(Promise.resolve([]));
         }
-        if (estPilotage || estAuditeur) {
+        if (estPilotage || estAuditeur || estGros) {
           tasks.push(fetchAudits(token).catch(() => []));
         } else {
           tasks.push(Promise.resolve([]));
@@ -276,7 +276,7 @@ export function DashboardPage() {
           </section>
         )}
 
-        {(estPilotage || estAuditeur) && (
+        {(estPilotage || estAuditeur || estGros) && (
           <section className="panel-block">
             <header className="block-head">
               <h3>Audits</h3>

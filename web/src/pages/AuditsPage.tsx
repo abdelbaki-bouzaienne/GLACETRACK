@@ -1,29 +1,68 @@
-import { useEffect, useMemo, useState } from "react";
-import { Audit, PointVente, fetchAudits, fetchPointsVente } from "../api";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  Audit,
+  ModeleAudit,
+  PointVente,
+  Utilisateur,
+  createAudit,
+  deleteAudit,
+  fetchAudits,
+  fetchModelesAudit,
+  fetchPointsVente,
+  fetchUtilisateurs,
+  patchAudit,
+} from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { useSession } from "../session";
 
 export function AuditsPage() {
-  const { token, estAuditeur, canWriteSociete } = useSession();
+  const { token, estAuditeur, canWriteSociete, canWriteReseau, estGros } = useSession();
+  const canPlan = canWriteSociete || estGros;
   const [rows, setRows] = useState<Audit[]>([]);
   const [pdvs, setPdvs] = useState<PointVente[]>([]);
+  const [modeles, setModeles] = useState<ModeleAudit[]>([]);
+  const [auditeurs, setAuditeurs] = useState<Utilisateur[]>([]);
   const [q, setQ] = useState("");
   const [statutF, setStatutF] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Audit | null>(null);
+  const [form, setForm] = useState({
+    reference: "",
+    modele_id: "",
+    point_vente_id: "",
+    auditeur_id: "",
+    date_planifiee: new Date().toISOString().slice(0, 10),
+    statut: "PLANIFIE",
+    commentaire: "",
+  });
+
+  async function reload() {
+    const [a, p, m] = await Promise.all([
+      fetchAudits(token),
+      fetchPointsVente(token),
+      fetchModelesAudit(token),
+    ]);
+    setRows(a);
+    setPdvs(p);
+    setModeles(m);
+    if (canPlan) {
+      const u = await fetchUtilisateurs(token);
+      setAuditeurs(u.filter((x) => x.profil === "AUDITEUR"));
+    }
+  }
 
   useEffect(() => {
-    Promise.all([fetchAudits(token), fetchPointsVente(token)])
-      .then(([a, p]) => {
-        setRows(a);
-        setPdvs(p);
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : "Erreur"));
+    reload().catch((e) => setError(e instanceof Error ? e.message : "Erreur"));
   }, [token]);
 
   const pdvNom = (id: string) => {
     const p = pdvs.find((x) => x.id === id);
     return p ? `${p.code} — ${p.nom}` : id.slice(0, 8);
   };
+  const auditeurNom = (id: string) =>
+    auditeurs.find((a) => a.id === id)?.nom_complet ?? id.slice(0, 8);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -36,18 +75,103 @@ export function AuditsPage() {
     });
   }, [rows, q, statutF, pdvs]);
 
+  function openCreate() {
+    setEditing(null);
+    setForm({
+      reference: `AUD-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-001`,
+      modele_id: modeles[0]?.id ?? "",
+      point_vente_id: "",
+      auditeur_id: "",
+      date_planifiee: new Date().toISOString().slice(0, 10),
+      statut: "PLANIFIE",
+      commentaire: "",
+    });
+    setOpen(true);
+  }
+
+  function openEdit(r: Audit) {
+    setEditing(r);
+    setForm({
+      reference: r.reference,
+      modele_id: r.modele_id,
+      point_vente_id: r.point_vente_id,
+      auditeur_id: r.auditeur_id,
+      date_planifiee: r.date_planifiee,
+      statut: r.statut,
+      commentaire: r.commentaire ?? "",
+    });
+    setOpen(true);
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      if (editing) {
+        const body: Record<string, unknown> = {
+          version: editing.version,
+          statut: form.statut,
+          commentaire: form.commentaire || null,
+        };
+        if (canPlan) {
+          body.date_planifiee = form.date_planifiee;
+          body.auditeur_id = form.auditeur_id;
+          body.point_vente_id = form.point_vente_id;
+        }
+        if (form.statut === "TERMINE") {
+          body.date_realisation = new Date().toISOString();
+        }
+        await patchAudit(token, editing.id, body);
+      } else {
+        await createAudit(token, {
+          reference: form.reference,
+          modele_id: form.modele_id,
+          point_vente_id: form.point_vente_id,
+          auditeur_id: form.auditeur_id,
+          date_planifiee: form.date_planifiee,
+        });
+      }
+      setOpen(false);
+      setEditing(null);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Enregistrement impossible");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDelete(r: Audit) {
+    if (!canPlan) return;
+    if (!confirm(`Supprimer l'audit planifié ${r.reference} ?`)) return;
+    try {
+      await deleteAudit(token, r.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Suppression impossible");
+    }
+  }
+
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">{estAuditeur ? "Terrain" : "Société"}</p>
+          <p className="eyebrow">
+            {estAuditeur ? "Terrain" : estGros ? "Réseau" : "Société"}
+          </p>
           <h2>Audits</h2>
           <p className="lede">
-            {estAuditeur
-              ? "Vos missions d'audit points de vente."
-              : "Audits planifiés sur le réseau (vue pilotage)."}
+            {canPlan
+              ? "Planification des audits PdV par le revendeur gros (ou la société)."
+              : "Vos missions d'audit points de vente."}
           </p>
         </div>
+        {canPlan && (
+          <button type="button" className="btn-primary" onClick={openCreate}>
+            Planifier un audit
+          </button>
+        )}
       </header>
       {error && <div className="error banner">{error}</div>}
       <FilterBar resultCount={filtered.length} resultLabel="audits">
@@ -72,7 +196,8 @@ export function AuditsPage() {
               <th>Point de vente</th>
               <th>Planifié</th>
               <th>Statut</th>
-              {canWriteSociete && <th>Auditeur</th>}
+              {(canPlan || canWriteReseau) && <th>Auditeur</th>}
+              {(canPlan || estAuditeur) && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -82,13 +207,144 @@ export function AuditsPage() {
                 <td>{pdvNom(r.point_vente_id)}</td>
                 <td>{r.date_planifiee}</td>
                 <td>{r.statut}</td>
-                {canWriteSociete && <td className="mono">{r.auditeur_id.slice(0, 8)}…</td>}
+                {(canPlan || canWriteReseau) && (
+                  <td>{auditeurNom(r.auditeur_id)}</td>
+                )}
+                {(canPlan || estAuditeur) && (
+                  <td className="row-actions">
+                    <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                      Modifier
+                    </button>
+                    {canPlan && r.statut === "PLANIFIE" && (
+                      <button
+                        type="button"
+                        className="btn-link danger"
+                        onClick={() => onDelete(r)}
+                      >
+                        Supprimer
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
         {filtered.length === 0 && <p className="empty-hint padded">Aucun audit.</p>}
       </div>
+
+      {open && (
+        <div className="drawer-backdrop" onClick={() => setOpen(false)}>
+          <form className="drawer glass" onClick={(e) => e.stopPropagation()} onSubmit={onSubmit}>
+            <header className="drawer-head">
+              <h3>{editing ? "Modifier l'audit" : "Planifier un audit"}</h3>
+              <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+                Fermer
+              </button>
+            </header>
+            {!editing && (
+              <>
+                <label>
+                  Référence
+                  <input
+                    required
+                    value={form.reference}
+                    onChange={(e) => setForm({ ...form, reference: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Modèle
+                  <select
+                    required
+                    value={form.modele_id}
+                    onChange={(e) => setForm({ ...form, modele_id: e.target.value })}
+                  >
+                    <option value="">Choisir…</option>
+                    {modeles.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.code} — {m.nom}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+            {(canPlan || !editing) && (
+              <>
+                <label>
+                  Point de vente
+                  <select
+                    required
+                    value={form.point_vente_id}
+                    onChange={(e) => setForm({ ...form, point_vente_id: e.target.value })}
+                    disabled={Boolean(editing) && !canPlan}
+                  >
+                    <option value="">Choisir…</option>
+                    {pdvs.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code} — {p.nom}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Auditeur
+                  <select
+                    required
+                    value={form.auditeur_id}
+                    onChange={(e) => setForm({ ...form, auditeur_id: e.target.value })}
+                    disabled={Boolean(editing) && !canPlan}
+                  >
+                    <option value="">Choisir…</option>
+                    {auditeurs.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.nom_complet}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Date planifiée
+                  <input
+                    type="date"
+                    required
+                    value={form.date_planifiee}
+                    onChange={(e) => setForm({ ...form, date_planifiee: e.target.value })}
+                    disabled={Boolean(editing) && !canPlan}
+                  />
+                </label>
+              </>
+            )}
+            {editing && (
+              <>
+                <label>
+                  Statut
+                  <select
+                    value={form.statut}
+                    onChange={(e) => setForm({ ...form, statut: e.target.value })}
+                  >
+                    <option value="PLANIFIE">Planifié</option>
+                    <option value="EN_COURS">En cours</option>
+                    <option value="TERMINE">Terminé</option>
+                    <option value="ANNULE">Annulé</option>
+                  </select>
+                </label>
+                <label>
+                  Commentaire
+                  <textarea
+                    rows={3}
+                    value={form.commentaire}
+                    onChange={(e) => setForm({ ...form, commentaire: e.target.value })}
+                  />
+                </label>
+              </>
+            )}
+            <button type="submit" className="btn-primary" disabled={busy}>
+              {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Planifier"}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

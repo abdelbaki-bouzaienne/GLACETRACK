@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from ..db import acquire_with_context, pool_for_profil
-from ..deps import CurrentUser, get_current_user, require_societe
+from ..deps import CurrentUser, get_current_user, require_gros_or_societe, require_societe
 from ..schemas import (
     ActionCorrectiveCreate,
     ActionCorrectiveOut,
@@ -21,6 +21,10 @@ from ..schemas import (
 )
 
 router = APIRouter(tags=["audits"])
+
+
+def _audit_row(row) -> AuditOut:
+    return AuditOut(**dict(row))
 
 
 @router.get("/modeles-audit", response_model=list[ModeleAuditOut])
@@ -80,55 +84,81 @@ async def list_audits(user: Annotated[CurrentUser, Depends(get_current_user)]):
                 FROM audit ORDER BY date_planifiee DESC
                 """
             )
-    return [AuditOut(**dict(r)) for r in rows]
+    return [_audit_row(r) for r in rows]
 
 
 @router.post("/audits", response_model=AuditOut, status_code=201)
 async def create_audit(
-    body: AuditCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+    body: AuditCreate,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
 ):
+    """Planification d'audit : revendeur gros (périmètre) ou pilotage société."""
     aid = body.id or uuid4()
     async with acquire_with_context(
-        pool_for_profil(user.profil), user_id=user.id
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        row = await conn.fetchrow(
-            """
-            INSERT INTO audit
-              (id, reference, modele_id, point_vente_id, auditeur_id, date_planifiee)
-            VALUES ($1,$2,$3,$4,$5,$6)
-            RETURNING id, reference, modele_id, point_vente_id, auditeur_id,
-                      date_planifiee, date_realisation, statut, commentaire, updated_at, version
-            """,
-            aid,
-            body.reference,
-            body.modele_id,
-            body.point_vente_id,
-            body.auditeur_id,
-            body.date_planifiee,
-        )
-    return AuditOut(**dict(row))
+        try:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO audit
+                  (id, reference, modele_id, point_vente_id, auditeur_id, date_planifiee)
+                VALUES ($1,$2,$3,$4,$5,$6)
+                RETURNING id, reference, modele_id, point_vente_id, auditeur_id,
+                          date_planifiee, date_realisation, statut, commentaire, updated_at, version
+                """,
+                aid,
+                body.reference,
+                body.modele_id,
+                body.point_vente_id,
+                body.auditeur_id,
+                body.date_planifiee,
+            )
+        except Exception as exc:
+            raise HTTPException(400, f"Planification impossible : {exc}") from exc
+    return _audit_row(row)
 
 
 @router.patch("/audits/{audit_id}", response_model=AuditOut)
 async def update_audit(
     audit_id: UUID,
     body: AuditUpdate,
-    user: Annotated[CurrentUser, Depends(require_societe)],
+    user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
+    """Gros/société replanifient ; auditeur met à jour l'exécution."""
+    if not (user.est_pilotage or user.est_gros or user.est_auditeur):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Accès refusé")
     async with acquire_with_context(
-        pool_for_profil(user.profil), user_id=user.id
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        cur = await conn.fetchrow("SELECT version FROM audit WHERE id = $1", audit_id)
+        cur = await conn.fetchrow(
+            "SELECT version, auditeur_id FROM audit WHERE id = $1", audit_id
+        )
         if cur is None:
             raise HTTPException(404, "Audit introuvable")
+        if user.est_auditeur and cur["auditeur_id"] != user.id:
+            raise HTTPException(403, "Audit non assigné à cet auditeur")
         if cur["version"] != body.version:
             raise HTTPException(status.HTTP_409_CONFLICT, "Conflit de version")
-        fields, args, n = [], [audit_id], 2
-        for col, val in [
+
+        allowed = [
             ("statut", body.statut),
             ("commentaire", body.commentaire),
             ("date_realisation", body.date_realisation),
-        ]:
+        ]
+        if user.est_pilotage or user.est_gros:
+            allowed.extend(
+                [
+                    ("date_planifiee", body.date_planifiee),
+                    ("auditeur_id", body.auditeur_id),
+                    ("point_vente_id", body.point_vente_id),
+                ]
+            )
+        fields, args, n = [], [audit_id], 2
+        for col, val in allowed:
             if val is not None:
                 fields.append(f"{col} = ${n}")
                 args.append(val)
@@ -149,13 +179,36 @@ async def update_audit(
             """,
             audit_id,
         )
-    return AuditOut(**dict(row))
+    return _audit_row(row)
+
+
+@router.delete("/audits/{audit_id}", status_code=204)
+async def delete_audit(
+    audit_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_gros_or_societe)],
+):
+    async with acquire_with_context(
+        pool_for_profil(user.profil),
+        user_id=user.id,
+        revendeur_gros_id=user.revendeur_gros_id,
+    ) as conn:
+        try:
+            row = await conn.fetchrow(
+                "DELETE FROM audit WHERE id = $1 AND statut = 'PLANIFIE' RETURNING id",
+                audit_id,
+            )
+        except Exception as exc:
+            raise HTTPException(409, f"Suppression impossible : {exc}") from exc
+        if row is None:
+            raise HTTPException(404, "Audit introuvable ou déjà démarré")
 
 
 @router.post("/resultats-audit", response_model=ResultatAuditOut, status_code=201)
 async def create_resultat(
-    body: ResultatAuditCreate, user: Annotated[CurrentUser, Depends(require_societe)]
+    body: ResultatAuditCreate, user: Annotated[CurrentUser, Depends(get_current_user)]
 ):
+    if not (user.est_pilotage or user.est_auditeur):
+        raise HTTPException(403, "Réservé à l'auditeur ou à la société")
     rid = body.id or uuid4()
     async with acquire_with_context(
         pool_for_profil(user.profil), user_id=user.id

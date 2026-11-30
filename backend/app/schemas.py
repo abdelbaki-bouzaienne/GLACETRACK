@@ -306,6 +306,9 @@ class ReclamationOut(OrmModel):
     date_resolution: datetime | None = None
     updated_at: datetime | None = None
     version: int = 1
+    nb_interventions: int = 0
+    nb_interventions_ouvertes: int = 0
+    peut_cloturer: bool = True
 
 
 class ReclamationUpdate(BaseModel):
@@ -399,6 +402,9 @@ class AuditUpdate(BaseModel):
     statut: str | None = None
     commentaire: str | None = None
     date_realisation: datetime | None = None
+    date_planifiee: date | None = None
+    auditeur_id: UUID | None = None
+    point_vente_id: UUID | None = None
     version: int
 
 
@@ -467,6 +473,14 @@ class ContratCreate(BaseModel):
     statut: str = "BROUILLON"
 
 
+class ContratUpdate(BaseModel):
+    type_contrat: str | None = None
+    date_signature: date | None = None
+    date_fin: date | None = None
+    statut: str | None = None
+    version: int
+
+
 class ContratOut(OrmModel):
     id: UUID
     reference: str
@@ -479,6 +493,25 @@ class ContratOut(OrmModel):
     document_id: UUID | None = None
     updated_at: datetime | None = None
     version: int = 1
+
+
+class ContratSignatureCreate(BaseModel):
+    partie: str
+    signataire_nom: str
+    fonction: str | None = None
+    mode_signature: str = "PAPIER_SCANNE"
+    signe_le: datetime | None = None
+
+
+class ContratSignatureOut(OrmModel):
+    id: UUID
+    contrat_id: UUID
+    partie: str
+    signataire_nom: str
+    fonction: str | None = None
+    signe_le: datetime
+    mode_signature: str
+    document_id: UUID | None = None
 
 
 # ---- Sync ----

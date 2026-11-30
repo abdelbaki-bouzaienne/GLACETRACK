@@ -5,6 +5,7 @@ import { AffectationsPage } from "./pages/AffectationsPage";
 import { AuditsPage } from "./pages/AuditsPage";
 import { CartePage } from "./pages/CartePage";
 import { ClientsPage } from "./pages/ClientsPage";
+import { ContratsPage } from "./pages/ContratsPage";
 import { DashboardPage } from "./pages/Dashboard";
 import { FrigosPage } from "./pages/FrigosPage";
 import { InterventionsPage } from "./pages/InterventionsPage";
@@ -107,6 +108,14 @@ function PrivateRoutes() {
           element={
             <RoleRoute>
               <AuditsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="contrats"
+          element={
+            <RoleRoute>
+              <ContratsPage />
             </RoleRoute>
           }
         />

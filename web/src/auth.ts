@@ -115,6 +115,7 @@ export function navForRole(profil: string): NavItem[] {
     tech: { to: "/techniciens", label: "Techniciens" },
     interv: { to: "/interventions", label: "Interventions" },
     audits: { to: "/audits", label: "Audits" },
+    contrats: { to: "/contrats", label: "Contrats" },
     profil: { to: "/profil", label: "Mon profil" },
   };
 
@@ -132,6 +133,7 @@ export function navForRole(profil: string): NavItem[] {
         all.tech,
         all.interv,
         all.audits,
+        all.contrats,
         all.profil,
       ];
     case "gros":
@@ -143,10 +145,20 @@ export function navForRole(profil: string): NavItem[] {
         all.frigos,
         all.aff,
         all.rec,
+        all.audits,
+        all.contrats,
         all.profil,
       ];
     case "detaille":
-      return [all.dash, all.carte, all.pdv, all.frigos, all.rec, all.profil];
+      return [
+        all.dash,
+        all.carte,
+        all.pdv,
+        all.frigos,
+        all.rec,
+        all.contrats,
+        all.profil,
+      ];
     case "technicien":
       return [all.dash, all.carte, all.interv, all.profil];
     case "auditeur":

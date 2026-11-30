@@ -31,6 +31,28 @@ export type Audit = {
   version: number;
 };
 
+export type ModeleAudit = {
+  id: string;
+  code: string;
+  nom: string;
+  description?: string | null;
+  actif: boolean;
+};
+
+export type Contrat = {
+  id: string;
+  reference: string;
+  type_contrat: string;
+  revendeur_gros_id?: string | null;
+  revendeur_detaille_id?: string | null;
+  date_signature?: string | null;
+  date_fin?: string | null;
+  statut: string;
+  document_id?: string | null;
+  updated_at?: string | null;
+  version: number;
+};
+
 export type CarteFrigo = {
   refrigerateur_id: string;
   numero_serie: string;
@@ -196,6 +218,9 @@ export type Reclamation = {
   date_resolution?: string | null;
   updated_at?: string | null;
   version: number;
+  nb_interventions?: number;
+  nb_interventions_ouvertes?: number;
+  peut_cloturer?: boolean;
 };
 
 function apiUrl(path: string): string {
@@ -507,6 +532,68 @@ export async function fetchReclamations(token: string): Promise<Reclamation[]> {
 
 export async function fetchAudits(token: string): Promise<Audit[]> {
   return apiFetch("/api/audits", token);
+}
+
+export async function fetchModelesAudit(token: string): Promise<ModeleAudit[]> {
+  return apiFetch("/api/modeles-audit", token);
+}
+
+export async function createAudit(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Audit> {
+  return apiFetch("/api/audits", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function patchAudit(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<Audit> {
+  return apiFetch(`/api/audits/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteAudit(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/audits/${id}`, token, { method: "DELETE" });
+}
+
+export async function cloturerReclamation(token: string, id: string): Promise<Reclamation> {
+  return apiFetch(`/api/reclamations/${id}/cloturer`, token, { method: "POST" });
+}
+
+export async function fetchContrats(token: string): Promise<Contrat[]> {
+  return apiFetch("/api/contrats", token);
+}
+
+export async function createContrat(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Contrat> {
+  return apiFetch("/api/contrats", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function patchContrat(
+  token: string,
+  id: string,
+  body: Record<string, unknown>
+): Promise<Contrat> {
+  return apiFetch(`/api/contrats/${id}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteContrat(token: string, id: string): Promise<void> {
+  return apiFetch(`/api/contrats/${id}`, token, { method: "DELETE" });
 }
 
 export async function createReclamation(
