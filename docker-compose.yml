@@ -30,6 +30,7 @@ services:
       - ./db/init/56_dedupe_gouvernorats_tunis_nabeul.sql:/docker-entrypoint-initdb.d/56_dedupe_gouvernorats_tunis_nabeul.sql:ro
       - ./db/init/57_zones_sept_regions.sql:/docker-entrypoint-initdb.d/57_zones_sept_regions.sql:ro
       - ./db/init/58_supprimer_zone.sql:/docker-entrypoint-initdb.d/58_supprimer_zone.sql:ro
+      - ./db/init/59_affecter_ville_zone.sql:/docker-entrypoint-initdb.d/59_affecter_ville_zone.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d glacetrack"]
       interval: 5s

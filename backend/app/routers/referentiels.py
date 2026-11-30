@@ -117,16 +117,33 @@ async def update_zone(
     data = body.model_dump(exclude_unset=True)
     if not data:
         raise HTTPException(400, "Aucune modification")
+    ville_ids = data.pop("ville_ids", None)
     async with acquire_with_context(_pool(user), user_id=user.id) as conn:
         cur = await conn.fetchrow("SELECT id FROM zone WHERE id = $1", zone_id)
         if cur is None:
             raise HTTPException(404, "Zone introuvable")
-        fields, args, n = [], [zone_id], 2
-        for col, val in data.items():
-            fields.append(f"{col} = ${n}")
-            args.append(val)
-            n += 1
-        await conn.execute(f"UPDATE zone SET {', '.join(fields)} WHERE id = $1", *args)
+        if data:
+            fields, args, n = [], [zone_id], 2
+            for col, val in data.items():
+                fields.append(f"{col} = ${n}")
+                args.append(val)
+                n += 1
+            await conn.execute(
+                f"UPDATE zone SET {', '.join(fields)} WHERE id = $1", *args
+            )
+        if ville_ids is not None:
+            for vid in ville_ids:
+                try:
+                    await conn.execute(
+                        "SELECT affecter_ville_zone($1, $2, $3)",
+                        vid,
+                        zone_id,
+                        "Réaffectation zone (admin référentiels)",
+                    )
+                except Exception as exc:
+                    raise HTTPException(
+                        400, f"Réaffectation ville {vid} impossible : {exc}"
+                    ) from exc
         row = await conn.fetchrow(
             "SELECT id, code, nom, description, actif FROM zone WHERE id = $1", zone_id
         )
@@ -137,17 +154,26 @@ async def update_zone(
 async def delete_zone(
     zone_id: UUID, user: Annotated[CurrentUser, Depends(require_admin)]
 ):
-    """Suppression logique : ferme les affectations ouvertes puis actif=false."""
+    """Suppression logique : ferme les affectations ouvertes puis actif=false.
+    Jamais de hard DELETE (FK affectation_ville_zone / affectation_zone_gros).
+    """
     async with acquire_with_context(_pool(user), user_id=user.id) as conn:
-        cur = await conn.fetchrow("SELECT id, actif FROM zone WHERE id = $1", zone_id)
+        cur = await conn.fetchrow("SELECT id FROM zone WHERE id = $1", zone_id)
         if cur is None:
             raise HTTPException(404, "Zone introuvable")
         try:
             await conn.execute("SELECT supprimer_zone($1)", zone_id)
         except Exception as exc:
-            raise HTTPException(
-                409, f"Suppression impossible : {exc}"
-            ) from exc
+            msg = str(exc).lower()
+            # Dernier recours si migration 58 absente : désactiver sans toucher aux FK
+            if "supprimer_zone" in msg or "does not exist" in msg:
+                await conn.execute(
+                    "UPDATE zone SET actif = FALSE WHERE id = $1", zone_id
+                )
+            else:
+                raise HTTPException(
+                    409, f"Suppression impossible : {exc}"
+                ) from exc
 
 
 @router.get("/gouvernorats", response_model=list[GouvernoratOut])
@@ -386,20 +412,35 @@ async def update_ville(
     data = body.model_dump(exclude_unset=True)
     if not data:
         raise HTTPException(400, "Aucune modification")
+    zone_id = data.pop("zone_id", None)
+    motif = data.pop("motif", None) or "Réaffectation zone (admin référentiels)"
     async with acquire_with_context(_pool(user), user_id=user.id) as conn:
         if await conn.fetchrow("SELECT id FROM ville WHERE id = $1", ville_id) is None:
             raise HTTPException(404, "Ville introuvable")
-        fields, args, n = [], [ville_id], 2
-        for col, val in data.items():
-            fields.append(f"{col} = ${n}")
-            args.append(val.strip() if isinstance(val, str) else val)
-            n += 1
-        try:
-            await conn.execute(
-                f"UPDATE ville SET {', '.join(fields)} WHERE id = $1", *args
-            )
-        except Exception as exc:
-            raise HTTPException(400, f"Mise à jour impossible : {exc}") from exc
+        if data:
+            fields, args, n = [], [ville_id], 2
+            for col, val in data.items():
+                fields.append(f"{col} = ${n}")
+                args.append(val.strip() if isinstance(val, str) else val)
+                n += 1
+            try:
+                await conn.execute(
+                    f"UPDATE ville SET {', '.join(fields)} WHERE id = $1", *args
+                )
+            except Exception as exc:
+                raise HTTPException(400, f"Mise à jour impossible : {exc}") from exc
+        if zone_id is not None:
+            try:
+                await conn.execute(
+                    "SELECT affecter_ville_zone($1, $2, $3)",
+                    ville_id,
+                    zone_id,
+                    motif,
+                )
+            except Exception as exc:
+                raise HTTPException(
+                    400, f"Réaffectation zone impossible : {exc}"
+                ) from exc
         row = await conn.fetchrow(
             """
             SELECT v.id, v.code, v.nom, v.delegation_id, zone_de_ville(v.id) AS zone_id

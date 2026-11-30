@@ -49,8 +49,15 @@ export function ReferentielsPage() {
     gouvernorat_id: "",
     delegation_id: "",
     zone_id: "",
+    ville_ids: [] as string[],
+    villeFilter: "",
     actif: true,
   });
+
+  const zonesActives = useMemo(
+    () => zones.filter((z) => z.actif !== false),
+    [zones]
+  );
 
   async function reload() {
     const [z, g, d, v] = await Promise.all([
@@ -122,7 +129,9 @@ export function ReferentielsPage() {
       description: "",
       gouvernorat_id: gouvF || "",
       delegation_id: delF || "",
-      zone_id: zones[0]?.id ?? "",
+      zone_id: zonesActives[0]?.id ?? zones[0]?.id ?? "",
+      ville_ids: [],
+      villeFilter: "",
       actif: true,
     });
     setEditingId(null);
@@ -158,11 +167,14 @@ export function ReferentielsPage() {
       nom: r.nom,
       delegation_id: r.delegation_id,
       zone_id: r.zone_id ?? "",
+      ville_ids: [],
+      villeFilter: "",
     }));
     setOpen(true);
   }
 
   function openEditZone(r: Zone) {
+    const ids = villes.filter((v) => v.zone_id === r.id).map((v) => v.id);
     setEditingId(r.id);
     setForm((f) => ({
       ...f,
@@ -170,6 +182,8 @@ export function ReferentielsPage() {
       nom: r.nom,
       description: r.description ?? "",
       actif: r.actif !== false,
+      ville_ids: ids,
+      villeFilter: "",
     }));
     setOpen(true);
   }
@@ -208,6 +222,8 @@ export function ReferentielsPage() {
             code: form.code,
             nom: form.nom,
             delegation_id: form.delegation_id,
+            zone_id: form.zone_id || null,
+            motif: "Réaffectation zone (admin référentiels)",
           });
         } else {
           await createVille(token, {
@@ -224,6 +240,7 @@ export function ReferentielsPage() {
             nom: form.nom,
             description: form.description || null,
             actif: form.actif,
+            ville_ids: form.ville_ids,
           });
         } else {
           await createZone(token, {
@@ -612,23 +629,31 @@ export function ReferentielsPage() {
                     ))}
                   </select>
                 </label>
-                {!editingId && (
-                  <label>
-                    Zone commerciale initiale
-                    <select
-                      required
-                      value={form.zone_id}
-                      onChange={(e) => setForm({ ...form, zone_id: e.target.value })}
-                    >
-                      <option value="">Choisir…</option>
-                      {zones.map((z) => (
-                        <option key={z.id} value={z.id}>
-                          {z.code} — {z.nom}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
+                <label>
+                  Zone commerciale
+                  <select
+                    required
+                    value={form.zone_id}
+                    onChange={(e) => setForm({ ...form, zone_id: e.target.value })}
+                  >
+                    <option value="">Choisir…</option>
+                    {zonesActives.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.code} — {z.nom}
+                      </option>
+                    ))}
+                    {/* garder la zone actuelle même si inactive */}
+                    {form.zone_id &&
+                      !zonesActives.some((z) => z.id === form.zone_id) &&
+                      zones
+                        .filter((z) => z.id === form.zone_id)
+                        .map((z) => (
+                          <option key={z.id} value={z.id}>
+                            {z.code} — {z.nom} (inactive)
+                          </option>
+                        ))}
+                  </select>
+                </label>
               </>
             )}
             {tab === "zones" && (
@@ -641,14 +666,77 @@ export function ReferentielsPage() {
                   />
                 </label>
                 {editingId && (
-                  <label className="check-row">
-                    <input
-                      type="checkbox"
-                      checked={form.actif}
-                      onChange={(e) => setForm({ ...form, actif: e.target.checked })}
-                    />
-                    Zone active
-                  </label>
+                  <>
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={form.actif}
+                        onChange={(e) => setForm({ ...form, actif: e.target.checked })}
+                      />
+                      Zone active
+                    </label>
+                    <label>
+                      Villes de la zone ({form.ville_ids.length} sélectionnée
+                      {form.ville_ids.length > 1 ? "s" : ""})
+                      <input
+                        type="search"
+                        placeholder="Filtrer code / nom…"
+                        value={form.villeFilter}
+                        onChange={(e) =>
+                          setForm({ ...form, villeFilter: e.target.value })
+                        }
+                      />
+                      <select
+                        multiple
+                        size={10}
+                        value={form.ville_ids}
+                        onChange={(e) => {
+                          const options = Array.from(e.target.options);
+                          const visibleIds = new Set(
+                            options.map((o) => o.value)
+                          );
+                          const selectedVisible = Array.from(
+                            e.target.selectedOptions,
+                            (o) => o.value
+                          );
+                          const keptHidden = form.ville_ids.filter(
+                            (id) => !visibleIds.has(id)
+                          );
+                          setForm({
+                            ...form,
+                            ville_ids: [...keptHidden, ...selectedVisible],
+                          });
+                        }}
+                      >
+                        {(() => {
+                          const needle = form.villeFilter.trim().toLowerCase();
+                          const matched = villes.filter((v) => {
+                            if (!needle) {
+                              return (
+                                form.ville_ids.includes(v.id) ||
+                                villes.indexOf(v) < 80
+                              );
+                            }
+                            return `${v.code} ${v.nom}`
+                              .toLowerCase()
+                              .includes(needle);
+                          });
+                          return matched.slice(0, 300).map((v) => (
+                            <option key={v.id} value={v.id}>
+                              {v.code} — {v.nom}
+                              {v.zone_id && v.zone_id !== editingId
+                                ? ` (${zoneNom(v.zone_id)})`
+                                : ""}
+                            </option>
+                          ));
+                        })()}
+                      </select>
+                      <span className="muted">
+                        Ctrl/Cmd+clic pour (dé)sélectionner. Les villes cochées sont
+                        réaffectées à cette zone à l’enregistrement.
+                      </span>
+                    </label>
+                  </>
                 )}
               </>
             )}

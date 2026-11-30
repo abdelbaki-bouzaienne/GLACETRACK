@@ -70,6 +70,8 @@ class ZoneUpdate(BaseModel):
     nom: str | None = None
     description: str | None = None
     actif: bool | None = None
+    # Réaffecte ces villes vers la zone (via affectation_ville_zone)
+    ville_ids: list[UUID] | None = None
 
 
 class VilleOut(OrmModel):
@@ -93,6 +95,8 @@ class VilleUpdate(BaseModel):
     code: str | None = None
     nom: str | None = None
     delegation_id: UUID | None = None
+    zone_id: UUID | None = None
+    motif: str | None = None
 
 
 class GouvernoratOut(OrmModel):
