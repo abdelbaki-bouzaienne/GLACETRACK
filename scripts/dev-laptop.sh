@@ -9,7 +9,7 @@
 #   ./scripts/dev-laptop.sh --device <id> --api-base http://192.168.1.20:8001
 #
 # Prérequis laptop :
-#   - Docker Desktop (ou Engine + Compose v2)
+#   - Docker + Compose (`docker compose` v2 OU `docker-compose` v1)
 #   - Pour le mobile : Flutter 3.22+ + Android Studio / Xcode
 set -euo pipefail
 
@@ -21,6 +21,8 @@ NO_BUILD=0
 DEVICE=""
 API_BASE=""
 API_PORT=8001
+# Rempli après détection : tableau bash ex. (docker compose) ou (docker-compose)
+COMPOSE=()
 
 usage() {
   sed -n '2,14p' "$0" | sed 's/^# \?//'
@@ -47,16 +49,32 @@ need() {
   command -v "$1" >/dev/null 2>&1 || die "Commande requise introuvable : $1"
 }
 
-# --- Prérequis Docker ---
+compose() {
+  "${COMPOSE[@]}" "$@"
+}
+
+# --- Prérequis Docker / Compose ---
 need docker
-docker compose version >/dev/null 2>&1 || die "Docker Compose v2 requis (docker compose)"
+if docker compose version >/dev/null 2>&1; then
+  COMPOSE=(docker compose)
+  ok "Compose : docker compose (plugin v2)"
+elif command -v docker-compose >/dev/null 2>&1; then
+  COMPOSE=(docker-compose)
+  ok "Compose : docker-compose (binaire classique)"
+else
+  die "Ni « docker compose » ni « docker-compose » trouvé.
+Installe Docker Desktop, ou :
+  sudo apt install docker-compose-plugin
+  # ou
+  sudo apt install docker-compose"
+fi
 
 # --- Stack DB / API / web ---
 log "Démarrage Docker Compose (db + api + web)"
 if [[ "$NO_BUILD" -eq 1 ]]; then
-  docker compose up -d
+  compose up -d
 else
-  docker compose up -d --build
+  compose up -d --build
 fi
 
 log "Attente santé API sur http://127.0.0.1:${API_PORT}/health"
@@ -69,7 +87,7 @@ for i in $(seq 1 60); do
     warn "API pas joignable sur :${API_PORT}"
     warn "Si un autre process occupe 8001 : sudo lsof -i :8001  puis arrête-le,"
     warn "ou laisse un uvicorn local et ignore le conteneur api."
-    docker compose ps || true
+    compose ps || true
     die "Timeout API"
   fi
   sleep 2
