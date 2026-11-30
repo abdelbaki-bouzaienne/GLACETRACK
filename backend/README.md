@@ -14,6 +14,18 @@
 
 **Non exposé en v1** : commandes, livraisons, stock, portail détaillant.
 
+## Digests e-mail (cron)
+
+```bash
+PYTHONPATH=. python -m app.digests --list
+PYTHONPATH=. python -m app.digests --daily --dry-run
+PYTHONPATH=. python -m app.digests --all --force-weekly
+./scripts/run_digests.sh --daily
+```
+
+Configurer `MAIL_*` / `SMTP_*` / `WEB_PUBLIC_URL` (voir `.env.example`).  
+Catalogue métier : digests documentés dans le store Project (`docs/emails-automatiques.md`).
+
 ## Tests
 
 ```bash

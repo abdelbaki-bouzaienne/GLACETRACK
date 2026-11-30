@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_tls: bool = True
+    # Liens dans les digests (front web)
+    web_public_url: str = "http://localhost:5173"
+    # Réclamations « anciennes » dans les digests (jours)
+    digest_reclamation_age_jours: int = 3
 
     @property
     def cors_origin_list(self) -> list[str]:
