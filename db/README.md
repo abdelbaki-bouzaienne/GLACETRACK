@@ -24,6 +24,7 @@ Schéma PostgreSQL 16 + PostGIS v2.1, fourni **tel quel** (ne pas le réécrire)
 | `init/55_sync_tn_geo_2012_vers_ville.sql` | Déduplique imadas → `tn_geo` → sync `ville` (zone provisoire, puis `57`) |
 | `init/56_dedupe_gouvernorats_tunis_nabeul.sql` | Supprime doublons `TN-11`/`TN-21` → codes INS `11`/`15` |
 | `init/57_zones_sept_regions.sql` | 7 zones régionales + réaffectation villes / gros par gouvernorat |
+| `init/58_supprimer_zone.sql` | Soft-delete zone (`supprimer_zone`) : ferme affectations puis `actif=false` |
 
 ## Initialisation manuelle
 
@@ -49,6 +50,7 @@ POSTGRES_DB=glacetrack ./init/54_load_tn_geo_2012_imada.sh
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/55_sync_tn_geo_2012_vers_ville.sql
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/56_dedupe_gouvernorats_tunis_nabeul.sql
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/57_zones_sept_regions.sql
+psql -v ON_ERROR_STOP=1 -d glacetrack -f init/58_supprimer_zone.sql
 
 # Tests SQL (optionnel — tout est annulé)
 psql -v ON_ERROR_STOP=1 -d glacetrack -f tests_reseau_glace_v2_1.sql

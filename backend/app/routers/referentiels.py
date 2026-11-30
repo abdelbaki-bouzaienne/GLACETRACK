@@ -137,17 +137,17 @@ async def update_zone(
 async def delete_zone(
     zone_id: UUID, user: Annotated[CurrentUser, Depends(require_admin)]
 ):
+    """Suppression logique : ferme les affectations ouvertes puis actif=false."""
     async with acquire_with_context(_pool(user), user_id=user.id) as conn:
+        cur = await conn.fetchrow("SELECT id, actif FROM zone WHERE id = $1", zone_id)
+        if cur is None:
+            raise HTTPException(404, "Zone introuvable")
         try:
-            row = await conn.fetchrow(
-                "DELETE FROM zone WHERE id = $1 RETURNING id", zone_id
-            )
+            await conn.execute("SELECT supprimer_zone($1)", zone_id)
         except Exception as exc:
             raise HTTPException(
-                409, f"Suppression impossible (références actives) : {exc}"
+                409, f"Suppression impossible : {exc}"
             ) from exc
-        if row is None:
-            raise HTTPException(404, "Zone introuvable")
 
 
 @router.get("/gouvernorats", response_model=list[GouvernoratOut])

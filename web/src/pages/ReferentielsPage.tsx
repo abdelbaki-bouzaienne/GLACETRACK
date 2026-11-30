@@ -263,8 +263,9 @@ export function ReferentielsPage() {
     try {
       const body: { scope: string; zone_id?: string } = { scope };
       if (scope === "imadas") {
-        if (!zones[0]) throw new Error("Créez d'abord une zone commerciale");
-        body.zone_id = zones[0].id;
+        const zoneActive = zones.find((z) => z.actif !== false) ?? zones[0];
+        if (!zoneActive) throw new Error("Créez d'abord une zone commerciale");
+        body.zone_id = zoneActive.id;
       }
       const res = await syncTnGeo(token, body);
       setInfo(
