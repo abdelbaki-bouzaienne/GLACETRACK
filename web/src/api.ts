@@ -252,6 +252,25 @@ export type Refrigerateur = {
   updated_at?: string | null;
   version: number;
   qr_payload?: string | null;
+  revendeur_gros_id?: string | null;
+  volume_litres?: number | null;
+  marque?: string | null;
+  modele?: string | null;
+  zone_id?: string | null;
+  ville_id?: string | null;
+  delegation_id?: string | null;
+  gouvernorat_id?: string | null;
+  point_vente_id?: string | null;
+};
+
+export type RefrigerateurFilters = {
+  zone_id?: string;
+  revendeur_gros_id?: string;
+  gouvernorat_id?: string;
+  delegation_id?: string;
+  ville_id?: string;
+  modele_id?: string;
+  etat?: string;
 };
 
 export type ModeleRefrigerateur = {
@@ -573,8 +592,16 @@ export async function deleteIntervention(token: string, id: string): Promise<voi
   return apiFetch(`/api/interventions/${id}`, token, { method: "DELETE" });
 }
 
-export async function fetchRefrigerateurs(token: string): Promise<Refrigerateur[]> {
-  return apiFetch("/api/refrigerateurs", token);
+export async function fetchRefrigerateurs(
+  token: string,
+  filters: RefrigerateurFilters = {}
+): Promise<Refrigerateur[]> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) {
+    if (v) qs.set(k, v);
+  }
+  const q = qs.toString();
+  return apiFetch(`/api/refrigerateurs${q ? `?${q}` : ""}`, token);
 }
 
 export async function createRefrigerateur(

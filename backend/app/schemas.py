@@ -275,6 +275,15 @@ class RefrigerateurOut(OrmModel):
     version: int = 1
     qr_payload: str | None = None
     revendeur_gros_id: UUID | None = None
+    # Enrichissement filtre / affichage
+    volume_litres: int | None = None
+    marque: str | None = None
+    modele: str | None = None
+    zone_id: UUID | None = None
+    ville_id: UUID | None = None
+    delegation_id: UUID | None = None
+    gouvernorat_id: UUID | None = None
+    point_vente_id: UUID | None = None
 
 
 class RefrigerateurCreate(BaseModel):

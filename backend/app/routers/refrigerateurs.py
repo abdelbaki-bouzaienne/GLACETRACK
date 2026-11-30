@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ..db import acquire_with_context, pool_for_profil
 from ..deps import CurrentUser, get_current_user, require_write_reseau
@@ -21,9 +21,33 @@ from ..schemas import (
 
 router = APIRouter(tags=["parc"])
 
+# Frigo + modèle + PdV courant + géo (zone via zone_de_ville)
+_FRIGO_SELECT = """
+SELECT r.id, r.numero_serie, r.modele_id, r.date_acquisition, r.etat,
+       r.updated_at, r.version, r.revendeur_gros_id,
+       m.volume_litres, m.marque, m.modele,
+       ae.point_vente_id,
+       pv.ville_id,
+       v.delegation_id,
+       d.gouvernorat_id,
+       zone_de_ville(pv.ville_id) AS zone_id
+FROM refrigerateur r
+JOIN modele_refrigerateur m ON m.id = r.modele_id
+LEFT JOIN affectation_equipement ae
+  ON ae.refrigerateur_id = r.id AND ae.periode @> CURRENT_DATE
+LEFT JOIN point_vente pv ON pv.id = ae.point_vente_id
+LEFT JOIN ville v ON v.id = pv.ville_id
+LEFT JOIN delegation d ON d.id = v.delegation_id
+"""
+
 
 def _qr_payload(numero_serie: str) -> str:
     return f"GLACETRACK:FRIGO:{numero_serie}"
+
+
+def _frigo_out(row: Any) -> RefrigerateurOut:
+    data = dict(row)
+    return RefrigerateurOut(**data, qr_payload=_qr_payload(data["numero_serie"]))
 
 
 def _aff_row(row) -> AffectationOut:
@@ -57,37 +81,51 @@ async def list_modeles(user: Annotated[CurrentUser, Depends(get_current_user)]):
 
 
 @router.get("/refrigerateurs", response_model=list[RefrigerateurOut])
-async def list_refrigerateurs(user: Annotated[CurrentUser, Depends(get_current_user)]):
+async def list_refrigerateurs(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    zone_id: UUID | None = Query(None),
+    revendeur_gros_id: UUID | None = Query(None),
+    gouvernorat_id: UUID | None = Query(None),
+    delegation_id: UUID | None = Query(None),
+    ville_id: UUID | None = Query(None),
+    modele_id: UUID | None = Query(None),
+    etat: str | None = Query(None),
+):
+    """Liste enrichie (volume, géo PdV courant) + filtres optionnels."""
+    clauses: list[str] = []
+    args: list[Any] = []
+
+    def add(clause: str, val: Any) -> None:
+        args.append(val)
+        clauses.append(clause.replace("?", f"${len(args)}"))
+
+    if user.est_detaille and user.revendeur_detaille_id:
+        add("pv.revendeur_detaille_id = ?", user.revendeur_detaille_id)
+    if zone_id is not None:
+        add("zone_de_ville(pv.ville_id) = ?", zone_id)
+    if revendeur_gros_id is not None:
+        add("r.revendeur_gros_id = ?", revendeur_gros_id)
+    if gouvernorat_id is not None:
+        add("d.gouvernorat_id = ?", gouvernorat_id)
+    if delegation_id is not None:
+        add("v.delegation_id = ?", delegation_id)
+    if ville_id is not None:
+        add("pv.ville_id = ?", ville_id)
+    if modele_id is not None:
+        add("r.modele_id = ?", modele_id)
+    if etat:
+        add("r.etat = ?", etat)
+
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    sql = _FRIGO_SELECT + where + " ORDER BY r.numero_serie"
+
     async with acquire_with_context(
         pool_for_profil(user.profil),
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        if user.est_detaille and user.revendeur_detaille_id:
-            rows = await conn.fetch(
-                """
-                SELECT DISTINCT r.id, r.numero_serie, r.modele_id, r.date_acquisition, r.etat,
-                       r.updated_at, r.version, r.revendeur_gros_id
-                FROM refrigerateur r
-                JOIN affectation_equipement ae ON ae.refrigerateur_id = r.id
-                  AND ae.periode @> CURRENT_DATE
-                JOIN point_vente pv ON pv.id = ae.point_vente_id
-                WHERE pv.revendeur_detaille_id = $1
-                ORDER BY r.numero_serie
-                """,
-                user.revendeur_detaille_id,
-            )
-        else:
-            rows = await conn.fetch(
-                """
-                SELECT id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
-                       revendeur_gros_id
-                FROM refrigerateur ORDER BY numero_serie
-                """
-            )
-    return [
-        RefrigerateurOut(**dict(r), qr_payload=_qr_payload(r["numero_serie"])) for r in rows
-    ]
+        rows = await conn.fetch(sql, *args)
+    return [_frigo_out(r) for r in rows]
 
 
 @router.get("/refrigerateurs/{frigo_id}", response_model=RefrigerateurOut)
@@ -99,17 +137,10 @@ async def get_refrigerateur(
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        row = await conn.fetchrow(
-            """
-            SELECT id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
-                   revendeur_gros_id
-            FROM refrigerateur WHERE id = $1
-            """,
-            frigo_id,
-        )
+        row = await conn.fetchrow(_FRIGO_SELECT + " WHERE r.id = $1", frigo_id)
     if row is None:
         raise HTTPException(404, "Réfrigérateur introuvable")
-    return RefrigerateurOut(**dict(row), qr_payload=_qr_payload(row["numero_serie"]))
+    return _frigo_out(row)
 
 
 @router.get(

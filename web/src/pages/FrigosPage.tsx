@@ -1,13 +1,23 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
+  Delegation,
+  Gouvernorat,
   HistoriqueReparation,
   ModeleRefrigerateur,
   Refrigerateur,
+  RevendeurGros,
+  Ville,
+  Zone,
   createRefrigerateur,
   deleteRefrigerateur,
+  fetchDelegations,
+  fetchGouvernorats,
   fetchHistoriqueFrigo,
   fetchModeles,
   fetchRefrigerateurs,
+  fetchRevendeursGros,
+  fetchVilles,
+  fetchZones,
   frigoQrUrl,
   patchRefrigerateur,
 } from "../api";
@@ -26,9 +36,14 @@ function etatLabel(etat: string): string {
 const ETATS = ["FONCTIONNEL", "EN_MAINTENANCE", "EN_PANNE", "HORS_SERVICE"];
 
 export function FrigosPage() {
-  const { token, canWriteReseau } = useSession();
+  const { token, canWriteReseau, estGros } = useSession();
   const [rows, setRows] = useState<Refrigerateur[]>([]);
   const [modeles, setModeles] = useState<ModeleRefrigerateur[]>([]);
+  const [zones, setZones] = useState<Zone[]>([]);
+  const [gros, setGros] = useState<RevendeurGros[]>([]);
+  const [gouv, setGouv] = useState<Gouvernorat[]>([]);
+  const [dels, setDels] = useState<Delegation[]>([]);
+  const [villes, setVilles] = useState<Ville[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,6 +53,11 @@ export function FrigosPage() {
   const [q, setQ] = useState("");
   const [etatF, setEtatF] = useState("");
   const [modeleF, setModeleF] = useState("");
+  const [zoneF, setZoneF] = useState("");
+  const [grosF, setGrosF] = useState("");
+  const [gouvF, setGouvF] = useState("");
+  const [delF, setDelF] = useState("");
+  const [villeF, setVilleF] = useState("");
   const [form, setForm] = useState({
     numero_serie: "",
     modele_id: "",
@@ -46,35 +66,84 @@ export function FrigosPage() {
   });
 
   async function reload() {
-    const [r, m] = await Promise.all([
-      fetchRefrigerateurs(token),
+    const filters = {
+      zone_id: zoneF || undefined,
+      revendeur_gros_id: grosF || undefined,
+      gouvernorat_id: gouvF || undefined,
+      delegation_id: delF || undefined,
+      ville_id: villeF || undefined,
+      modele_id: modeleF || undefined,
+      etat: etatF || undefined,
+    };
+    const [r, m, z, g, gv, d, v] = await Promise.all([
+      fetchRefrigerateurs(token, filters),
       fetchModeles(token),
+      fetchZones(token).catch(() => [] as Zone[]),
+      fetchRevendeursGros(token).catch(() => [] as RevendeurGros[]),
+      fetchGouvernorats(token).catch(() => [] as Gouvernorat[]),
+      fetchDelegations(token).catch(() => [] as Delegation[]),
+      fetchVilles(token).catch(() => [] as Ville[]),
     ]);
     setRows(r);
     setModeles(m);
+    setZones(z.filter((x) => x.actif !== false));
+    setGros(g.filter((x) => x.actif !== false));
+    setGouv(gv);
+    setDels(d);
+    setVilles(v);
   }
 
   useEffect(() => {
     reload().catch((e) => setError(e instanceof Error ? e.message : "Erreur"));
-  }, [token]);
+  }, [token, zoneF, grosF, gouvF, delF, villeF, modeleF, etatF]);
 
-  const modeleLabel = (id: string) => {
-    const m = modeles.find((x) => x.id === id);
-    return m ? `${m.marque} ${m.modele}` : id.slice(0, 8);
+  const modeleLabel = (r: Refrigerateur) => {
+    if (r.marque || r.modele) {
+      return `${r.marque ?? ""} ${r.modele ?? ""}`.trim();
+    }
+    const m = modeles.find((x) => x.id === r.modele_id);
+    return m ? `${m.marque} ${m.modele}` : r.modele_id.slice(0, 8);
+  };
+
+  const volumeOf = (r: Refrigerateur) => {
+    if (r.volume_litres != null) return r.volume_litres;
+    return modeles.find((m) => m.id === r.modele_id)?.volume_litres ?? 0;
   };
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return rows.filter((r) => {
-      if (etatF && r.etat !== etatF) return false;
-      if (modeleF && r.modele_id !== modeleF) return false;
-      if (!needle) return true;
-      return [r.numero_serie, modeleLabel(r.modele_id), r.etat]
+    if (!needle) return rows;
+    return rows.filter((r) =>
+      [r.numero_serie, modeleLabel(r), r.etat, String(volumeOf(r))]
         .join(" ")
         .toLowerCase()
-        .includes(needle);
-    });
-  }, [rows, q, etatF, modeleF, modeles]);
+        .includes(needle)
+    );
+  }, [rows, q, modeles]);
+
+  const volumeTotal = useMemo(
+    () => filtered.reduce((sum, r) => sum + volumeOf(r), 0),
+    [filtered, modeles]
+  );
+
+  const delsFiltered = useMemo(
+    () => dels.filter((d) => !gouvF || d.gouvernorat_id === gouvF),
+    [dels, gouvF]
+  );
+  const villesFiltered = useMemo(
+    () =>
+      villes.filter((v) => {
+        if (villeF && v.id === villeF) return true;
+        if (delF && v.delegation_id !== delF) return false;
+        if (zoneF && (v.zone_id ?? "") !== zoneF) return false;
+        if (gouvF) {
+          const del = dels.find((d) => d.id === v.delegation_id);
+          if (del && del.gouvernorat_id !== gouvF) return false;
+        }
+        return true;
+      }),
+    [villes, dels, gouvF, delF, zoneF, villeF]
+  );
 
   function openCreate() {
     setEditing(null);
@@ -149,6 +218,9 @@ export function FrigosPage() {
     }
   }
 
+  const formModeleVolume =
+    modeles.find((m) => m.id === form.modele_id)?.volume_litres ?? null;
+
   return (
     <div className="page">
       <header className="page-head">
@@ -173,6 +245,81 @@ export function FrigosPage() {
             placeholder="N° série, modèle…"
           />
         </FilterField>
+        <FilterField label="Zone">
+          <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
+            <option value="">Toutes</option>
+            {zones.map((z) => (
+              <option key={z.id} value={z.id}>
+                {z.code} — {z.nom}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+        {!estGros && (
+          <FilterField label="Revendeur gros">
+            <select value={grosF} onChange={(e) => setGrosF(e.target.value)}>
+              <option value="">Tous</option>
+              {gros.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.code} — {g.raison_sociale}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+        )}
+        <FilterField label="Gouvernorat">
+          <select
+            value={gouvF}
+            onChange={(e) => {
+              setGouvF(e.target.value);
+              setDelF("");
+              setVilleF("");
+            }}
+          >
+            <option value="">Tous</option>
+            {gouv.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.code} — {g.nom}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+        <FilterField label="Délégation">
+          <select
+            value={delF}
+            onChange={(e) => {
+              setDelF(e.target.value);
+              setVilleF("");
+            }}
+          >
+            <option value="">Toutes</option>
+            {delsFiltered.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.code} — {d.nom}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+        <FilterField label="Ville">
+          <select value={villeF} onChange={(e) => setVilleF(e.target.value)}>
+            <option value="">Toutes</option>
+            {villesFiltered.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.code} — {v.nom}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+        <FilterField label="Modèle">
+          <select value={modeleF} onChange={(e) => setModeleF(e.target.value)}>
+            <option value="">Tous</option>
+            {modeles.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.marque} {m.modele} ({m.volume_litres} L)
+              </option>
+            ))}
+          </select>
+        </FilterField>
         <FilterField label="État">
           <select value={etatF} onChange={(e) => setEtatF(e.target.value)}>
             <option value="">Tous</option>
@@ -183,17 +330,13 @@ export function FrigosPage() {
             ))}
           </select>
         </FilterField>
-        <FilterField label="Modèle">
-          <select value={modeleF} onChange={(e) => setModeleF(e.target.value)}>
-            <option value="">Tous</option>
-            {modeles.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.marque} {m.modele}
-              </option>
-            ))}
-          </select>
-        </FilterField>
       </FilterBar>
+
+      <p className="banner muted" style={{ marginTop: 0 }}>
+        Volume total (filtres) : <strong>{volumeTotal.toLocaleString("fr-TN")} L</strong>
+        {" · "}
+        {filtered.length} frigo{filtered.length > 1 ? "s" : ""}
+      </p>
 
       <div className="table-wrap">
         <table className="data-table">
@@ -201,6 +344,7 @@ export function FrigosPage() {
             <tr>
               <th>N° série</th>
               <th>Modèle</th>
+              <th>Volume (L)</th>
               <th>Acquisition</th>
               <th>État</th>
               <th>Actions</th>
@@ -210,7 +354,8 @@ export function FrigosPage() {
             {filtered.map((r) => (
               <tr key={r.id}>
                 <td className="mono">{r.numero_serie}</td>
-                <td>{modeleLabel(r.modele_id)}</td>
+                <td>{modeleLabel(r)}</td>
+                <td className="mono">{volumeOf(r) || "—"}</td>
                 <td>{r.date_acquisition ?? "—"}</td>
                 <td>
                   <span className={`badge etat-${r.etat}`}>{etatLabel(r.etat)}</span>
@@ -248,7 +393,7 @@ export function FrigosPage() {
               <div>
                 <h3>Fiche {detail.numero_serie}</h3>
                 <p className="muted">
-                  {modeleLabel(detail.modele_id)} · {etatLabel(detail.etat)}
+                  {modeleLabel(detail)} · {volumeOf(detail)} L · {etatLabel(detail.etat)}
                 </p>
               </div>
               <button type="button" className="btn-ghost" onClick={() => setDetail(null)}>
@@ -297,9 +442,10 @@ export function FrigosPage() {
                         {h.kind} · {h.libelle}
                       </strong>
                       <span className="muted">
-                        {h.date_ref ? String(h.date_ref).slice(0, 19) : "—"} · {h.statut ?? "—"}
+                        {" "}
+                        — {h.date_evenement}
+                        {h.statut ? ` · ${h.statut}` : ""}
                       </span>
-                      {h.detail && <span className="muted">{h.detail.slice(0, 120)}</span>}
                     </div>
                   </li>
                 ))}
@@ -309,7 +455,7 @@ export function FrigosPage() {
         </div>
       )}
 
-      {open && (
+      {open && canWriteReseau && (
         <div className="drawer-backdrop" onClick={() => setOpen(false)}>
           <form
             className="drawer glass"
@@ -324,16 +470,13 @@ export function FrigosPage() {
             </header>
             {!editing && (
               <label>
-                N° de série
+                N° série
                 <input
                   required
                   value={form.numero_serie}
                   onChange={(e) => setForm({ ...form, numero_serie: e.target.value })}
                 />
               </label>
-            )}
-            {editing && (
-              <p className="mono muted">N° série : {editing.numero_serie}</p>
             )}
             <label>
               Modèle
@@ -351,7 +494,15 @@ export function FrigosPage() {
               </select>
             </label>
             <label>
-              Date d&apos;acquisition
+              Volume (L)
+              <input
+                readOnly
+                value={formModeleVolume ?? ""}
+                placeholder="Selon le modèle"
+              />
+            </label>
+            <label>
+              Date d’acquisition
               <input
                 type="date"
                 value={form.date_acquisition}
@@ -371,9 +522,11 @@ export function FrigosPage() {
                 ))}
               </select>
             </label>
-            <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}
-            </button>
+            <footer className="drawer-foot">
+              <button type="submit" className="btn-primary" disabled={busy}>
+                {busy ? "Enregistrement…" : "Enregistrer"}
+              </button>
+            </footer>
           </form>
         </div>
       )}
