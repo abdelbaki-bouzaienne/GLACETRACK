@@ -88,13 +88,19 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb devices   # doit lister emulator-5554
 ```
 
-2. **Terminal WSL** :
+2. **Terminal WSL** (une commande à la fois — `source` ne doit pas fermer le terminal) :
 
 ```bash
 cd ~/projet/GLACETRACK
+git pull
 source ./scripts/wsl-android-bridge.sh
+```
+
+Vérifiez que le prompt revient, puis :
+
+```bash
 flutter devices   # doit montrer l’émulateur
-cd mobile
+cd ~/projet/GLACETRACK/mobile
 flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001
 ```
 
