@@ -31,6 +31,8 @@ export function AuditsPage() {
   const [auditeurs, setAuditeurs] = useState<Utilisateur[]>([]);
   const [q, setQ] = useState("");
   const [statutF, setStatutF] = useState("");
+  const [duF, setDuF] = useState("");
+  const [auF, setAuF] = useState("");
   const [view, setView] = useState<ViewMode>("table");
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -80,12 +82,15 @@ export function AuditsPage() {
     const needle = q.trim().toLowerCase();
     return rows.filter((r) => {
       if (statutF && r.statut !== statutF) return false;
+      const jour = (r.date_planifiee ?? "").slice(0, 10);
+      if (duF && jour < duF) return false;
+      if (auF && jour > auF) return false;
       if (!needle) return true;
       return `${r.reference} ${r.statut} ${pdvNom(r.point_vente_id)}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [rows, q, statutF, pdvs]);
+  }, [rows, q, statutF, duF, auF, pdvs]);
 
   const agendaEvents = useMemo(
     () =>
@@ -300,6 +305,12 @@ export function AuditsPage() {
       <FilterBar resultCount={filtered.length} resultLabel="audits">
         <FilterField label="Recherche">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Réf., PdV…" />
+        </FilterField>
+        <FilterField label="Du">
+          <input type="date" value={duF} onChange={(e) => setDuF(e.target.value)} />
+        </FilterField>
+        <FilterField label="Au">
+          <input type="date" value={auF} onChange={(e) => setAuF(e.target.value)} />
         </FilterField>
         <FilterField label="Statut">
           <select value={statutF} onChange={(e) => setStatutF(e.target.value)}>

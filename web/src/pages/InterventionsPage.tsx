@@ -46,6 +46,8 @@ export function InterventionsPage() {
   const [pdvs, setPdvs] = useState<PointVente[]>([]);
   const [q, setQ] = useState("");
   const [statutF, setStatutF] = useState("");
+  const [duF, setDuF] = useState("");
+  const [auF, setAuF] = useState("");
   const [view, setView] = useState<ViewMode>("table");
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -98,12 +100,15 @@ export function InterventionsPage() {
     const needle = q.trim().toLowerCase();
     return rows.filter((r) => {
       if (statutF && r.statut !== statutF) return false;
+      const jour = (r.date_planifiee ?? "").slice(0, 10);
+      if (duF && jour < duF) return false;
+      if (auF && jour > auF) return false;
       if (!needle) return true;
       return `${r.type_intervention} ${r.statut} ${affLabel(r.affectation_id)}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [rows, q, statutF, affs, frigos, pdvs]);
+  }, [rows, q, statutF, duF, auF, affs, frigos, pdvs]);
 
   const agendaEvents = useMemo(
     () =>
@@ -271,6 +276,12 @@ export function InterventionsPage() {
       <FilterBar resultCount={filtered.length} resultLabel="interventions">
         <FilterField label="Recherche">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type, PdV…" />
+        </FilterField>
+        <FilterField label="Du">
+          <input type="date" value={duF} onChange={(e) => setDuF(e.target.value)} />
+        </FilterField>
+        <FilterField label="Au">
+          <input type="date" value={auF} onChange={(e) => setAuF(e.target.value)} />
         </FilterField>
         <FilterField label="Statut">
           <select value={statutF} onChange={(e) => setStatutF(e.target.value)}>
