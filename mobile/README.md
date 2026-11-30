@@ -75,6 +75,33 @@ flutter run -d ios --dart-define=API_BASE=http://127.0.0.1:8001
 
 Si `flutter: command not found`, ajoute le SDK au PATH (ex. `export PATH="$HOME/flutter/bin:$PATH"`) ou utilise le chemin absolu.
 
+### WSL2 + émulateur Android Studio (Windows)
+
+Flutter dans Ubuntu/WSL ne voit **pas** l’AVD Windows (`flutter devices` → seulement `Linux`). Il faut brancher ADB sur le serveur Windows :
+
+1. **PowerShell (Windows)** — démarrer adb en écoute réseau :
+
+```powershell
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+& $adb kill-server
+& $adb -a -P 5037 start-server
+& $adb devices   # doit lister emulator-5554
+```
+
+2. **Terminal WSL** :
+
+```bash
+cd ~/projet/GLACETRACK
+source ./scripts/wsl-android-bridge.sh
+flutter devices   # doit montrer l’émulateur
+cd mobile
+flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001
+```
+
+(`10.0.2.2` = localhost Windows vu depuis l’émulateur ; Docker WSL sur `:8001` est en général joignable via le port forwarding WSL.)
+
+Alternative : lancer Flutter depuis **PowerShell Windows** sur le projet
+`\\wsl$\Ubuntu\home\<user>\projet\GLACETRACK\mobile` (évite le pont ADB).
 
 Au premier sync, l’app enregistre un **appareil** (`POST /api/sync/appareils`) et stocke `appareil_id` pour le push.
 

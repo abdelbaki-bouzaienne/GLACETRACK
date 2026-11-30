@@ -240,8 +240,18 @@ if [[ -z "$DEV_ID" ]]; then
   warn "Aucun appareil Android/iOS détecté."
   flutter devices || true
   echo
-  warn "Démarre un émulateur Android (Android Studio → Device Manager) ou branche un téléphone,"
-  warn "puis : ./scripts/dev-laptop.sh --device android"
+  if grep -qi microsoft /proc/version 2>/dev/null; then
+    warn "WSL2 détecté : l'émulateur Android Studio (Windows) n'est pas visible ici."
+    echo "  1) PowerShell Windows :"
+    echo "       adb kill-server && adb -a -P 5037 start-server && adb devices"
+    echo "  2) WSL :"
+    echo "       source ./scripts/wsl-android-bridge.sh"
+    echo "       cd mobile && flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001"
+    echo "  Doc : mobile/README.md (section WSL2)"
+  else
+    warn "Démarre un émulateur Android (Android Studio → Device Manager) ou branche un téléphone,"
+    warn "puis : ./scripts/dev-laptop.sh --device android"
+  fi
   warn "Stack web/API/DB reste disponible."
   exit 0
 fi
