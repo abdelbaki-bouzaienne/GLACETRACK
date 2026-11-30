@@ -230,11 +230,28 @@ code {
   font-size: 0.85rem;
 }
 
-.profil-card input {
+.profil-card input,
+.profil-card select {
   padding: 0.55rem 0.7rem;
   border-radius: 8px;
   border: 1px solid rgba(20, 60, 50, 0.18);
   font: inherit;
+}
+
+.prefs-block {
+  margin: 0.25rem 0 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(20, 60, 50, 0.14);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.prefs-block legend {
+  padding: 0 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .profil-meta {

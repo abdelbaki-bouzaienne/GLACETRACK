@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import html
+import json
 import logging
 import sys
 from dataclasses import dataclass, field
@@ -66,39 +68,110 @@ def _fmt_lines(rows: list[str], *, limit: int = 25) -> str:
     return body + "\n"
 
 
+def _text_to_html(body_text: str) -> str:
+    """Convertit le corps texte (puces « • ») en HTML simple multipart."""
+    blocks: list[str] = []
+    list_items: list[str] = []
+
+    def flush_list() -> None:
+        nonlocal list_items
+        if list_items:
+            blocks.append("<ul>" + "".join(list_items) + "</ul>")
+            list_items = []
+
+    for raw in body_text.splitlines():
+        line = raw.rstrip()
+        stripped = line.strip()
+        if stripped.startswith("•") or stripped.startswith("…"):
+            list_items.append(f"<li>{html.escape(stripped.lstrip('•').strip())}</li>")
+            continue
+        flush_list()
+        if not stripped:
+            continue
+        # Liens http(s)
+        if stripped.startswith("Voir : http"):
+            url = stripped.split("Voir : ", 1)[-1].strip()
+            blocks.append(
+                f'<p><a href="{html.escape(url, quote=True)}">'
+                f"Ouvrir dans GLACETRACK</a></p>"
+            )
+        else:
+            blocks.append(f"<p>{html.escape(stripped)}</p>")
+    flush_list()
+    inner = "\n".join(blocks)
+    return (
+        "<!DOCTYPE html><html><body "
+        'style="font-family:system-ui,Segoe UI,sans-serif;color:#1a1a1a;'
+        'line-height:1.45;max-width:640px">'
+        f"{inner}"
+        '<p style="color:#666;font-size:12px;margin-top:1.5rem">'
+        "GLACETRACK — notification automatique</p>"
+        "</body></html>"
+    )
+
+
+def _prefs_dict(raw: Any) -> dict[str, bool]:
+    if raw is None:
+        return {}
+    if isinstance(raw, str):
+        raw = json.loads(raw)
+    return {str(k): bool(v) for k, v in dict(raw).items()}
+
+
+def _digest_allowed(row: asyncpg.Record, digest: str) -> bool:
+    if row.get("email_digests_actifs") is False:
+        return False
+    prefs = _prefs_dict(row.get("email_prefs"))
+    if digest in prefs and prefs[digest] is False:
+        return False
+    return True
+
+
 async def _users(
     conn: asyncpg.Connection,
     *,
+    digest: str,
     profils: list[str] | None = None,
     profil: str | None = None,
 ) -> list[asyncpg.Record]:
     if profil:
         profils = [profil]
     assert profils
-    return await conn.fetch(
+    rows = await conn.fetch(
         """
         SELECT id, identifiant, nom_complet, email, profil, revendeur_gros_id,
-               revendeur_detaille_id
+               revendeur_detaille_id, email_digests_actifs, email_format, email_prefs
         FROM utilisateur
         WHERE actif
           AND email IS NOT NULL AND btrim(email) <> ''
+          AND COALESCE(email_digests_actifs, TRUE) = TRUE
           AND profil = ANY($1::text[])
         ORDER BY identifiant
         """,
         profils,
     )
+    return [r for r in rows if _digest_allowed(r, digest)]
 
 
 def _dispatch(
     dry_run: bool,
-    to: str,
+    user: asyncpg.Record | dict[str, Any],
     subject: str,
     body: str,
 ) -> bool:
+    to = user["email"]
+    fmt = (user.get("email_format") if hasattr(user, "get") else user["email_format"]) or "html"
+    body_html = _text_to_html(body) if fmt == "html" else None
     if dry_run:
-        logger.info("dry-run: to=%s subject=%s\n%s", to, subject, body[:800])
+        logger.info(
+            "dry-run: to=%s format=%s subject=%s\n%s",
+            to,
+            fmt,
+            subject,
+            body[:800],
+        )
         return True
-    return send_email(to, subject, body)
+    return send_email(to, subject, body, body_html=body_html)
 
 
 # ---- 1. Contrats à expirer -------------------------------------------------
@@ -142,13 +215,13 @@ async def digest_contrats_expirer(
         f"\nVoir : {_web('/contrats')}\n\n— GLACETRACK\n"
     )
     users = await _users(
-        conn, profils=["ADMIN_SOCIETE", "RESPONSABLE_SOCIETE"]
+        conn, digest=name, profils=["ADMIN_SOCIETE", "RESPONSABLE_SOCIETE"]
     )
     for u in users:
         result.recipients += 1
         if _dispatch(
             dry_run,
-            u["email"],
+            u,
             f"[GLACETRACK] {len(rows)} contrat(s) à expirer",
             f"Bonjour {u['nom_complet']},\n\n" + body.split("Bonjour,\n\n", 1)[-1],
         ):
@@ -166,7 +239,7 @@ async def digest_interventions_tech(
     today = _today()
     tomorrow = today + timedelta(days=1)
     result = DigestResult(name=name, dry_run=dry_run)
-    techs = await _users(conn, profil="TECHNICIEN")
+    techs = await _users(conn, digest=name, profil="TECHNICIEN")
     for u in techs:
         rows = await conn.fetch(
             """
@@ -212,7 +285,7 @@ async def digest_interventions_tech(
         result.recipients += 1
         if _dispatch(
             dry_run,
-            u["email"],
+            u,
             f"[GLACETRACK] {len(rows)} intervention(s) à traiter",
             body,
         ):
@@ -230,7 +303,7 @@ async def digest_audits_auditeur(
     today = _today()
     horizon = today + timedelta(days=7)
     result = DigestResult(name=name, dry_run=dry_run)
-    for u in await _users(conn, profil="AUDITEUR"):
+    for u in await _users(conn, digest=name, profil="AUDITEUR"):
         rows = await conn.fetch(
             """
             SELECT a.reference, a.date_planifiee, a.statut, pv.code AS pv_code, pv.nom AS pv_nom,
@@ -272,7 +345,7 @@ async def digest_audits_auditeur(
         result.recipients += 1
         if _dispatch(
             dry_run,
-            u["email"],
+            u,
             f"[GLACETRACK] {len(rows)} audit(s) à réaliser",
             body,
         ):
@@ -314,12 +387,10 @@ async def digest_reclamations(
             f"\nVoir : {_web('/reclamations')}\n\n— GLACETRACK\n"
         )
         for u in await _users(
-            conn, profils=["ADMIN_SOCIETE", "RESPONSABLE_SOCIETE"]
+            conn, digest=name, profils=["ADMIN_SOCIETE", "RESPONSABLE_SOCIETE"]
         ):
             result.recipients += 1
-            if _dispatch(
-                dry_run,
-                u["email"],
+            if _dispatch(dry_run, u,
                 f"[GLACETRACK] {len(soc_rows)} réclamation(s) à suivre",
                 f"Bonjour {u['nom_complet']},\n\n" + body_tail,
             ):
@@ -328,7 +399,7 @@ async def digest_reclamations(
         result.skipped_empty += 1
 
     # Gros : OUVERTES non confirmées dans leur périmètre frigo
-    for u in await _users(conn, profil="RESPONSABLE_REVENDEUR_GROS"):
+    for u in await _users(conn, digest=name, profil="RESPONSABLE_REVENDEUR_GROS"):
         if not u["revendeur_gros_id"]:
             result.skipped_empty += 1
             continue
@@ -389,7 +460,7 @@ async def digest_reclamations(
         result.recipients += 1
         if _dispatch(
             dry_run,
-            u["email"],
+            u,
             f"[GLACETRACK] {len(merged)} réclamation(s) périmètre",
             body,
         ):
@@ -405,7 +476,7 @@ async def digest_affectations_livraison(
 ) -> DigestResult:
     name = "affectations_livraison"
     result = DigestResult(name=name, dry_run=dry_run)
-    for u in await _users(conn, profil="RESPONSABLE_REVENDEUR_GROS"):
+    for u in await _users(conn, digest=name, profil="RESPONSABLE_REVENDEUR_GROS"):
         if not u["revendeur_gros_id"]:
             result.skipped_empty += 1
             continue
@@ -446,7 +517,7 @@ async def digest_affectations_livraison(
         result.recipients += 1
         if _dispatch(
             dry_run,
-            u["email"],
+            u,
             f"[GLACETRACK] {len(rows)} affectation(s) à confirmer/exécuter",
             body,
         ):
@@ -495,7 +566,7 @@ async def digest_synthese_reseau(
         f"\nVoir : {_web('/')} · {_web('/carte')}\n\n— GLACETRACK\n"
     )
     users = await _users(
-        conn, profils=["ADMIN_SOCIETE", "RESPONSABLE_SOCIETE"]
+        conn, digest=name, profils=["ADMIN_SOCIETE", "RESPONSABLE_SOCIETE"]
     )
     if not users:
         result.skipped_empty = 1
@@ -504,7 +575,7 @@ async def digest_synthese_reseau(
         result.recipients += 1
         if _dispatch(
             dry_run,
-            u["email"],
+            u,
             "[GLACETRACK] Synthèse hebdomadaire réseau",
             f"Bonjour {u['nom_complet']},\n\n" + body_tail,
         ):
@@ -522,7 +593,7 @@ async def digest_detaille_reclamations(
     today = _today()
     horizon = today + timedelta(days=7)
     result = DigestResult(name=name, dry_run=dry_run)
-    for u in await _users(conn, profil="RESPONSABLE_REVENDEUR_DETAILLE"):
+    for u in await _users(conn, digest=name, profil="RESPONSABLE_REVENDEUR_DETAILLE"):
         if not u["revendeur_detaille_id"]:
             result.skipped_empty += 1
             continue
@@ -581,7 +652,7 @@ async def digest_detaille_reclamations(
         result.recipients += 1
         if _dispatch(
             dry_run,
-            u["email"],
+            u,
             "[GLACETRACK] Suivi réclamations / interventions",
             body,
         ):

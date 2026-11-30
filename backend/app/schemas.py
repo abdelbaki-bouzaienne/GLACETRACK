@@ -28,10 +28,14 @@ class UtilisateurOut(OrmModel):
     identifiant: str
     nom_complet: str
     email: str | None = None
+    telephone: str | None = None
     profil: str
     revendeur_gros_id: UUID | None = None
     revendeur_detaille_id: UUID | None = None
     actif: bool = True
+    email_digests_actifs: bool = True
+    email_format: str = "html"
+    email_prefs: dict[str, bool] = Field(default_factory=dict)
 
 
 class UtilisateurCreate(BaseModel):
@@ -40,6 +44,7 @@ class UtilisateurCreate(BaseModel):
     profil: str
     mot_de_passe: str
     email: str | None = None
+    telephone: str | None = None
     revendeur_gros_id: UUID | None = None
     revendeur_detaille_id: UUID | None = None
 
@@ -47,11 +52,15 @@ class UtilisateurCreate(BaseModel):
 class UtilisateurUpdate(BaseModel):
     nom_complet: str | None = None
     email: str | None = None
+    telephone: str | None = None
     profil: str | None = None
     actif: bool | None = None
     mot_de_passe: str | None = None
     revendeur_gros_id: UUID | None = None
     revendeur_detaille_id: UUID | None = None
+    email_digests_actifs: bool | None = None
+    email_format: str | None = None
+    email_prefs: dict[str, bool] | None = None
 
 
 # ---- Référentiels ----
@@ -224,7 +233,11 @@ class ProfilUpdate(BaseModel):
 
     nom_complet: str | None = None
     email: str | None = None
+    telephone: str | None = None
     mot_de_passe: str | None = None
+    email_digests_actifs: bool | None = None
+    email_format: str | None = None
+    email_prefs: dict[str, bool] | None = None
 
 
 class RevendeurDetailleOut(OrmModel):

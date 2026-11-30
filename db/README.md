@@ -29,6 +29,7 @@ Schéma PostgreSQL 16 + PostGIS v2.1, fourni **tel quel** (ne pas le réécrire)
 | `init/60_purge_zones_test_et_supprimer_zone.sql` | Soft-delete/purge zone + suppression zones test |
 | `init/61_affectation_livraison_confirm_execute.sql` | Confirmé / exécuté livraison affectation (gros) |
 | `init/62_utilisateur_email.sql` | Colonne `utilisateur.email` + seed démo |
+| `init/63_utilisateur_telephone_prefs.sql` | Téléphone + prefs digests (`email_format`, `email_prefs`) |
 
 ## Initialisation manuelle
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Annotated
+import json
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,8 +13,18 @@ from ..security import hash_password
 
 router = APIRouter(prefix="/utilisateurs", tags=["utilisateurs"])
 
-_USER_COLS = """id, identifiant, nom_complet, email, profil, revendeur_gros_id,
-                revendeur_detaille_id, actif"""
+_USER_COLS = """id, identifiant, nom_complet, email, telephone, profil,
+                revendeur_gros_id, revendeur_detaille_id, actif,
+                email_digests_actifs, email_format, email_prefs"""
+
+
+def _user_out(row: Any) -> UtilisateurOut:
+    data = dict(row)
+    prefs = data.get("email_prefs") or {}
+    if isinstance(prefs, str):
+        prefs = json.loads(prefs)
+    data["email_prefs"] = {str(k): bool(v) for k, v in dict(prefs).items()}
+    return UtilisateurOut(**data)
 
 
 @router.get("", response_model=list[UtilisateurOut])
@@ -26,34 +37,35 @@ async def list_utilisateurs(user: Annotated[CurrentUser, Depends(get_current_use
         rows = await conn.fetch(
             f"SELECT {_USER_COLS} FROM utilisateur ORDER BY identifiant"
         )
-    return [UtilisateurOut(**dict(r)) for r in rows]
+    return [_user_out(r) for r in rows]
 
 
 @router.post("", response_model=UtilisateurOut, status_code=201)
 async def create_utilisateur(
     body: UtilisateurCreate, user: Annotated[CurrentUser, Depends(require_societe)]
 ):
-    # Admin : tous profils ; responsable société : techniciens seulement
     if not user.est_admin and body.profil != "TECHNICIEN":
         raise HTTPException(
             403, "Le responsable société ne peut créer que des comptes technicien"
         )
     uid = uuid4()
     email = (body.email or "").strip() or None
+    telephone = (body.telephone or "").strip() or None
     async with acquire_with_context(societe_pool(), user_id=user.id) as conn:
         try:
             row = await conn.fetchrow(
                 f"""
                 INSERT INTO utilisateur
-                  (id, identifiant, nom_complet, email, profil,
+                  (id, identifiant, nom_complet, email, telephone, profil,
                    revendeur_gros_id, revendeur_detaille_id)
-                VALUES ($1,$2,$3,$4,$5,$6,$7)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
                 RETURNING {_USER_COLS}
                 """,
                 uid,
                 body.identifiant,
                 body.nom_complet,
                 email,
+                telephone,
                 body.profil,
                 body.revendeur_gros_id,
                 body.revendeur_detaille_id,
@@ -68,7 +80,7 @@ async def create_utilisateur(
             )
         except Exception as exc:
             raise HTTPException(400, str(exc)) from exc
-    return UtilisateurOut(**dict(row))
+    return _user_out(row)
 
 
 @router.patch("/{user_id}", response_model=UtilisateurOut)
@@ -78,7 +90,6 @@ async def update_utilisateur(
     user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
     uid = UUID(user_id)
-    # Pilotage société : tout compte ; sinon uniquement soi-même
     if not user.est_pilotage and uid != user.id:
         raise HTTPException(403, "Modification réservée à son propre profil ou à la société")
     if body.actif is not None and not user.est_pilotage:
@@ -88,6 +99,8 @@ async def update_utilisateur(
         raise HTTPException(
             400, "Utilisez PATCH /api/auth/me pour changer votre mot de passe"
         )
+    if body.email_format is not None and body.email_format not in ("html", "text"):
+        raise HTTPException(400, "email_format doit être html ou text")
     async with acquire_with_context(
         pool, user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
@@ -96,20 +109,36 @@ async def update_utilisateur(
         )
         if cur is None:
             raise HTTPException(404, "Utilisateur introuvable")
-        # Responsable société : uniquement les techniciens (pas admin ni autres rôles)
         if user.est_pilotage and not user.est_admin and cur["profil"] != "TECHNICIEN":
             raise HTTPException(
                 403, "Le responsable société ne peut modifier que les techniciens"
             )
         fields, args, n = [], [uid], 2
         data = body.model_dump(exclude_unset=True)
-        if "nom_complet" in data:
-            fields.append(f"nom_complet = ${n}")
-            args.append(data["nom_complet"])
-            n += 1
+        for col in ("nom_complet", "actif"):
+            if col in data:
+                fields.append(f"{col} = ${n}")
+                args.append(data[col])
+                n += 1
         if "email" in data:
             fields.append(f"email = ${n}")
             args.append((data["email"] or "").strip() or None)
+            n += 1
+        if "telephone" in data:
+            fields.append(f"telephone = ${n}")
+            args.append((data["telephone"] or "").strip() or None)
+            n += 1
+        if "email_digests_actifs" in data:
+            fields.append(f"email_digests_actifs = ${n}")
+            args.append(data["email_digests_actifs"])
+            n += 1
+        if "email_format" in data:
+            fields.append(f"email_format = ${n}")
+            args.append(data["email_format"])
+            n += 1
+        if "email_prefs" in data:
+            fields.append(f"email_prefs = ${n}::jsonb")
+            args.append(json.dumps(data["email_prefs"] or {}))
             n += 1
         if "profil" in data:
             if not user.est_admin:
@@ -131,10 +160,6 @@ async def update_utilisateur(
             fields.append(f"revendeur_detaille_id = ${n}")
             args.append(data["revendeur_detaille_id"])
             n += 1
-        if "actif" in data:
-            fields.append(f"actif = ${n}")
-            args.append(data["actif"])
-            n += 1
         if fields:
             await conn.execute(
                 f"UPDATE utilisateur SET {', '.join(fields)} WHERE id = $1", *args
@@ -154,7 +179,7 @@ async def update_utilisateur(
             f"SELECT {_USER_COLS} FROM utilisateur WHERE id = $1",
             uid,
         )
-    return UtilisateurOut(**dict(row))
+    return _user_out(row)
 
 
 @router.delete("/{user_id}", status_code=204)

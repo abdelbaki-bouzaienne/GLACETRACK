@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { fetchMe, patchMe } from "../api";
+import { DIGEST_PREF_OPTIONS, fetchMe, patchMe } from "../api";
 import { profilLabel } from "../auth";
 import { useSession } from "../session";
 
@@ -7,6 +7,10 @@ export function ProfilPage() {
   const { token, user, setSession } = useSession();
   const [nom, setNom] = useState(user?.nom_complet ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
+  const [telephone, setTelephone] = useState(user?.telephone ?? "");
+  const [digestsActifs, setDigestsActifs] = useState(user?.email_digests_actifs !== false);
+  const [emailFormat, setEmailFormat] = useState(user?.email_format === "text" ? "text" : "html");
+  const [prefs, setPrefs] = useState<Record<string, boolean>>(user?.email_prefs ?? {});
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -18,10 +22,22 @@ export function ProfilPage() {
       .then((u) => {
         setNom(u.nom_complet);
         setEmail(u.email ?? "");
+        setTelephone(u.telephone ?? "");
+        setDigestsActifs(u.email_digests_actifs !== false);
+        setEmailFormat(u.email_format === "text" ? "text" : "html");
+        setPrefs(u.email_prefs ?? {});
         setSession(token, u);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Erreur profil"));
   }, [token]);
+
+  function prefEnabled(id: string): boolean {
+    return prefs[id] !== false;
+  }
+
+  function togglePref(id: string, enabled: boolean) {
+    setPrefs((prev) => ({ ...prev, [id]: enabled }));
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -33,19 +49,15 @@ export function ProfilPage() {
     }
     setBusy(true);
     try {
-      const body: {
-        nom_complet?: string;
-        email?: string | null;
-        mot_de_passe?: string;
-      } = {};
-      if (nom.trim() && nom.trim() !== user?.nom_complet) body.nom_complet = nom.trim();
-      const nextEmail = email.trim();
-      if (nextEmail !== (user?.email ?? "")) body.email = nextEmail || null;
+      const body: Parameters<typeof patchMe>[1] = {
+        nom_complet: nom.trim(),
+        email: email.trim() || null,
+        telephone: telephone.trim() || null,
+        email_digests_actifs: digestsActifs,
+        email_format: emailFormat,
+        email_prefs: prefs,
+      };
       if (password) body.mot_de_passe = password;
-      if (!body.nom_complet && body.email === undefined && !body.mot_de_passe) {
-        setError("Aucune modification");
-        return;
-      }
       const updated = await patchMe(token, body);
       setSession(token, updated);
       setPassword("");
@@ -65,7 +77,7 @@ export function ProfilPage() {
           <p className="eyebrow">Compte</p>
           <h2>Mon profil</h2>
           <p className="lede">
-            Informations personnelles et e-mail pour les digests / alertes.
+            Coordonnées et préférences des digests e-mail (HTML ou texte).
           </p>
         </div>
       </header>
@@ -102,6 +114,60 @@ export function ProfilPage() {
             autoComplete="email"
           />
         </label>
+        <label>
+          Téléphone
+          <input
+            type="tel"
+            value={telephone}
+            onChange={(e) => setTelephone(e.target.value)}
+            placeholder="+216…"
+            autoComplete="tel"
+          />
+        </label>
+
+        <fieldset className="prefs-block">
+          <legend>Digests e-mail</legend>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={digestsActifs}
+              onChange={(e) => setDigestsActifs(e.target.checked)}
+            />
+            Recevoir les digests périodiques
+          </label>
+          <label>
+            Format
+            <select
+              value={emailFormat}
+              onChange={(e) => setEmailFormat(e.target.value)}
+              disabled={!digestsActifs}
+            >
+              <option value="html">HTML</option>
+              <option value="text">Texte</option>
+            </select>
+          </label>
+          <p className="muted" style={{ marginBottom: "0.5rem" }}>
+            Désactivez les digests non souhaités (opt-out). File Redis hors v1 —
+            l’envoi reste synchrone via cron/CLI.
+          </p>
+          <ul className="plain-list">
+            {DIGEST_PREF_OPTIONS.map((d) => (
+              <li key={d.id}>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={prefEnabled(d.id)}
+                    disabled={!digestsActifs}
+                    onChange={(e) => togglePref(d.id, e.target.checked)}
+                  />
+                  {d.label}
+                  <span className="mono muted"> ({d.id})</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+
         <label>
           Nouveau mot de passe
           <input

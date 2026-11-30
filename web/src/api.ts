@@ -12,11 +12,26 @@ export type Utilisateur = {
   identifiant: string;
   nom_complet: string;
   email?: string | null;
+  telephone?: string | null;
   profil: string;
   revendeur_gros_id?: string | null;
   revendeur_detaille_id?: string | null;
   actif?: boolean;
+  email_digests_actifs?: boolean;
+  email_format?: "html" | "text" | string;
+  email_prefs?: Record<string, boolean>;
 };
+
+/** Digests connus (alignés sur backend/app/digests.py) */
+export const DIGEST_PREF_OPTIONS: { id: string; label: string }[] = [
+  { id: "contrats_expirer", label: "Contrats à expirer" },
+  { id: "interventions_tech", label: "Interventions technicien" },
+  { id: "audits_auditeur", label: "Audits auditeur" },
+  { id: "reclamations", label: "Réclamations" },
+  { id: "affectations_livraison", label: "Affectations à confirmer / exécuter" },
+  { id: "synthese_reseau", label: "Synthèse hebdomadaire réseau" },
+  { id: "detaille_reclamations", label: "Suivi détaillant" },
+];
 
 export type Audit = {
   id: string;
@@ -685,7 +700,15 @@ export async function fetchMe(token: string): Promise<Utilisateur> {
 
 export async function patchMe(
   token: string,
-  body: { nom_complet?: string; email?: string | null; mot_de_passe?: string }
+  body: {
+    nom_complet?: string;
+    email?: string | null;
+    telephone?: string | null;
+    mot_de_passe?: string;
+    email_digests_actifs?: boolean;
+    email_format?: string;
+    email_prefs?: Record<string, boolean>;
+  }
 ): Promise<Utilisateur> {
   return apiFetch("/api/auth/me", token, {
     method: "PATCH",

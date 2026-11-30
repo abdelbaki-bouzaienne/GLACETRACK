@@ -30,6 +30,7 @@ export function UtilisateursPage() {
     identifiant: "",
     nom_complet: "",
     email: "",
+    telephone: "",
     profil: "TECHNICIEN",
     mot_de_passe: "",
     revendeur_gros_id: "",
@@ -61,7 +62,7 @@ export function UtilisateursPage() {
       if (actifF === "1" && !actif) return false;
       if (actifF === "0" && actif) return false;
       if (!needle) return true;
-      return [r.identifiant, r.nom_complet, r.email, r.profil]
+      return [r.identifiant, r.nom_complet, r.email, r.telephone, r.profil]
         .join(" ")
         .toLowerCase()
         .includes(needle);
@@ -74,6 +75,7 @@ export function UtilisateursPage() {
       identifiant: "",
       nom_complet: "",
       email: "",
+      telephone: "",
       profil: "TECHNICIEN",
       mot_de_passe: "",
       revendeur_gros_id: "",
@@ -89,6 +91,7 @@ export function UtilisateursPage() {
       identifiant: r.identifiant,
       nom_complet: r.nom_complet,
       email: r.email ?? "",
+      telephone: r.telephone ?? "",
       profil: r.profil,
       mot_de_passe: "",
       revendeur_gros_id: r.revendeur_gros_id ?? "",
@@ -107,6 +110,7 @@ export function UtilisateursPage() {
         const body: Record<string, unknown> = {
           nom_complet: form.nom_complet,
           email: form.email.trim() || null,
+          telephone: form.telephone.trim() || null,
           profil: form.profil,
           actif: form.actif,
           revendeur_gros_id: form.revendeur_gros_id || null,
@@ -119,6 +123,7 @@ export function UtilisateursPage() {
           identifiant: form.identifiant,
           nom_complet: form.nom_complet,
           email: form.email.trim() || null,
+          telephone: form.telephone.trim() || null,
           profil: form.profil,
           mot_de_passe: form.mot_de_passe,
           revendeur_gros_id: form.revendeur_gros_id || null,
@@ -203,6 +208,7 @@ export function UtilisateursPage() {
               <th>Identifiant</th>
               <th>Nom</th>
               <th>E-mail</th>
+              <th>Téléphone</th>
               <th>Profil</th>
               <th>Actif</th>
               <th />
@@ -214,6 +220,7 @@ export function UtilisateursPage() {
                 <td className="mono">{r.identifiant}</td>
                 <td>{r.nom_complet}</td>
                 <td>{r.email || "—"}</td>
+                <td>{r.telephone || "—"}</td>
                 <td>{profilLabel(r.profil)}</td>
                 <td>{r.actif === false ? "Non" : "Oui"}</td>
                 <td className="row-actions">
@@ -268,6 +275,15 @@ export function UtilisateursPage() {
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 placeholder="prenom.nom@exemple.tn"
+              />
+            </label>
+            <label>
+              Téléphone
+              <input
+                type="tel"
+                value={form.telephone}
+                onChange={(e) => setForm({ ...form, telephone: e.target.value })}
+                placeholder="+216…"
               />
             </label>
             <label>

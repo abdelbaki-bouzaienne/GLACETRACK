@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Annotated
+import json
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -11,8 +12,19 @@ from ..security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-_USER_COLS = """id, identifiant, nom_complet, email, profil, revendeur_gros_id,
-                revendeur_detaille_id, actif"""
+_USER_COLS = """id, identifiant, nom_complet, email, telephone, profil,
+                revendeur_gros_id, revendeur_detaille_id, actif,
+                email_digests_actifs, email_format, email_prefs"""
+
+
+def _user_out(row: Any) -> UtilisateurOut:
+    data = dict(row)
+    prefs = data.get("email_prefs") or {}
+    if isinstance(prefs, str):
+        prefs = json.loads(prefs)
+    data["email_prefs"] = {str(k): bool(v) for k, v in dict(prefs).items()}
+    data.pop("mot_de_passe_hash", None)
+    return UtilisateurOut(**data)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -21,8 +33,9 @@ async def login(body: LoginRequest) -> TokenResponse:
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT u.id, u.identifiant, u.nom_complet, u.email, u.profil,
+            SELECT u.id, u.identifiant, u.nom_complet, u.email, u.telephone, u.profil,
                    u.revendeur_gros_id, u.revendeur_detaille_id, u.actif,
+                   u.email_digests_actifs, u.email_format, u.email_prefs,
                    a.mot_de_passe_hash
             FROM utilisateur u
             JOIN utilisateur_auth a ON a.utilisateur_id = u.id
@@ -42,12 +55,7 @@ async def login(body: LoginRequest) -> TokenResponse:
         revendeur_gros_id=row["revendeur_gros_id"],
         revendeur_detaille_id=row["revendeur_detaille_id"],
     )
-    data = dict(row)
-    data.pop("mot_de_passe_hash", None)
-    return TokenResponse(
-        access_token=token,
-        utilisateur=UtilisateurOut(**data),
-    )
+    return TokenResponse(access_token=token, utilisateur=_user_out(row))
 
 
 @router.get("/me", response_model=UtilisateurOut)
@@ -62,17 +70,19 @@ async def me(user: Annotated[CurrentUser, Depends(get_current_user)]) -> Utilisa
         )
     if row is None:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")
-    return UtilisateurOut(**dict(row))
+    return _user_out(row)
 
 
 @router.patch("/me", response_model=UtilisateurOut)
 async def update_me(
     body: ProfilUpdate, user: Annotated[CurrentUser, Depends(get_current_user)]
 ) -> UtilisateurOut:
-    """Chaque utilisateur peut modifier son propre profil (nom, e-mail, mot de passe)."""
-    if body.nom_complet is None and body.email is None and not body.mot_de_passe:
+    """Profil : nom, e-mail, téléphone, mot de passe, prefs digests."""
+    data = body.model_dump(exclude_unset=True)
+    if not data:
         raise HTTPException(400, "Aucune modification")
-    # Pool admin : contourne RLS pour self-service (vérif JWT = soi-même)
+    if body.email_format is not None and body.email_format not in ("html", "text"):
+        raise HTTPException(400, "email_format doit être html ou text")
     async with admin_pool().acquire() as conn:
         async with conn.transaction():
             if body.nom_complet is not None:
@@ -82,11 +92,34 @@ async def update_me(
                     body.nom_complet.strip(),
                 )
             if body.email is not None:
-                email = body.email.strip() or None
                 await conn.execute(
                     "UPDATE utilisateur SET email = $2 WHERE id = $1",
                     user.id,
-                    email,
+                    body.email.strip() or None,
+                )
+            if body.telephone is not None:
+                await conn.execute(
+                    "UPDATE utilisateur SET telephone = $2 WHERE id = $1",
+                    user.id,
+                    body.telephone.strip() or None,
+                )
+            if body.email_digests_actifs is not None:
+                await conn.execute(
+                    "UPDATE utilisateur SET email_digests_actifs = $2 WHERE id = $1",
+                    user.id,
+                    body.email_digests_actifs,
+                )
+            if body.email_format is not None:
+                await conn.execute(
+                    "UPDATE utilisateur SET email_format = $2 WHERE id = $1",
+                    user.id,
+                    body.email_format,
+                )
+            if body.email_prefs is not None:
+                await conn.execute(
+                    "UPDATE utilisateur SET email_prefs = $2::jsonb WHERE id = $1",
+                    user.id,
+                    json.dumps(body.email_prefs),
                 )
             if body.mot_de_passe:
                 await conn.execute(
@@ -105,4 +138,4 @@ async def update_me(
             )
     if row is None:
         raise HTTPException(404, "Utilisateur introuvable")
-    return UtilisateurOut(**dict(row))
+    return _user_out(row)
