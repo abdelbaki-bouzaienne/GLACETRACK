@@ -118,7 +118,7 @@ for i in $(seq 1 60); do
   if [[ "$i" -eq 60 ]]; then
     warn "API pas joignable sur :${API_PORT}"
     warn "Port occupé ?  sudo lsof -i :${API_PORT}"
-    compose logs api --tail 60 || true
+    compose logs --tail=60 api || true
     compose ps -a || true
     die "Timeout API"
   fi
