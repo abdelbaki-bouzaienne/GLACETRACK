@@ -34,6 +34,13 @@ const emptyForm = {
   rapport: "",
 };
 
+const TYPES_INTERVENTION = [
+  { value: "CORRECTIVE", label: "Corrective" },
+  { value: "PREVENTIVE", label: "Préventive" },
+  { value: "INSTALLATION", label: "Installation" },
+  { value: "RETRAIT", label: "Retrait" },
+];
+
 type ViewMode = "table" | "agenda";
 
 export function InterventionsPage() {
@@ -46,6 +53,8 @@ export function InterventionsPage() {
   const [pdvs, setPdvs] = useState<PointVente[]>([]);
   const [q, setQ] = useState("");
   const [statutF, setStatutF] = useState("");
+  const [typeF, setTypeF] = useState("");
+  const [techF, setTechF] = useState("");
   const [duF, setDuF] = useState("");
   const [auF, setAuF] = useState("");
   const [view, setView] = useState<ViewMode>("table");
@@ -100,15 +109,17 @@ export function InterventionsPage() {
     const needle = q.trim().toLowerCase();
     return rows.filter((r) => {
       if (statutF && r.statut !== statutF) return false;
+      if (typeF && r.type_intervention !== typeF) return false;
+      if (techF && r.technicien_id !== techF) return false;
       const jour = (r.date_planifiee ?? "").slice(0, 10);
       if (duF && jour < duF) return false;
       if (auF && jour > auF) return false;
       if (!needle) return true;
-      return `${r.type_intervention} ${r.statut} ${affLabel(r.affectation_id)}`
+      return `${r.type_intervention} ${r.statut} ${affLabel(r.affectation_id)} ${techNom(r.technicien_id)}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [rows, q, statutF, duF, auF, affs, frigos, pdvs]);
+  }, [rows, q, statutF, typeF, techF, duF, auF, affs, frigos, pdvs, techs]);
 
   const agendaEvents = useMemo(
     () =>
@@ -292,6 +303,28 @@ export function InterventionsPage() {
             <option value="ANNULEE">Annulée</option>
           </select>
         </FilterField>
+        <FilterField label="Type">
+          <select value={typeF} onChange={(e) => setTypeF(e.target.value)}>
+            <option value="">Tous</option>
+            {TYPES_INTERVENTION.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+        {!estTechnicien && (
+          <FilterField label="Technicien">
+            <select value={techF} onChange={(e) => setTechF(e.target.value)}>
+              <option value="">Tous</option>
+              {techs.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nom_complet}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+        )}
       </FilterBar>
 
       {view === "table" ? (
@@ -551,10 +584,11 @@ export function InterventionsPage() {
                 value={form.type_intervention}
                 onChange={(e) => setForm({ ...form, type_intervention: e.target.value })}
               >
-                <option value="CORRECTIVE">Corrective</option>
-                <option value="PREVENTIVE">Préventive</option>
-                <option value="INSTALLATION">Installation</option>
-                <option value="RETRAIT">Retrait</option>
+                {TYPES_INTERVENTION.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
               </select>
             </label>
             <label>
