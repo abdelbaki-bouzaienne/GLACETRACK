@@ -81,16 +81,22 @@ L’AVD tourne sous **Windows** ; Flutter dans **WSL** ne le voit souvent pas
 (`Connection refused` sur `127.0.0.1:5555`). Ne pointez **pas** Android Studio
 vers `\\wsl$\...\flutter` (UNC → *Dart SDK not configured* / *device daemon exited*).
 
-**Chemin recommandé — Flutter SDK Windows + Run dans Studio**
+**Chemin recommandé — Flutter SDK Windows + lettre de lecteur (évite UNC)**
 
-1. Installer Flutter Windows dans `C:\src\flutter`  
-   https://docs.flutter.dev/get-started/install/windows
-2. *Settings → Languages & Frameworks → Flutter* → SDK path = `C:\src\flutter`
-3. *Run → Edit Configurations → Additional run args* :
-   `--dart-define=API_BASE=http://10.0.2.2:8001`
-4. Run ▶ sur l’AVD (*Medium Phone*)
+`cmd.exe` / `flutter.bat` ne supportent pas `\\wsl$\...` → *No pubspec.yaml*.
+Mappez une lettre :
 
-Le projet peut rester sous `\\wsl$\Ubuntu\home\...\GLACETRACK\mobile`.
+```powershell
+$env:Path = "C:\src\flutter\bin;$env:LOCALAPPDATA\Android\Sdk\platform-tools;$env:Path"
+subst Z: \\wsl$\Ubuntu\home\abouzayen\projet\GLACETRACK
+cd Z:\mobile
+flutter pub get
+flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001
+# plus tard : subst Z: /d
+```
+
+Flutter Windows : `C:\src\flutter` — https://docs.flutter.dev/get-started/install/windows  
+Android Studio → Flutter SDK path = `C:\src\flutter` ; ouvrir le projet via **`Z:\mobile`** (pas `\\wsl$\`).
 
 **Optionnel** — tenter le pont ADB depuis WSL :
 
