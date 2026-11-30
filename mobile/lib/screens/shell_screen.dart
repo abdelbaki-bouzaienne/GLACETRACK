@@ -7,6 +7,7 @@ import '../api/client.dart';
 import '../db/local_store.dart';
 import '../models/session_user.dart';
 import '../sync/sync_engine.dart';
+import 'api_list_screen.dart';
 import 'audit_detail_screen.dart';
 import 'carte_screen.dart';
 import 'intervention_detail_screen.dart';
@@ -64,13 +65,43 @@ class _ShellScreenState extends State<ShellScreen> {
     if (u.estDetaille) {
       return [
         carte,
+        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
         frigos,
         _TabSpec('Pannes', Icons.report_problem_outlined, _buildReclamations),
-        _TabSpec('Contrats', Icons.description_outlined, _buildContrats),
+        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
       ];
     }
-    // Revendeur gros et société : carte du parc en premier.
+    if (u.estGros) {
+      return [
+        carte,
+        _TabSpec('Clients', Icons.storefront_outlined, _buildClients),
+        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
+        frigos,
+        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
+      ];
+    }
     return [carte, frigos, interventions, audits];
+  }
+
+  /// Entrées du menu absentes de la barre du bas (même périmètre que le web).
+  List<_TabSpec> get _menuExtras {
+    final u = _user;
+    final affectations =
+        _TabSpec('Affectations', Icons.link, _buildAffectations);
+    final reclamations =
+        _TabSpec('Réclamations', Icons.report_problem_outlined, _buildReclamationsLive);
+    final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
+    if (u != null && u.estGros) return [affectations, reclamations, audits];
+    if (u != null && u.estSociete) {
+      return [
+        _TabSpec('Clients', Icons.storefront_outlined, _buildClients),
+        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
+        affectations,
+        reclamations,
+        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
+      ];
+    }
+    return [];
   }
 
   @override
@@ -117,7 +148,78 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget _buildCarte() {
-    return CarteScreen(store: widget.store, onSync: _doSync);
+    return CarteScreen(api: widget.api, store: widget.store);
+  }
+
+  Widget _buildClients() {
+    return ApiListScreen(
+      icon: Icons.storefront_outlined,
+      load: widget.api.listClients,
+      titleOf: (r) => r['raison_sociale']?.toString() ?? '',
+      subtitleOf: (r) =>
+          '${r['code'] ?? ''} · ${r['nb_pdv'] ?? 0} PDV · ${r['nb_frigos'] ?? 0} frigos',
+    );
+  }
+
+  Widget _buildPdv() {
+    return ApiListScreen(
+      icon: Icons.place_outlined,
+      load: widget.api.listPointsVente,
+      titleOf: (r) => r['nom']?.toString() ?? '',
+      subtitleOf: (r) {
+        final adresse = r['adresse']?.toString() ?? '';
+        final n = r['nb_frigos'] ?? 0;
+        return '${r['code'] ?? ''}${adresse.isEmpty ? '' : ' · $adresse'} · $n frigos';
+      },
+    );
+  }
+
+  Widget _buildAffectations() {
+    return ApiListScreen(
+      icon: Icons.link,
+      load: () async {
+        final aff = await widget.api.listAffectations();
+        final pvs = await widget.api.listPointsVente();
+        final frigos = await widget.api.listRefrigerateurs();
+        final pvNom = {
+          for (final p in pvs) p['id'].toString(): p['nom']?.toString() ?? '',
+        };
+        final serie = {
+          for (final f in frigos)
+            f['id'].toString(): f['numero_serie']?.toString() ?? '',
+        };
+        return [
+          for (final a in aff)
+            {
+              ...a,
+              '_frigo': serie[a['refrigerateur_id'].toString()] ?? 'Frigo',
+              '_pdv': pvNom[a['point_vente_id'].toString()] ?? 'Point de vente',
+            },
+        ];
+      },
+      titleOf: (r) => r['_frigo']?.toString() ?? '',
+      subtitleOf: (r) =>
+          '${r['_pdv']} · depuis ${r['periode_debut'] ?? '—'}',
+    );
+  }
+
+  Widget _buildReclamationsLive() {
+    return ApiListScreen(
+      icon: Icons.report_problem_outlined,
+      load: widget.api.listReclamations,
+      titleOf: (r) => r['reference']?.toString() ?? '',
+      subtitleOf: (r) => '${r['statut'] ?? ''} · ${r['priorite'] ?? ''}',
+    );
+  }
+
+  Widget _buildContratsLive() {
+    return ApiListScreen(
+      icon: Icons.description_outlined,
+      load: widget.api.listContrats,
+      titleOf: (r) => r['reference']?.toString() ?? '',
+      subtitleOf: (r) =>
+          '${typeContratLabel(r['type_contrat']?.toString())} · ${r['statut'] ?? ''} · ${r['date_signature'] ?? '—'} → ${r['date_fin'] ?? '—'}',
+    );
   }
 
   Widget _buildSyncHome() {
@@ -343,29 +445,6 @@ class _ShellScreenState extends State<ShellScreen> {
     );
   }
 
-  Widget _buildContrats() {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: widget.store.listContrats(),
-      builder: (context, snap) {
-        final rows = snap.data ?? [];
-        if (rows.isEmpty) {
-          return const Center(child: Text('Aucun contrat local — synchronisez.'));
-        }
-        return ListView.builder(
-          itemCount: rows.length,
-          itemBuilder: (context, i) {
-            final r = rows[i];
-            return ListTile(
-              leading: const Icon(Icons.description_outlined),
-              title: Text(r['reference'] as String? ?? r['id'] as String),
-              subtitle: Text(r['statut'] as String? ?? ''),
-            );
-          },
-        );
-      },
-    );
-  }
-
   Widget _buildQrShortcut() {
     return Center(
       child: FilledButton.icon(
@@ -387,6 +466,18 @@ class _ShellScreenState extends State<ShellScreen> {
     Navigator.of(context).pop();
   }
 
+  void _openExtra(_TabSpec spec) {
+    Navigator.of(context).pop();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(spec.label)),
+          body: spec.builder(),
+        ),
+      ),
+    );
+  }
+
   void _openSync() {
     Navigator.of(context).pop();
     Navigator.of(context).push(
@@ -402,6 +493,7 @@ class _ShellScreenState extends State<ShellScreen> {
   @override
   Widget build(BuildContext context) {
     final tabs = _tabs;
+    final extras = _menuExtras;
     final safeIndex = _index.clamp(0, tabs.length - 1);
     final u = _user;
     final scheme = Theme.of(context).colorScheme;
@@ -477,25 +569,37 @@ class _ShellScreenState extends State<ShellScreen> {
                   ],
                 ),
               ),
-              for (var i = 0; i < tabs.length; i++)
-                ListTile(
-                  leading: Icon(tabs[i].icon),
-                  title: Text(tabs[i].label),
-                  selected: i == safeIndex,
-                  onTap: () => _go(i),
+              Expanded(
+                child: ListView(
+                  children: [
+                    for (var i = 0; i < tabs.length; i++)
+                      ListTile(
+                        leading: Icon(tabs[i].icon),
+                        title: Text(tabs[i].label),
+                        selected: i == safeIndex,
+                        onTap: () => _go(i),
+                      ),
+                    if (extras.isNotEmpty) const Divider(),
+                    for (final extra in extras)
+                      ListTile(
+                        leading: Icon(extra.icon),
+                        title: Text(extra.label),
+                        onTap: () => _openExtra(extra),
+                      ),
+                    const Divider(),
+                    ListTile(
+                      leading: const Icon(Icons.cloud_sync_outlined),
+                      title: const Text('Synchronisation'),
+                      subtitle: Text(
+                        _pending + _pendingPhotos == 0
+                            ? 'À jour'
+                            : '${_pending + _pendingPhotos} en attente',
+                      ),
+                      onTap: _openSync,
+                    ),
+                  ],
                 ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.cloud_sync_outlined),
-                title: const Text('Synchronisation'),
-                subtitle: Text(
-                  _pending + _pendingPhotos == 0
-                      ? 'À jour'
-                      : '${_pending + _pendingPhotos} en attente',
-                ),
-                onTap: _openSync,
               ),
-              const Spacer(),
               ListTile(
                 leading: Icon(Icons.logout, color: scheme.error),
                 title: Text('Déconnexion', style: TextStyle(color: scheme.error)),

@@ -30,8 +30,10 @@ class SyncEngine {
   }
 
   Future<void> pull() async {
+    // Une fois : pull complet, pour récupérer lat/lon et les lignes déjà en cache.
+    final full = (prefs.getInt('pull_generation') ?? 0) < 2;
     final data = await api.syncPull(
-      since: lastCursor,
+      since: full ? null : lastCursor,
       appareilId: appareilId,
     );
     final tables = data['tables'] as Map<String, dynamic>? ?? {};
@@ -59,6 +61,7 @@ class SyncEngine {
 
     final cursor = data['curseur']?.toString();
     if (cursor != null) await prefs.setString('sync_cursor', cursor);
+    if (full) await prefs.setInt('pull_generation', 2);
   }
 
   Future<void> push() async {

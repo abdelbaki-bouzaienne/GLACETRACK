@@ -356,6 +356,31 @@ class LocalStore {
     return d.query('points_vente', orderBy: 'code');
   }
 
+  /// Mémorise lat/lon renvoyés par `/api/carte/points-vente` pour l'usage hors ligne.
+  Future<void> cacheCartePoints(List<Map<String, dynamic>> points) async {
+    final d = await db;
+    for (final p in points) {
+      final id = p['point_vente_id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      final existing = await d.query('points_vente', where: 'id = ?', whereArgs: [id]);
+      final payload = <String, dynamic>{};
+      if (existing.isNotEmpty) {
+        final raw = existing.first['payload_json'];
+        if (raw is String && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map) payload.addAll(Map<String, dynamic>.from(decoded));
+        }
+      }
+      payload['id'] = id;
+      payload['code'] = p['code'] ?? payload['code'] ?? '';
+      payload['nom'] = p['nom'] ?? payload['nom'] ?? '';
+      if (p['adresse'] != null) payload['adresse'] = p['adresse'];
+      payload['lat'] = p['lat'];
+      payload['lon'] = p['lon'];
+      await upsertPointVente(payload);
+    }
+  }
+
   /// Points de vente géolocalisés (lat/lon du pull) + compteurs d'état des frigos.
   Future<List<Map<String, dynamic>>> listCartePoints() async {
     final d = await db;

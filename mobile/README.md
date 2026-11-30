@@ -9,9 +9,10 @@ Application terrain **offline-first** pour **Android et iOS**, alignée schéma 
 | **Technicien** | Interventions assignées → diagnostic, pièces, photos AVANT/APRES, visite GPS, clôture/signature |
 | **Auditeur** | Audits planifiés → checklist critères, photos, clôture `TERMINE` |
 | **Détaillant** | Frigos / contrats, déclaration panne + photos, suivi réclamations locales |
-| **Gros / société** | Carte du parc, frigos, interventions, audits (lecture + sync) |
+| **Gros** | Carte, clients, points de vente, frigos, contrats. Menu : affectations, réclamations, audits |
+| **Société** | Carte, frigos, interventions, audits. Menu : clients, PDV, affectations, réclamations, contrats |
 
-Commun : login JWT, menu (tiroir) avec compte et rôle visibles dans la barre, sync pull/push incrémental, file photos, scan QR frigo (caméra ou saisie). La carte lit `lat`/`lon` renvoyés par le pull des points de vente.
+Commun : login JWT, menu (tiroir) avec compte et rôle visibles dans la barre, sync pull/push incrémental, file photos, scan QR frigo (caméra ou saisie). La carte charge `GET /api/carte/points-vente`, la même source que le web.
 
 ## Stack locale
 

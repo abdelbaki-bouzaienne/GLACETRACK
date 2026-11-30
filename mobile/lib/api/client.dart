@@ -113,16 +113,35 @@ class ApiClient {
     return jsonDecode(body) as Map<String, dynamic>;
   }
 
-  Future<List<dynamic>> listPointsVente() async {
-    final r = await http.get(Uri.parse('$baseUrl/api/points-vente'), headers: _headers);
-    if (r.statusCode != 200) throw Exception('Chargement PV échoué');
-    return jsonDecode(r.body) as List<dynamic>;
+  Future<List<Map<String, dynamic>>> _getList(String path) async {
+    final r = await http.get(Uri.parse('$baseUrl$path'), headers: _headers);
+    if (r.statusCode != 200) {
+      throw Exception('$path (${r.statusCode}) ${r.body}');
+    }
+    final data = jsonDecode(r.body);
+    if (data is! List) return [];
+    return [
+      for (final item in data)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
   }
 
-  Future<List<dynamic>> listRefrigerateurs() async {
-    final r =
-        await http.get(Uri.parse('$baseUrl/api/refrigerateurs'), headers: _headers);
-    if (r.statusCode != 200) throw Exception('Chargement frigos échoué');
-    return jsonDecode(r.body) as List<dynamic>;
-  }
+  Future<List<Map<String, dynamic>>> cartePointsVente() =>
+      _getList('/api/carte/points-vente');
+
+  Future<List<Map<String, dynamic>>> listPointsVente() => _getList('/api/points-vente');
+
+  Future<List<Map<String, dynamic>>> listRefrigerateurs() =>
+      _getList('/api/refrigerateurs');
+
+  Future<List<Map<String, dynamic>>> listClients() =>
+      _getList('/api/revendeurs-detailles');
+
+  Future<List<Map<String, dynamic>>> listAffectations() =>
+      _getList('/api/affectations');
+
+  Future<List<Map<String, dynamic>>> listReclamations() =>
+      _getList('/api/reclamations');
+
+  Future<List<Map<String, dynamic>>> listContrats() => _getList('/api/contrats');
 }

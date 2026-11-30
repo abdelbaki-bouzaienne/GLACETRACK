@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../api/client.dart';
 import '../db/local_store.dart';
 
-/// Carte du parc (points de vente synchronisés, tuiles OpenStreetMap).
+/// Carte du parc. Même source que le web : `GET /api/carte/points-vente`.
 class CarteScreen extends StatefulWidget {
-  const CarteScreen({super.key, required this.store, required this.onSync});
+  const CarteScreen({super.key, required this.api, required this.store});
 
+  final ApiClient api;
   final LocalStore store;
-  final Future<void> Function() onSync;
 
   @override
   State<CarteScreen> createState() => _CarteScreenState();
@@ -19,6 +20,7 @@ class _CarteScreenState extends State<CarteScreen> {
   final _map = MapController();
   List<Map<String, dynamic>> _points = [];
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -26,11 +28,54 @@ class _CarteScreenState extends State<CarteScreen> {
     _load();
   }
 
+  Map<String, dynamic> _fromApi(Map<String, dynamic> p) {
+    final frigos = <Map<String, String>>[
+      for (final raw in (p['refrigerateurs'] as List<dynamic>? ?? []))
+        if (raw is Map)
+          {
+            'numero_serie': raw['numero_serie']?.toString() ?? '',
+            'etat': raw['etat']?.toString() ?? '',
+          },
+    ];
+    return {
+      'id': p['point_vente_id'],
+      'code': p['code']?.toString() ?? '',
+      'nom': p['nom']?.toString() ?? '',
+      'adresse': p['adresse']?.toString() ?? '',
+      'lat': (p['lat'] as num).toDouble(),
+      'lon': (p['lon'] as num).toDouble(),
+      'frigos': frigos,
+      'nb_panne': (p['nb_panne'] as num?)?.toInt() ?? 0,
+      'nb_maint': (p['nb_maintenance'] as num?)?.toInt() ?? 0,
+      'nb_ok': (p['nb_fonctionnel'] as num?)?.toInt() ?? 0,
+    };
+  }
+
   Future<void> _load() async {
-    final rows = await widget.store.listCartePoints();
+    if (_loading == false && mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    List<Map<String, dynamic>> rows = [];
+    String? error;
+    try {
+      final remote = await widget.api.cartePointsVente();
+      await widget.store.cacheCartePoints(remote);
+      rows = [
+        for (final p in remote)
+          if (p['lat'] is num && p['lon'] is num) _fromApi(p),
+      ];
+    } catch (e) {
+      error = '$e';
+      rows = await widget.store.listCartePoints();
+      if (rows.isNotEmpty) error = null;
+    }
     if (!mounted) return;
     setState(() {
       _points = rows;
+      _error = rows.isEmpty ? error : null;
       _loading = false;
     });
     if (rows.isEmpty) return;
@@ -52,8 +97,8 @@ class _CarteScreenState extends State<CarteScreen> {
   }
 
   Color _color(Map<String, dynamic> p) {
-    if ((p['nb_panne'] as int) > 0) return const Color(0xFFB42318);
-    if ((p['nb_maint'] as int) > 0) return const Color(0xFFB54708);
+    if (((p['nb_panne'] as num?)?.toInt() ?? 0) > 0) return const Color(0xFFB42318);
+    if (((p['nb_maint'] as num?)?.toInt() ?? 0) > 0) return const Color(0xFFB54708);
     return const Color(0xFF067647);
   }
 
@@ -123,19 +168,16 @@ class _CarteScreenState extends State<CarteScreen> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Synchronisez pour charger les points de vente. '
-                'La carte du revendeur gros utilise ces coordonnées.',
+              Text(
+                _error ??
+                    'Aucun point de vente géolocalisé pour ce compte.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
               FilledButton.icon(
-                onPressed: () async {
-                  await widget.onSync();
-                  await _load();
-                },
-                icon: const Icon(Icons.cloud_sync),
-                label: const Text('Synchroniser'),
+                onPressed: _load,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Recharger la carte'),
               ),
             ],
           ),
