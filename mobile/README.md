@@ -52,15 +52,20 @@ flutter pub get
 
 # API FastAPI déjà up (ex. docker compose) sur l’hôte :8000
 
+# Port API hôte = 8001 (docker-compose : "8001:8000", ou uvicorn --port 8001)
+
 # Émulateur Android (API sur la machine hôte)
-flutter run -d android --dart-define=API_BASE=http://10.0.2.2:8000
+flutter run -d android --dart-define=API_BASE=http://10.0.2.2:8001
 
 # Appareil Android physique (IP LAN de la machine API)
-flutter run -d <device> --dart-define=API_BASE=http://192.168.x.x:8000
+flutter run -d <device-id> --dart-define=API_BASE=http://192.168.x.x:8001
 
 # Simulateur iOS
-flutter run -d ios --dart-define=API_BASE=http://127.0.0.1:8000
+flutter run -d ios --dart-define=API_BASE=http://127.0.0.1:8001
 ```
+
+Si `flutter: command not found`, ajoute le SDK au PATH (ex. `export PATH="$HOME/flutter/bin:$PATH"`) ou utilise le chemin absolu.
+
 
 Au premier sync, l’app enregistre un **appareil** (`POST /api/sync/appareils`) et stocke `appareil_id` pour le push.
 
