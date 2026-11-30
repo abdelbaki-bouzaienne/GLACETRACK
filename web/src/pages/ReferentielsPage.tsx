@@ -38,6 +38,7 @@ export function ReferentielsPage() {
   const [q, setQ] = useState("");
   const [gouvF, setGouvF] = useState("");
   const [delF, setDelF] = useState("");
+  const [zoneF, setZoneF] = useState("");
   const [zoneNomF, setZoneNomF] = useState("");
   const [zoneDescF, setZoneDescF] = useState("");
   const [zoneActifF, setZoneActifF] = useState("1"); // défaut : actives seulement
@@ -107,12 +108,13 @@ export function ReferentielsPage() {
       const del = dels.find((d) => d.id === r.delegation_id);
       if (delF && r.delegation_id !== delF) return false;
       if (gouvF && del && del.gouvernorat_id !== gouvF) return false;
+      if (zoneF && (r.zone_id ?? "") !== zoneF) return false;
       if (!needle) return true;
       return `${r.code} ${r.nom} ${delNom(r.delegation_id)}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [villes, q, gouvF, delF, dels]);
+  }, [villes, q, gouvF, delF, zoneF, dels]);
 
   const filteredZones = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -350,6 +352,7 @@ export function ReferentielsPage() {
             onClick={() => {
               setTab(t.id);
               setQ("");
+              setZoneF("");
               setZoneNomF("");
               setZoneDescF("");
               setZoneActifF(t.id === "zones" ? "1" : "");
@@ -421,18 +424,30 @@ export function ReferentielsPage() {
           </>
         )}
         {tab === "villes" && (
-          <FilterField label="Délégation">
-            <select value={delF} onChange={(e) => setDelF(e.target.value)}>
-              <option value="">Toutes</option>
-              {dels
-                .filter((d) => !gouvF || d.gouvernorat_id === gouvF)
-                .map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.code} — {d.nom}
+          <>
+            <FilterField label="Délégation">
+              <select value={delF} onChange={(e) => setDelF(e.target.value)}>
+                <option value="">Toutes</option>
+                {dels
+                  .filter((d) => !gouvF || d.gouvernorat_id === gouvF)
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.code} — {d.nom}
+                    </option>
+                  ))}
+              </select>
+            </FilterField>
+            <FilterField label="Zone">
+              <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
+                <option value="">Toutes</option>
+                {zonesActives.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.code} — {z.nom}
                   </option>
                 ))}
-            </select>
-          </FilterField>
+              </select>
+            </FilterField>
+          </>
         )}
       </FilterBar>
 
