@@ -50,7 +50,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Joindre des photos de panne, intervention ou audit depuis la galerie.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Enregistrer la position GPS des visites terrain.</string>
+	<string>Position GPS pour les visites terrain et l'itinéraire vers un point de vente.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Non utilisée ; requise par certains plugins caméra.</string>
 </dict>

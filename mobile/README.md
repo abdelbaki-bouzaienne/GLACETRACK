@@ -12,7 +12,7 @@ Application terrain **offline-first** pour **Android et iOS**, alignée schéma 
 | **Gros** | Carte, clients, points de vente, frigos, contrats. Menu : affectations, réclamations, audits |
 | **Société** | Carte, frigos, interventions, audits. Menu : clients, PDV, affectations, réclamations, contrats |
 
-Commun : login JWT, menu (tiroir) avec compte et rôle visibles dans la barre, sync pull/push incrémental, file photos, scan QR frigo (caméra ou saisie). La carte charge `GET /api/carte/points-vente`, la même source que le web.
+Commun : login JWT, menu (tiroir) avec compte et rôle visibles dans la barre, sync pull/push incrémental, file photos, scan QR frigo (caméra ou saisie). La carte charge `GET /api/carte/points-vente`, comme le web : filtres, volumes en litres, itinéraire GPS via OSRM.
 
 ## Stack locale
 

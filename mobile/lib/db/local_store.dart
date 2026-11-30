@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:path/path.dart' as p;
+
+import '../carte/carte_points.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -378,6 +380,20 @@ class LocalStore {
       if (p['type_point_vente'] != null) {
         payload['type_point_vente'] = p['type_point_vente'];
       }
+      for (final key in [
+        'zone_id',
+        'zone_nom',
+        'ville_id',
+        'ville_nom',
+        'revendeur_gros_id',
+        'revendeur_gros_nom',
+        'revendeur_detaille_nom',
+      ]) {
+        if (p[key] != null) payload[key] = p[key].toString();
+      }
+      if (p['refrigerateurs'] is List) {
+        payload['refrigerateurs'] = p['refrigerateurs'];
+      }
       payload['lat'] = p['lat'];
       payload['lon'] = p['lon'];
       await upsertPointVente(payload);
@@ -420,17 +436,26 @@ class LocalStore {
       final lat = _asDouble(payload['lat']);
       final lon = _asDouble(payload['lon']);
       if (lat == null || lon == null) continue;
-      final fr = frigosByPv[pv['id'] as String] ?? const <Map<String, String>>[];
+      final cached = carteFrigos(payload['refrigerateurs']);
+      final local = frigosByPv[pv['id'] as String] ?? const <Map<String, String>>[];
+      final fr = cached.isNotEmpty ? cached : local.map(carteFrigo).toList();
       out.add({
         'id': pv['id'],
         'code': pv['code'],
         'nom': pv['nom'],
         'adresse': payload['adresse']?.toString() ?? '',
         'type': payload['type_point_vente']?.toString() ?? 'AUTRE',
+        'zone_id': payload['zone_id']?.toString() ?? '',
+        'zone_nom': payload['zone_nom']?.toString() ?? '',
+        'ville_id': payload['ville_id']?.toString() ?? '',
+        'ville_nom': payload['ville_nom']?.toString() ?? '',
+        'revendeur_gros_id': payload['revendeur_gros_id']?.toString() ?? '',
+        'revendeur_gros_nom': payload['revendeur_gros_nom']?.toString() ?? '',
+        'revendeur_detaille_nom': payload['revendeur_detaille_nom']?.toString() ?? '',
         'lat': lat,
         'lon': lon,
         'frigos': fr,
-        'nb_panne': fr.where((f) => f['etat'] == 'EN_PANNE').length,
+        'nb_panne': fr.where((f) => f['etat'] == 'EN_PANNE' || f['etat'] == 'HORS_SERVICE').length,
         'nb_maint': fr.where((f) => f['etat'] == 'EN_MAINTENANCE').length,
         'nb_ok': fr.where((f) => f['etat'] == 'FONCTIONNEL').length,
       });

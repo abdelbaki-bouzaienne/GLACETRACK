@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glacetrack/carte/carte_points.dart';
+import 'package:glacetrack/carte/osrm.dart';
 import 'package:glacetrack/models/session_user.dart';
 import 'package:glacetrack/widgets/pdv_pin.dart';
+import 'package:latlong2/latlong.dart';
 
 void main() {
   test('SessionUser role helpers', () {
@@ -45,5 +48,67 @@ void main() {
     expect(pdvTypeSpec('GRANDE_SURFACE').label, 'Grande surface');
     expect(pdvTypeSpec('inconnu').code, 'AUTRE');
     expect(pdvTypes, hasLength(5));
+  });
+
+  test('filtres, volumes et itinéraire OSRM', () {
+    final points = [
+      {
+        'nom': 'Épicerie Bourguiba',
+        'code': 'PV-TUN-001',
+        'zone_id': 'z1',
+        'zone_nom': 'Nord',
+        'ville_id': 'v1',
+        'ville_nom': 'Tunis',
+        'revendeur_gros_id': 'g1',
+        'revendeur_gros_nom': 'Gros Tunis',
+        'nb_ok': 1,
+        'nb_maint': 0,
+        'nb_panne': 2,
+        'frigos': [
+          {'numero_serie': 'SN-AHT-1', 'etat': 'EN_PANNE', 'volume_litres': 210},
+          {'numero_serie': 'SN-CAR-2', 'etat': 'FONCTIONNEL', 'volume_litres': 185},
+        ],
+      },
+      {
+        'nom': 'Superette Marsa',
+        'code': 'PV-TUN-002',
+        'zone_id': 'z1',
+        'ville_id': 'v2',
+        'ville_nom': 'La Marsa',
+        'revendeur_gros_id': 'g1',
+        'nb_ok': 2,
+        'nb_maint': 1,
+        'nb_panne': 0,
+        'frigos': [
+          {'etat': 'FONCTIONNEL', 'volume_litres': 300},
+        ],
+      },
+    ];
+    expect(
+      filtrerPoints(points, const CarteFiltres(etat: 'EN_PANNE')),
+      hasLength(1),
+    );
+    expect(filtrerPoints(points, const CarteFiltres(q: 'sn-car')), hasLength(1));
+    expect(filtrerPoints(points, const CarteFiltres(villeId: 'v2')).single['nom'], 'Superette Marsa');
+    expect(litresParEtats(carteFrigos(points.first['frigos']), const ['EN_PANNE']), 210);
+    expect(litresTotal(points), 695);
+
+    final route = parseOsrmBody({
+      'routes': [
+        {
+          'distance': 3200,
+          'duration': 480,
+          'geometry': {
+            'coordinates': [
+              [10.1, 36.8],
+              [10.2, 36.9],
+            ],
+          },
+        },
+      ],
+    });
+    expect(route.points.first, const LatLng(36.8, 10.1));
+    expect(formatDistance(route.distanceM), '3.2 km');
+    expect(formatDuration(route.durationS), '8 min');
   });
 }

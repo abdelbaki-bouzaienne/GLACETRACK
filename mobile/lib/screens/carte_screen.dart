@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api/client.dart';
+import '../carte/carte_points.dart';
+import '../carte/osrm.dart';
 import '../db/local_store.dart';
 import '../widgets/pdv_pin.dart';
 
@@ -19,9 +22,16 @@ class CarteScreen extends StatefulWidget {
 
 class _CarteScreenState extends State<CarteScreen> {
   final _map = MapController();
+  final _search = TextEditingController();
   List<Map<String, dynamic>> _points = [];
+  CarteFiltres _filtres = const CarteFiltres();
   bool _loading = true;
   String? _error;
+  List<LatLng> _route = [];
+  LatLng? _me;
+  String? _routeInfo;
+  String? _routeError;
+  bool _routeBusy = false;
 
   @override
   void initState() {
@@ -29,21 +39,29 @@ class _CarteScreenState extends State<CarteScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  List<Map<String, dynamic>> get _visibles => filtrerPoints(_points, _filtres);
+
   Map<String, dynamic> _fromApi(Map<String, dynamic> p) {
-    final frigos = <Map<String, String>>[
-      for (final raw in (p['refrigerateurs'] as List<dynamic>? ?? []))
-        if (raw is Map)
-          {
-            'numero_serie': raw['numero_serie']?.toString() ?? '',
-            'etat': raw['etat']?.toString() ?? '',
-          },
-    ];
+    final frigos = carteFrigos(p['refrigerateurs']);
     return {
-      'id': p['point_vente_id'],
+      'id': p['point_vente_id']?.toString() ?? '',
       'code': p['code']?.toString() ?? '',
       'nom': p['nom']?.toString() ?? '',
       'adresse': p['adresse']?.toString() ?? '',
       'type': p['type_point_vente']?.toString() ?? 'AUTRE',
+      'zone_id': p['zone_id']?.toString() ?? '',
+      'zone_nom': p['zone_nom']?.toString() ?? '',
+      'ville_id': p['ville_id']?.toString() ?? '',
+      'ville_nom': p['ville_nom']?.toString() ?? '',
+      'revendeur_gros_id': p['revendeur_gros_id']?.toString() ?? '',
+      'revendeur_gros_nom': p['revendeur_gros_nom']?.toString() ?? '',
+      'revendeur_detaille_nom': p['revendeur_detaille_nom']?.toString() ?? '',
       'lat': (p['lat'] as num).toDouble(),
       'lon': (p['lon'] as num).toDouble(),
       'frigos': frigos,
@@ -51,6 +69,76 @@ class _CarteScreenState extends State<CarteScreen> {
       'nb_maint': (p['nb_maintenance'] as num?)?.toInt() ?? 0,
       'nb_ok': (p['nb_fonctionnel'] as num?)?.toInt() ?? 0,
     };
+  }
+
+  void _fit(List<LatLng> coords) {
+    if (coords.isEmpty) return;
+    try {
+      _map.fitCamera(
+        CameraFit.coordinates(
+          coordinates: coords,
+          padding: const EdgeInsets.all(48),
+          maxZoom: 13,
+        ),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _itineraire(Map<String, dynamic> p) async {
+    setState(() {
+      _routeBusy = true;
+      _routeError = null;
+      _routeInfo = null;
+    });
+    try {
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) {
+        throw Exception('Localisation désactivée sur l\'appareil');
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+        throw Exception('Autorisez la localisation pour calculer l\'itinéraire');
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      final dest = LatLng(p['lat'] as double, p['lon'] as double);
+      final route = await fetchDrivingRoute(
+        fromLon: pos.longitude,
+        fromLat: pos.latitude,
+        toLon: dest.longitude,
+        toLat: dest.latitude,
+      );
+      if (!mounted) return;
+      setState(() {
+        _me = LatLng(pos.latitude, pos.longitude);
+        _route = route.points;
+        final acc = pos.accuracy.isFinite ? ' (±${pos.accuracy.round()} m)' : '';
+        _routeInfo =
+            'Ma position$acc → ${p['nom']} · ${formatDistance(route.distanceM)} · ${formatDuration(route.durationS)}';
+      });
+      _fit(route.points);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _routeError = '$e'.replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _routeBusy = false);
+    }
+  }
+
+  void _clearRoute() {
+    setState(() {
+      _route = [];
+      _me = null;
+      _routeInfo = null;
+      _routeError = null;
+    });
   }
 
   Future<void> _load() async {
@@ -99,57 +187,216 @@ class _CarteScreenState extends State<CarteScreen> {
   }
 
   void _open(Map<String, dynamic> p) {
-    final frigos = (p['frigos'] as List).cast<Map<String, String>>();
+    final frigos = (p['frigos'] as List).whereType<Map>().map(carteFrigo).toList();
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) {
-        return SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-            children: [
-              Text(
-                p['nom'] as String? ?? '',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              Text(p['code'] as String? ?? ''),
-              Text(
-                pdvTypeSpec(p['type'] as String?).label,
-                style: TextStyle(
-                  color: pdvTypeSpec(p['type'] as String?).color,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if ((p['adresse'] as String).isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(p['adresse'] as String),
-                ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
+      builder: (sheetContext) {
+        var busy = false;
+        return StatefulBuilder(
+          builder: (context, setSheet) {
+            final okL = litresParEtats(frigos, const ['FONCTIONNEL']);
+            final maintL = litresParEtats(frigos, const ['EN_MAINTENANCE']);
+            final panneL = litresParEtats(frigos, const ['EN_PANNE', 'HORS_SERVICE']);
+            final meta = [
+              if ((p['ville_nom'] as String?)?.isNotEmpty == true) p['ville_nom'],
+              if ((p['zone_nom'] as String?)?.isNotEmpty == true) p['zone_nom'],
+            ].join(' · ');
+            return SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                shrinkWrap: true,
                 children: [
-                  _pill(context, '${p['nb_ok']} fonctionnel', const Color(0xFF067647)),
-                  _pill(context, '${p['nb_maint']} maintenance', const Color(0xFFB54708)),
-                  _pill(context, '${p['nb_panne']} panne', const Color(0xFFB42318)),
+                  Text(p['code'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(p['nom'] as String? ?? '', style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    pdvTypeSpec(p['type'] as String?).label,
+                    style: TextStyle(
+                      color: pdvTypeSpec(p['type'] as String?).color,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (meta.isNotEmpty) Text(meta),
+                  if ((p['revendeur_gros_nom'] as String?)?.isNotEmpty == true)
+                    Text(p['revendeur_gros_nom'] as String),
+                  if ((p['adresse'] as String).isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(p['adresse'] as String),
+                    ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _volumeTile('${p['nb_ok']}', 'Fonctionnel', okL, const Color(0xFF067647)),
+                      const SizedBox(width: 8),
+                      _volumeTile('${p['nb_maint']}', 'Maintenance', maintL, const Color(0xFFB54708)),
+                      const SizedBox(width: 8),
+                      _volumeTile('${p['nb_panne']}', 'Panne', panneL, const Color(0xFFB42318)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Frigos (${frigos.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  if (frigos.isEmpty)
+                    const Text('Aucun frigo affecté.')
+                  else
+                    for (final f in frigos)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.kitchen_outlined, color: etatColor(f['etat'] as String?)),
+                        title: Text(f['numero_serie'] as String? ?? ''),
+                        subtitle: Text(
+                          [
+                            [f['marque'], f['modele']].where((s) => s != null && '$s'.isNotEmpty).join(' '),
+                            if ((f['volume_litres'] as int? ?? 0) > 0) '${f['volume_litres']} L',
+                          ].where((s) => s.isNotEmpty).join(' · '),
+                        ),
+                        trailing: Text(
+                          etatLabel(f['etat'] as String?),
+                          style: TextStyle(
+                            color: etatColor(f['etat'] as String?),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            setSheet(() => busy = true);
+                            await _itineraire(p);
+                            if (sheetContext.mounted) setSheet(() => busy = false);
+                          },
+                    icon: busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.near_me_outlined),
+                    label: Text(
+                      busy ? 'Localisation / calcul…' : 'Itinéraire depuis ma position',
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Départ = GPS de cet appareil · Arrivée = ce point de vente (OSRM).',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  if (_routeError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(_routeError!, style: const TextStyle(color: Color(0xFFB42318))),
+                    ),
+                  if (_routeInfo != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(_routeInfo!, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ),
                 ],
               ),
-              const SizedBox(height: 8),
-              if (frigos.isEmpty)
-                const Text('Aucun frigo affecté localement.')
-              else
-                for (final f in frigos)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.kitchen_outlined, color: etatColor(f['etat'])),
-                    title: Text(f['numero_serie'] ?? ''),
-                    subtitle: Text(etatLabel(f['etat'])),
-                  ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
+  }
+
+  Future<void> _openFiltres() async {
+    _search.text = _filtres.q;
+    var draft = _filtres;
+    final zones = optionsUniques(_points, 'zone_id', 'zone_nom');
+    final revendeurs = optionsUniques(_points, 'revendeur_gros_id', 'revendeur_gros_nom');
+    final chosen = await showModalBottomSheet<CarteFiltres>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setSheet) {
+            final base = draft.zoneId.isEmpty
+                ? _points
+                : _points.where((p) => p['zone_id'] == draft.zoneId).toList();
+            final villes = optionsUniques(base, 'ville_id', 'ville_nom');
+            return Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Filtres', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _search,
+                    decoration: const InputDecoration(
+                      labelText: 'Recherche',
+                      hintText: 'PdV, frigo, ville…',
+                      prefixIcon: Icon(Icons.search),
+                      isDense: true,
+                    ),
+                    onChanged: (v) => setSheet(() => draft = draft.copyWith(q: v)),
+                  ),
+                  const SizedBox(height: 8),
+                  _menu(
+                    'Zone',
+                    draft.zoneId,
+                    zones,
+                    (v) => setSheet(() => draft = draft.copyWith(zoneId: v, villeId: '')),
+                  ),
+                  _menu(
+                    'Ville',
+                    draft.villeId,
+                    villes,
+                    (v) => setSheet(() => draft = draft.copyWith(villeId: v)),
+                  ),
+                  _menu(
+                    'Revendeur gros',
+                    draft.revendeurId,
+                    revendeurs,
+                    (v) => setSheet(() => draft = draft.copyWith(revendeurId: v)),
+                  ),
+                  _menu(
+                    'État des frigos',
+                    draft.etat,
+                    const [
+                      (id: 'FONCTIONNEL', label: 'Avec frigo fonctionnel'),
+                      (id: 'EN_MAINTENANCE', label: 'Avec frigo en maintenance'),
+                      (id: 'EN_PANNE', label: 'Avec frigo en panne'),
+                    ],
+                    (v) => setSheet(() => draft = draft.copyWith(etat: v)),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          _search.clear();
+                          Navigator.pop(context, const CarteFiltres());
+                        },
+                        child: const Text('Effacer'),
+                      ),
+                      const Spacer(),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(context, draft.copyWith(q: _search.text)),
+                        child: const Text('Appliquer'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    if (!mounted || chosen == null) return;
+    setState(() => _filtres = chosen);
+    final visibles = filtrerPoints(_points, chosen);
+    _fit([
+      for (final p in visibles) LatLng(p['lat'] as double, p['lon'] as double),
+    ]);
   }
 
   @override
@@ -188,33 +435,73 @@ class _CarteScreenState extends State<CarteScreen> {
       );
     }
 
-    final center = LatLng(_points.first['lat'] as double, _points.first['lon'] as double);
+    final visibles = _visibles;
+    final frigos = visibles.fold<int>(0, (n, p) {
+      final list = p['frigos'];
+      return n + (list is List ? list.length : 0);
+    });
+    final centre = visibles.isNotEmpty ? visibles.first : _points.first;
+    final center = LatLng(centre['lat'] as double, centre['lon'] as double);
     return Column(
       children: [
         Material(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+            child: Column(
               children: [
-                Text(
-                  '${_points.length}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final spec in pdvTypes) ...[
-                          _dot(spec.color, spec.label),
-                          const SizedBox(width: 10),
-                        ],
-                      ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${visibles.length} PdV · $frigos frigos · ${litresTotal(visibles)} L',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
                     ),
+                    IconButton(
+                      tooltip: 'Filtres',
+                      onPressed: _openFiltres,
+                      icon: Badge(
+                        isLabelVisible: _filtres.actif,
+                        child: const Icon(Icons.tune),
+                      ),
+                    ),
+                  ],
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final spec in pdvTypes) ...[
+                        _dot(spec.color, spec.label),
+                        const SizedBox(width: 10),
+                      ],
+                    ],
                   ),
                 ),
+                if (_routeBusy)
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: 4),
+                      child: Text('Localisation / calcul de l\'itinéraire…', style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                if (_routeInfo != null || _routeError != null)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _routeInfo ?? _routeError!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: _routeError != null ? const Color(0xFFB42318) : null,
+                          ),
+                        ),
+                      ),
+                      TextButton(onPressed: _clearRoute, child: const Text('Effacer')),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -231,9 +518,32 @@ class _CarteScreenState extends State<CarteScreen> {
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'tn.glacetrack.glacetrack',
               ),
+              if (_route.isNotEmpty)
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: _route,
+                      color: const Color(0xFF0F6E7C),
+                      strokeWidth: 5,
+                    ),
+                  ],
+                ),
               MarkerLayer(
                 markers: [
-                  for (final p in _points)
+                  if (_me != null)
+                    Marker(
+                      point: _me!,
+                      width: 18,
+                      height: 18,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1D6FE8),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                      ),
+                    ),
+                  for (final p in visibles)
                     Marker(
                       point: LatLng(p['lat'] as double, p['lon'] as double),
                       width: 36,
@@ -274,12 +584,50 @@ Widget _dot(Color color, String label) {
   );
 }
 
-Widget _pill(BuildContext context, String label, Color color) {
-  return Chip(
-    label: Text(label),
-    visualDensity: VisualDensity.compact,
-    side: BorderSide(color: color.withValues(alpha: 0.4)),
-    labelStyle: TextStyle(color: color, fontWeight: FontWeight.w600),
+Widget _volumeTile(String count, String label, int litres, Color color) {
+  return Expanded(
+    child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        children: [
+          Text(
+            count,
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color),
+          ),
+          Text(label, style: const TextStyle(fontSize: 11)),
+          Text(
+            '$litres L',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Widget _menu(
+  String label,
+  String value,
+  List<({String id, String label})> options,
+  ValueChanged<String> onChanged,
+) {
+  return Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: DropdownButtonFormField<String>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label, isDense: true),
+      items: [
+        const DropdownMenuItem(value: '', child: Text('Tous')),
+        for (final o in options)
+          DropdownMenuItem(value: o.id, child: Text(o.label, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: (v) => onChanged(v ?? ''),
+    ),
   );
 }
 
