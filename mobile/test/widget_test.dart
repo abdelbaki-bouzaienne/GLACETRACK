@@ -24,5 +24,16 @@ void main() {
       profil: 'RESPONSABLE_REVENDEUR_DETAILLE',
     );
     expect(det.estDetaille, isTrue);
+    expect(det.roleLabel, 'Revendeur détaillé');
+
+    final gros = SessionUser(
+      id: '4',
+      identifiant: 'resp.rgtun01',
+      profil: 'RESPONSABLE_REVENDEUR_GROS',
+      nomComplet: 'Resp Tunis',
+    );
+    expect(gros.estGros, isTrue);
+    expect(gros.roleLabel, 'Revendeur gros');
+    expect(gros.displayName, 'Resp Tunis');
   });
 }

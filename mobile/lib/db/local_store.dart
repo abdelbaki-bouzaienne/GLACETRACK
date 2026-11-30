@@ -176,6 +176,12 @@ class LocalStore {
     ''');
   }
 
+  double? _asDouble(dynamic v) {
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v);
+    return null;
+  }
+
   Future<void> upsertGeneric(
     String table,
     Map<String, dynamic> row, {
@@ -348,6 +354,59 @@ class LocalStore {
   Future<List<Map<String, dynamic>>> listPointsVente() async {
     final d = await db;
     return d.query('points_vente', orderBy: 'code');
+  }
+
+  /// Points de vente géolocalisés (lat/lon du pull) + compteurs d'état des frigos.
+  Future<List<Map<String, dynamic>>> listCartePoints() async {
+    final d = await db;
+    final pvs = await d.query('points_vente', orderBy: 'nom');
+    final affs = await d.query('affectations');
+    final frigos = await d.query('refrigerateurs');
+    final etatById = <String, String>{
+      for (final f in frigos)
+        if (f['id'] != null) f['id'] as String: (f['etat'] as String?) ?? '',
+    };
+    final serieById = <String, String>{
+      for (final f in frigos)
+        if (f['id'] != null)
+          f['id'] as String: (f['numero_serie'] as String?) ?? '',
+    };
+    final frigosByPv = <String, List<Map<String, String>>>{};
+    for (final a in affs) {
+      final pv = a['point_vente_id'] as String?;
+      final fid = a['refrigerateur_id'] as String?;
+      if (pv == null || fid == null || fid.isEmpty) continue;
+      frigosByPv.putIfAbsent(pv, () => []).add({
+        'numero_serie': serieById[fid] ?? '',
+        'etat': etatById[fid] ?? '',
+      });
+    }
+    final out = <Map<String, dynamic>>[];
+    for (final pv in pvs) {
+      Map<String, dynamic> payload = {};
+      final raw = pv['payload_json'];
+      if (raw is String && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) payload = Map<String, dynamic>.from(decoded);
+      }
+      final lat = _asDouble(payload['lat']);
+      final lon = _asDouble(payload['lon']);
+      if (lat == null || lon == null) continue;
+      final fr = frigosByPv[pv['id'] as String] ?? const <Map<String, String>>[];
+      out.add({
+        'id': pv['id'],
+        'code': pv['code'],
+        'nom': pv['nom'],
+        'adresse': payload['adresse']?.toString() ?? '',
+        'lat': lat,
+        'lon': lon,
+        'frigos': fr,
+        'nb_panne': fr.where((f) => f['etat'] == 'EN_PANNE').length,
+        'nb_maint': fr.where((f) => f['etat'] == 'EN_MAINTENANCE').length,
+        'nb_ok': fr.where((f) => f['etat'] == 'FONCTIONNEL').length,
+      });
+    }
+    return out;
   }
 
   Future<List<Map<String, dynamic>>> listRefrigerateurs() async {

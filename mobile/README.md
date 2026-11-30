@@ -9,9 +9,9 @@ Application terrain **offline-first** pour **Android et iOS**, alignée schéma 
 | **Technicien** | Interventions assignées → diagnostic, pièces, photos AVANT/APRES, visite GPS, clôture/signature |
 | **Auditeur** | Audits planifiés → checklist critères, photos, clôture `TERMINE` |
 | **Détaillant** | Frigos / contrats, déclaration panne + photos, suivi réclamations locales |
-| **Gros / société** | Synthèse frigos + interventions + audits (lecture + sync) |
+| **Gros / société** | Carte du parc, frigos, interventions, audits (lecture + sync) |
 
-Commun : login JWT, sync pull/push incrémental, file photos, scan QR frigo (caméra ou saisie).
+Commun : login JWT, menu (tiroir) avec compte et rôle visibles dans la barre, sync pull/push incrémental, file photos, scan QR frigo (caméra ou saisie). La carte lit `lat`/`lon` renvoyés par le pull des points de vente.
 
 ## Stack locale
 
@@ -127,7 +127,7 @@ Au premier sync, l’app enregistre un **appareil** (`POST /api/sync/appareils`)
 | `technicien` | `tech123` | Technicien |
 | `auditeur` | `audit123` | Auditeur |
 | `client.rd01` | `client123` | Détaillant |
-| `resp.rgtun01` | `gros123` | Gros |
+| `resp.rgtun01` | `gros123` | Revendeur gros |
 
 Voir aussi le README racine du monorepo.
 

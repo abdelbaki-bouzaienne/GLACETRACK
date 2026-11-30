@@ -36,6 +36,39 @@ SYNC_TABLES = [
 ]
 
 
+async def _fetch_sync_table(conn, table: str, curseur_sql, overlap: int):
+    """Pull d'une table. point_vente expose lat/lon (geom PostGIS non exploitable côté mobile)."""
+    if table == "point_vente":
+        sql = """
+            SELECT pv.*,
+                   ST_Y(pv.geom::geometry) AS lat,
+                   ST_X(pv.geom::geometry) AS lon
+            FROM point_vente pv
+        """
+        if curseur_sql is None:
+            return await conn.fetch(sql)
+        return await conn.fetch(
+            sql
+            + """
+            WHERE pv.updated_at > ($1::timestamptz - make_interval(secs => $2))
+            ORDER BY pv.updated_at, pv.id
+            """,
+            curseur_sql,
+            overlap,
+        )
+    if curseur_sql is None:
+        return await conn.fetch(f"SELECT * FROM {table}")
+    return await conn.fetch(
+        f"""
+        SELECT * FROM {table}
+        WHERE updated_at > ($1::timestamptz - make_interval(secs => $2))
+        ORDER BY updated_at, id
+        """,
+        curseur_sql,
+        overlap,
+    )
+
+
 def _serialize_row(row) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k, v in dict(row).items():
@@ -144,18 +177,7 @@ async def sync_pull(
 
         tables: dict[str, list[dict[str, Any]]] = {}
         for table in SYNC_TABLES:
-            if curseur_sql is None:
-                rows = await conn.fetch(f"SELECT * FROM {table}")
-            else:
-                rows = await conn.fetch(
-                    f"""
-                    SELECT * FROM {table}
-                    WHERE updated_at > ($1::timestamptz - make_interval(secs => $2))
-                    ORDER BY updated_at, id
-                    """,
-                    curseur_sql,
-                    overlap,
-                )
+            rows = await _fetch_sync_table(conn, table, curseur_sql, overlap)
             tables[table] = [_serialize_row(r) for r in rows]
 
         # Visites : tirage sur recu_le

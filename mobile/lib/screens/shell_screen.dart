@@ -8,6 +8,7 @@ import '../db/local_store.dart';
 import '../models/session_user.dart';
 import '../sync/sync_engine.dart';
 import 'audit_detail_screen.dart';
+import 'carte_screen.dart';
 import 'intervention_detail_screen.dart';
 import 'login_screen.dart';
 import 'qr_lookup_screen.dart';
@@ -51,37 +52,25 @@ class _ShellScreenState extends State<ShellScreen> {
 
   List<_TabSpec> get _tabs {
     final u = _user;
-    if (u == null) return [_TabSpec('Accueil', Icons.home, _buildSyncHome)];
-    if (u.estTechnicien) {
-      return [
-        _TabSpec('Interventions', Icons.build_circle_outlined, _buildInterventions),
-        _TabSpec('Frigos', Icons.kitchen_outlined, _buildFrigos),
-        _TabSpec('QR', Icons.qr_code_scanner, _buildQrShortcut),
-        _TabSpec('Sync', Icons.sync, _buildSyncHome),
-      ];
-    }
-    if (u.estAuditeur) {
-      return [
-        _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits),
-        _TabSpec('QR', Icons.qr_code_scanner, _buildQrShortcut),
-        _TabSpec('Sync', Icons.sync, _buildSyncHome),
-      ];
-    }
+    final carte = _TabSpec('Carte', Icons.map_outlined, _buildCarte);
+    final frigos = _TabSpec('Frigos', Icons.kitchen_outlined, _buildFrigos);
+    final interventions =
+        _TabSpec('Interventions', Icons.build_circle_outlined, _buildInterventions);
+    final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
+    final qr = _TabSpec('QR', Icons.qr_code_scanner, _buildQrShortcut);
+    if (u == null) return [carte];
+    if (u.estTechnicien) return [carte, interventions, frigos, qr];
+    if (u.estAuditeur) return [carte, audits, qr];
     if (u.estDetaille) {
       return [
-        _TabSpec('Frigos', Icons.kitchen_outlined, _buildFrigos),
+        carte,
+        frigos,
         _TabSpec('Pannes', Icons.report_problem_outlined, _buildReclamations),
         _TabSpec('Contrats', Icons.description_outlined, _buildContrats),
-        _TabSpec('Sync', Icons.sync, _buildSyncHome),
       ];
     }
-    // Gros / société : vue synthèse + sync
-    return [
-      _TabSpec('Frigos', Icons.kitchen_outlined, _buildFrigos),
-      _TabSpec('Interventions', Icons.build_circle_outlined, _buildInterventions),
-      _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits),
-      _TabSpec('Sync', Icons.sync, _buildSyncHome),
-    ];
+    // Revendeur gros et société : carte du parc en premier.
+    return [carte, frigos, interventions, audits];
   }
 
   @override
@@ -125,6 +114,10 @@ class _ShellScreenState extends State<ShellScreen> {
         builder: (_) => LoginScreen(api: widget.api, prefs: widget.prefs),
       ),
     );
+  }
+
+  Widget _buildCarte() {
+    return CarteScreen(store: widget.store, onSync: _doSync);
   }
 
   Widget _buildSyncHome() {
@@ -186,13 +179,36 @@ class _ShellScreenState extends State<ShellScreen> {
             setState(() {});
           },
           child: ListView.builder(
+            padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: rows.length,
             itemBuilder: (context, i) {
               final f = rows[i];
-              return ListTile(
-                leading: const Icon(Icons.kitchen_outlined),
-                title: Text(f['numero_serie'] as String? ?? ''),
-                subtitle: Text('État : ${f['etat'] ?? '—'}'),
+              final etat = f['etat'] as String?;
+              final color = etatColor(etat);
+              return Card(
+                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: color.withValues(alpha: 0.12),
+                    child: Icon(Icons.kitchen_outlined, color: color),
+                  ),
+                  title: Text(f['numero_serie'] as String? ?? ''),
+                  trailing: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      etatLabel(etat),
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
               );
             },
           ),
@@ -366,13 +382,45 @@ class _ShellScreenState extends State<ShellScreen> {
     );
   }
 
+  void _go(int i) {
+    setState(() => _index = i);
+    Navigator.of(context).pop();
+  }
+
+  void _openSync() {
+    Navigator.of(context).pop();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Synchronisation')),
+          body: _buildSyncHome(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tabs = _tabs;
     final safeIndex = _index.clamp(0, tabs.length - 1);
+    final u = _user;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('GLACETRACK'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('GLACETRACK', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            Text(
+              u == null ? '' : '${u.displayName} · ${u.roleLabel}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
         actions: [
           if (_pending + _pendingPhotos > 0)
             Center(
@@ -389,12 +437,73 @@ class _ShellScreenState extends State<ShellScreen> {
             icon: const Icon(Icons.sync),
             tooltip: 'Synchroniser',
           ),
-          IconButton(
-            onPressed: _logout,
-            icon: const Icon(Icons.logout),
-            tooltip: 'Déconnexion',
-          ),
         ],
+      ),
+      drawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                color: scheme.primaryContainer,
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: scheme.primary,
+                      child: Text(
+                        (u?.displayName.isNotEmpty == true ? u!.displayName[0] : '?').toUpperCase(),
+                        style: TextStyle(
+                          color: scheme.onPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 20,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      u?.displayName ?? 'Non connecté',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(u?.identifiant ?? ''),
+                    const SizedBox(height: 8),
+                    Chip(
+                      label: Text(u?.roleLabel ?? ''),
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor: scheme.surface,
+                    ),
+                  ],
+                ),
+              ),
+              for (var i = 0; i < tabs.length; i++)
+                ListTile(
+                  leading: Icon(tabs[i].icon),
+                  title: Text(tabs[i].label),
+                  selected: i == safeIndex,
+                  onTap: () => _go(i),
+                ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.cloud_sync_outlined),
+                title: const Text('Synchronisation'),
+                subtitle: Text(
+                  _pending + _pendingPhotos == 0
+                      ? 'À jour'
+                      : '${_pending + _pendingPhotos} en attente',
+                ),
+                onTap: _openSync,
+              ),
+              const Spacer(),
+              ListTile(
+                leading: Icon(Icons.logout, color: scheme.error),
+                title: Text('Déconnexion', style: TextStyle(color: scheme.error)),
+                onTap: _logout,
+              ),
+            ],
+          ),
+        ),
       ),
       body: tabs[safeIndex].builder(),
       bottomNavigationBar: NavigationBar(

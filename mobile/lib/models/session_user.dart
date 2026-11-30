@@ -25,11 +25,17 @@ class SessionUser {
   bool get estSociete =>
       profil == 'ADMIN_SOCIETE' || profil == 'RESPONSABLE_SOCIETE';
 
+  String get displayName {
+    final n = nomComplet?.trim();
+    if (n != null && n.isNotEmpty) return n;
+    return identifiant;
+  }
+
   String get roleLabel {
     if (estTechnicien) return 'Technicien';
     if (estAuditeur) return 'Auditeur';
-    if (estDetaille) return 'Détaillant';
-    if (estGros) return 'Gros';
+    if (estDetaille) return 'Revendeur détaillé';
+    if (estGros) return 'Revendeur gros';
     if (estSociete) return 'Société';
     return profil;
   }

@@ -45,6 +45,8 @@ class GlaceTrackApp extends StatelessWidget {
           brightness: Brightness.light,
         ),
         useMaterial3: true,
+        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
+        cardTheme: const CardThemeData(elevation: 0),
       ),
       home: token == null || token.isEmpty
           ? LoginScreen(api: api, prefs: prefs)
