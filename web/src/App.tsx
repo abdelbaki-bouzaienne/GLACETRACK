@@ -15,7 +15,11 @@ import { ProfilPage } from "./pages/ProfilPage";
 import { ReclamationsPage } from "./pages/ReclamationsPage";
 import { RevendeursGrosPage } from "./pages/RevendeursGrosPage";
 import { TechniciensPage } from "./pages/TechniciensPage";
+import { UtilisateursPage } from "./pages/UtilisateursPage";
+import { ReferentielsPage } from "./pages/ReferentielsPage";
+import { ConfigPage } from "./pages/ConfigPage";
 import { SessionProvider, useSession } from "./session";
+
 
 function PrivateRoutes() {
   const { connected } = useSession();
@@ -116,6 +120,30 @@ function PrivateRoutes() {
           element={
             <RoleRoute>
               <ContratsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="utilisateurs"
+          element={
+            <RoleRoute>
+              <UtilisateursPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="referentiels"
+          element={
+            <RoleRoute>
+              <ReferentielsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="config"
+          element={
+            <RoleRoute>
+              <ConfigPage />
             </RoleRoute>
           }
         />

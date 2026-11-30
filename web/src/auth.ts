@@ -4,13 +4,17 @@ export const TOKEN_KEY = "glacetrack_token";
 export const USER_KEY = "glacetrack_user";
 
 export type RoleKey =
-  | "pilotage"
+  | "admin"
+  | "responsable"
   | "gros"
   | "detaille"
   | "technicien"
   | "auditeur"
   | "autre";
 
+const ADMIN = new Set(["ADMIN_SOCIETE"]);
+const RESPONSABLE = new Set(["RESPONSABLE_SOCIETE"]);
+/** Pool société / droits plateforme (admin + responsable). */
 const PILOTAGE = new Set(["ADMIN_SOCIETE", "RESPONSABLE_SOCIETE"]);
 const GROS = new Set(["RESPONSABLE_REVENDEUR_GROS"]);
 const DETAILLE = new Set(["RESPONSABLE_REVENDEUR_DETAILLE"]);
@@ -36,13 +40,22 @@ export function readStoredUser(): Utilisateur | null {
   return raw ? (JSON.parse(raw) as Utilisateur) : null;
 }
 
-/** @deprecated préférer isPilotage — tech/auditeur/détaillant ne sont plus « société écriture » */
+/** @deprecated préférer isPilotage */
 export function isSociete(profil: string): boolean {
   return PILOTAGE.has(profil);
 }
 
+/** Admin ou responsable société (pool société). */
 export function isPilotage(profil: string): boolean {
   return PILOTAGE.has(profil);
+}
+
+export function isAdmin(profil: string): boolean {
+  return ADMIN.has(profil);
+}
+
+export function isResponsable(profil: string): boolean {
+  return RESPONSABLE.has(profil);
 }
 
 export function isGros(profil: string): boolean {
@@ -62,7 +75,8 @@ export function isAuditeur(profil: string): boolean {
 }
 
 export function roleKey(profil: string): RoleKey {
-  if (isPilotage(profil)) return "pilotage";
+  if (isAdmin(profil)) return "admin";
+  if (isResponsable(profil)) return "responsable";
   if (isGros(profil)) return "gros";
   if (isDetaille(profil)) return "detaille";
   if (isTechnicien(profil)) return "technicien";
@@ -84,8 +98,10 @@ export function profilLabel(profil: string): string {
 
 export function scopeHint(profil: string): string {
   switch (roleKey(profil)) {
-    case "pilotage":
-      return "Société · gros, tech, interventions";
+    case "admin":
+      return "Utilisateurs · rôles · config · référentiels";
+    case "responsable":
+      return "Pilotage parc · interventions · KPIs · gros";
     case "gros":
       return "CRUD réseau · validation pannes";
     case "detaille":
@@ -116,11 +132,16 @@ export function navForRole(profil: string): NavItem[] {
     interv: { to: "/interventions", label: "Interventions" },
     audits: { to: "/audits", label: "Audits" },
     contrats: { to: "/contrats", label: "Contrats" },
+    users: { to: "/utilisateurs", label: "Utilisateurs" },
+    refs: { to: "/referentiels", label: "Référentiels" },
+    config: { to: "/config", label: "Configuration" },
     profil: { to: "/profil", label: "Mon profil" },
   };
 
   switch (roleKey(profil)) {
-    case "pilotage":
+    case "admin":
+      return [all.dash, all.users, all.refs, all.config, all.profil];
+    case "responsable":
       return [
         all.dash,
         all.carte,
@@ -176,3 +197,12 @@ export function pathAllowed(profil: string, pathname: string): boolean {
     return path === i.to || path.startsWith(i.to + "/");
   });
 }
+
+export const PROFILS_OPTIONS = [
+  { value: "ADMIN_SOCIETE", label: "Admin société" },
+  { value: "RESPONSABLE_SOCIETE", label: "Responsable société" },
+  { value: "RESPONSABLE_REVENDEUR_GROS", label: "Revendeur gros" },
+  { value: "RESPONSABLE_REVENDEUR_DETAILLE", label: "Détaillant" },
+  { value: "TECHNICIEN", label: "Technicien" },
+  { value: "AUDITEUR", label: "Auditeur" },
+] as const;

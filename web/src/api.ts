@@ -279,6 +279,27 @@ export type Ville = {
   zone_id?: string | null;
 };
 
+export type Zone = {
+  id: string;
+  code: string;
+  nom: string;
+  description?: string | null;
+  actif?: boolean;
+};
+
+export type Gouvernorat = {
+  id: string;
+  code: string;
+  nom: string;
+};
+
+export type Delegation = {
+  id: string;
+  code: string;
+  nom: string;
+  gouvernorat_id: string;
+};
+
 export type Reclamation = {
   id: string;
   reference: string;
@@ -619,6 +640,28 @@ export async function deleteAffectation(token: string, id: string): Promise<void
 
 export async function fetchVilles(token: string): Promise<Ville[]> {
   return apiFetch("/api/villes", token);
+}
+
+export async function fetchZones(token: string): Promise<Zone[]> {
+  return apiFetch("/api/zones", token);
+}
+
+export async function createZone(
+  token: string,
+  body: Record<string, unknown>
+): Promise<Zone> {
+  return apiFetch("/api/zones", token, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchGouvernorats(token: string): Promise<Gouvernorat[]> {
+  return apiFetch("/api/gouvernorats", token);
+}
+
+export async function fetchDelegations(token: string): Promise<Delegation[]> {
+  return apiFetch("/api/delegations", token);
 }
 
 export async function fetchReclamations(token: string): Promise<Reclamation[]> {

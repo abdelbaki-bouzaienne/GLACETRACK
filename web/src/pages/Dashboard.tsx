@@ -5,19 +5,23 @@ import {
   CartePointVente,
   Intervention,
   Reclamation,
+  Utilisateur,
   fetchAudits,
   fetchCartePointsVente,
   fetchInterventions,
   fetchReclamations,
+  fetchUtilisateurs,
 } from "../api";
+import { profilLabel } from "../auth";
 import { useSession } from "../session";
 
 export function DashboardPage() {
   const {
     token,
     role,
+    estAdmin,
+    estResponsable,
     estGros,
-    estPilotage,
     estDetaille,
     estTechnicien,
     estAuditeur,
@@ -26,24 +30,30 @@ export function DashboardPage() {
   const [recs, setRecs] = useState<Reclamation[]>([]);
   const [intervs, setIntervs] = useState<Intervention[]>([]);
   const [audits, setAudits] = useState<Audit[]>([]);
+  const [users, setUsers] = useState<Utilisateur[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        if (estAdmin) {
+          const u = await fetchUtilisateurs(token);
+          if (!cancelled) setUsers(u);
+          return;
+        }
         const tasks: Promise<unknown>[] = [fetchCartePointsVente(token)];
-        if (estPilotage || estGros || estDetaille) {
+        if (estResponsable || estGros || estDetaille) {
           tasks.push(fetchReclamations(token).catch(() => []));
         } else {
           tasks.push(Promise.resolve([]));
         }
-        if (estPilotage || estTechnicien) {
+        if (estResponsable || estTechnicien) {
           tasks.push(fetchInterventions(token).catch(() => []));
         } else {
           tasks.push(Promise.resolve([]));
         }
-        if (estPilotage || estAuditeur || estGros) {
+        if (estResponsable || estAuditeur || estGros) {
           tasks.push(fetchAudits(token).catch(() => []));
         } else {
           tasks.push(Promise.resolve([]));
@@ -69,7 +79,15 @@ export function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, estPilotage, estGros, estDetaille, estTechnicien, estAuditeur]);
+  }, [
+    token,
+    estAdmin,
+    estResponsable,
+    estGros,
+    estDetaille,
+    estTechnicien,
+    estAuditeur,
+  ]);
 
   const kpis = useMemo(() => {
     const list = pdvs ?? [];
@@ -82,31 +100,47 @@ export function DashboardPage() {
     };
   }, [pdvs]);
 
+  const userKpis = useMemo(() => {
+    const actifs = users.filter((u) => u.actif !== false).length;
+    const byProfil: Record<string, number> = {};
+    for (const u of users) {
+      byProfil[u.profil] = (byProfil[u.profil] ?? 0) + 1;
+    }
+    return { total: users.length, actifs, inactifs: users.length - actifs, byProfil };
+  }, [users]);
+
   const title =
-    role === "gros"
-      ? "Dashboard réseau"
-      : role === "pilotage"
-        ? "Dashboard global"
-        : role === "detaille"
-          ? "Dashboard client"
-          : role === "technicien"
-            ? "Dashboard technicien"
-            : role === "auditeur"
-              ? "Dashboard auditeur"
-              : "Dashboard";
+    role === "admin"
+      ? "Dashboard administration"
+      : role === "responsable"
+        ? "Dashboard pilotage"
+        : role === "gros"
+          ? "Dashboard réseau"
+          : role === "detaille"
+            ? "Dashboard client"
+            : role === "technicien"
+              ? "Dashboard technicien"
+              : role === "auditeur"
+                ? "Dashboard auditeur"
+                : "Dashboard";
 
   const lede =
-    role === "gros"
-      ? "Santé du parc réfrigéré sur votre périmètre."
-      : role === "pilotage"
-        ? "Santé du parc réfrigéré — vue société."
-        : role === "detaille"
-          ? "Portail client : frigos, contrats, déclaration panne + photos, suivi et confirmation OK."
-          : role === "technicien"
-            ? "Interventions, carte/itinéraire, diagnostic, pièces, photos avant/après, clôture."
-            : role === "auditeur"
-              ? "Réalisation d'audits, photos critères, comparaison successive."
-              : "Vue d'ensemble.";
+    role === "admin"
+      ? "Utilisateurs, rôles, configuration et référentiels — hors pilotage parc."
+      : role === "responsable"
+        ? "Santé du parc, interventions, KPIs et réseau gros."
+        : role === "gros"
+          ? "Santé du parc réfrigéré sur votre périmètre."
+          : role === "detaille"
+            ? "Portail client : frigos, contrats, déclaration panne + photos, suivi et confirmation OK."
+            : role === "technicien"
+              ? "Interventions, carte/itinéraire, diagnostic, pièces, photos avant/après, clôture."
+              : role === "auditeur"
+                ? "Réalisation d'audits, photos critères, comparaison successive."
+                : "Vue d'ensemble.";
+
+  const eyebrow =
+    role === "admin" ? "Administration" : role === "responsable" ? "Pilotage société" : "Pilotage";
 
   const ouvertes = recs.filter((r) => r.statut === "OUVERTE" || r.statut === "EN_COURS");
   const pdvCritiques = (pdvs ?? [])
@@ -120,20 +154,89 @@ export function DashboardPage() {
     <div className="page dash">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Pilotage</p>
+          <p className="eyebrow">{eyebrow}</p>
           <h2>{title}</h2>
           <p className="lede">{lede}</p>
         </div>
-        {(estPilotage || estGros || estDetaille || estTechnicien || estAuditeur) && (
+        {(estResponsable || estGros || estDetaille || estTechnicien || estAuditeur) && (
           <Link className="btn-text" to="/carte">
             Ouvrir la carte →
+          </Link>
+        )}
+        {estAdmin && (
+          <Link className="btn-text" to="/utilisateurs">
+            Gérer les utilisateurs →
           </Link>
         )}
       </header>
 
       {error && <div className="error banner">{error}</div>}
 
-      {(estPilotage || estGros || estDetaille) && (
+      {estAdmin && (
+        <>
+          <section className="kpi-strip" aria-label="Indicateurs comptes">
+            <div className="kpi">
+              <span className="kpi-label">Comptes</span>
+              <strong className="kpi-value">{userKpis.total}</strong>
+            </div>
+            <div className="kpi ok">
+              <span className="kpi-label">Actifs</span>
+              <strong className="kpi-value">{userKpis.actifs}</strong>
+            </div>
+            <div className="kpi warn">
+              <span className="kpi-label">Inactifs</span>
+              <strong className="kpi-value">{userKpis.inactifs}</strong>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Profils distincts</span>
+              <strong className="kpi-value">{Object.keys(userKpis.byProfil).length}</strong>
+            </div>
+          </section>
+          <div className="dash-grid">
+            <section className="panel-block">
+              <header className="block-head">
+                <h3>Répartition par rôle</h3>
+                <Link to="/utilisateurs" className="btn-text">
+                  Voir tout
+                </Link>
+              </header>
+              <ul className="plain-list">
+                {Object.entries(userKpis.byProfil)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([profil, n]) => (
+                    <li key={profil}>
+                      <strong>{profilLabel(profil)}</strong>
+                      <span className="badge">{n}</span>
+                    </li>
+                  ))}
+              </ul>
+            </section>
+            <section className="panel-block">
+              <header className="block-head">
+                <h3>Raccourcis config</h3>
+              </header>
+              <ul className="plain-list">
+                <li>
+                  <Link to="/referentiels" className="btn-text">
+                    Référentiels géo / zones →
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/config" className="btn-text">
+                    Configuration plateforme →
+                  </Link>
+                </li>
+              </ul>
+              <p className="muted" style={{ marginTop: "0.75rem" }}>
+                Le pilotage parc (carte, interventions, KPIs) est réservé au{" "}
+                <strong>responsable société</strong>.
+              </p>
+            </section>
+          </div>
+        </>
+      )}
+
+      {(estResponsable || estGros || estDetaille) && (
         <section className="kpi-strip" aria-label="Indicateurs parc">
           <div className="kpi">
             <span className="kpi-label">Points de vente</span>
@@ -196,113 +299,115 @@ export function DashboardPage() {
         </section>
       )}
 
-      <div className="dash-grid">
-        {(estPilotage || estGros || estDetaille) && (
-          <section className="panel-block">
-            <header className="block-head">
-              <h3>Alertes parc</h3>
-              <span className="muted">{pdvCritiques.length} PdV avec panne</span>
-            </header>
-            {pdvCritiques.length === 0 ? (
-              <p className="empty-hint">Aucune panne signalée sur le parc visible.</p>
-            ) : (
-              <ul className="plain-list">
-                {pdvCritiques.map((p) => (
-                  <li key={p.point_vente_id}>
-                    <div>
-                      <strong>{p.nom}</strong>
-                      <span className="muted">
-                        {p.code} · {p.ville_nom ?? "—"}
-                      </span>
-                    </div>
-                    <span className="badge etat-EN_PANNE">{p.nb_panne} panne</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
+      {!estAdmin && (
+        <div className="dash-grid">
+          {(estResponsable || estGros || estDetaille) && (
+            <section className="panel-block">
+              <header className="block-head">
+                <h3>Alertes parc</h3>
+                <span className="muted">{pdvCritiques.length} PdV avec panne</span>
+              </header>
+              {pdvCritiques.length === 0 ? (
+                <p className="empty-hint">Aucune panne signalée sur le parc visible.</p>
+              ) : (
+                <ul className="plain-list">
+                  {pdvCritiques.map((p) => (
+                    <li key={p.point_vente_id}>
+                      <div>
+                        <strong>{p.nom}</strong>
+                        <span className="muted">
+                          {p.code} · {p.ville_nom ?? "—"}
+                        </span>
+                      </div>
+                      <span className="badge etat-EN_PANNE">{p.nb_panne} panne</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
-        {(estPilotage || estGros || estDetaille) && (
-          <section className="panel-block">
-            <header className="block-head">
-              <h3>Réclamations ouvertes</h3>
-              <Link to="/reclamations" className="btn-text">
-                Voir tout
-              </Link>
-            </header>
-            {ouvertes.length === 0 ? (
-              <p className="empty-hint">Aucune réclamation ouverte.</p>
-            ) : (
-              <ul className="plain-list">
-                {ouvertes.slice(0, 6).map((r) => (
-                  <li key={r.id}>
-                    <div>
-                      <strong>{r.reference}</strong>
-                      <span className="muted">{r.description.slice(0, 72)}</span>
-                    </div>
-                    <span className={`prio prio-${r.priorite}`}>{r.priorite}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
+          {(estResponsable || estGros || estDetaille) && (
+            <section className="panel-block">
+              <header className="block-head">
+                <h3>Réclamations ouvertes</h3>
+                <Link to="/reclamations" className="btn-text">
+                  Voir tout
+                </Link>
+              </header>
+              {ouvertes.length === 0 ? (
+                <p className="empty-hint">Aucune réclamation ouverte.</p>
+              ) : (
+                <ul className="plain-list">
+                  {ouvertes.slice(0, 6).map((r) => (
+                    <li key={r.id}>
+                      <div>
+                        <strong>{r.reference}</strong>
+                        <span className="muted">{r.description.slice(0, 72)}</span>
+                      </div>
+                      <span className={`prio prio-${r.priorite}`}>{r.priorite}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
-        {(estPilotage || estTechnicien) && (
-          <section className="panel-block">
-            <header className="block-head">
-              <h3>Interventions</h3>
-              <Link to="/interventions" className="btn-text">
-                Voir tout
-              </Link>
-            </header>
-            {intervActives.length === 0 ? (
-              <p className="empty-hint">Aucune intervention active.</p>
-            ) : (
-              <ul className="plain-list">
-                {intervActives.slice(0, 6).map((i) => (
-                  <li key={i.id}>
-                    <div>
-                      <strong>{i.type_intervention}</strong>
-                      <span className="muted">
-                        {i.date_planifiee} · {i.statut}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
+          {(estResponsable || estTechnicien) && (
+            <section className="panel-block">
+              <header className="block-head">
+                <h3>Interventions</h3>
+                <Link to="/interventions" className="btn-text">
+                  Voir tout
+                </Link>
+              </header>
+              {intervActives.length === 0 ? (
+                <p className="empty-hint">Aucune intervention active.</p>
+              ) : (
+                <ul className="plain-list">
+                  {intervActives.slice(0, 6).map((i) => (
+                    <li key={i.id}>
+                      <div>
+                        <strong>{i.type_intervention}</strong>
+                        <span className="muted">
+                          {i.date_planifiee} · {i.statut}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
-        {(estPilotage || estAuditeur || estGros) && (
-          <section className="panel-block">
-            <header className="block-head">
-              <h3>Audits</h3>
-              <Link to="/audits" className="btn-text">
-                Voir tout
-              </Link>
-            </header>
-            {auditsOuverts.length === 0 ? (
-              <p className="empty-hint">Aucun audit à venir.</p>
-            ) : (
-              <ul className="plain-list">
-                {auditsOuverts.slice(0, 6).map((a) => (
-                  <li key={a.id}>
-                    <div>
-                      <strong>{a.reference}</strong>
-                      <span className="muted">
-                        {a.date_planifiee} · {a.statut}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-      </div>
+          {(estResponsable || estAuditeur || estGros) && (
+            <section className="panel-block">
+              <header className="block-head">
+                <h3>Audits</h3>
+                <Link to="/audits" className="btn-text">
+                  Voir tout
+                </Link>
+              </header>
+              {auditsOuverts.length === 0 ? (
+                <p className="empty-hint">Aucun audit à venir.</p>
+              ) : (
+                <ul className="plain-list">
+                  {auditsOuverts.slice(0, 6).map((a) => (
+                    <li key={a.id}>
+                      <div>
+                        <strong>{a.reference}</strong>
+                        <span className="muted">
+                          {a.date_planifiee} · {a.statut}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }

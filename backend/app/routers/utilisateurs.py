@@ -39,15 +39,18 @@ async def create_utilisateur(
         try:
             row = await conn.fetchrow(
                 """
-                INSERT INTO utilisateur (id, identifiant, nom_complet, profil, revendeur_gros_id)
-                VALUES ($1,$2,$3,$4,$5)
-                RETURNING id, identifiant, nom_complet, profil, revendeur_gros_id, actif
+                INSERT INTO utilisateur
+                  (id, identifiant, nom_complet, profil, revendeur_gros_id, revendeur_detaille_id)
+                VALUES ($1,$2,$3,$4,$5,$6)
+                RETURNING id, identifiant, nom_complet, profil, revendeur_gros_id,
+                          revendeur_detaille_id, actif
                 """,
                 uid,
                 body.identifiant,
                 body.nom_complet,
                 body.profil,
                 body.revendeur_gros_id,
+                body.revendeur_detaille_id,
             )
             await conn.execute(
                 """
@@ -88,13 +91,32 @@ async def update_utilisateur(
         if cur is None:
             raise HTTPException(404, "Utilisateur introuvable")
         fields, args, n = [], [uid], 2
-        if body.nom_complet is not None:
+        data = body.model_dump(exclude_unset=True)
+        if "nom_complet" in data:
             fields.append(f"nom_complet = ${n}")
-            args.append(body.nom_complet)
+            args.append(data["nom_complet"])
             n += 1
-        if body.actif is not None:
+        if "profil" in data:
+            if not user.est_pilotage:
+                raise HTTPException(403, "Seul la société peut changer le profil")
+            fields.append(f"profil = ${n}")
+            args.append(data["profil"])
+            n += 1
+        if "revendeur_gros_id" in data:
+            if not user.est_pilotage:
+                raise HTTPException(403, "Rattachement gros réservé à la société")
+            fields.append(f"revendeur_gros_id = ${n}")
+            args.append(data["revendeur_gros_id"])
+            n += 1
+        if "revendeur_detaille_id" in data:
+            if not user.est_pilotage:
+                raise HTTPException(403, "Rattachement détaillant réservé à la société")
+            fields.append(f"revendeur_detaille_id = ${n}")
+            args.append(data["revendeur_detaille_id"])
+            n += 1
+        if "actif" in data:
             fields.append(f"actif = ${n}")
-            args.append(body.actif)
+            args.append(data["actif"])
             n += 1
         if fields:
             await conn.execute(

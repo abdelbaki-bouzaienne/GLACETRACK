@@ -9,10 +9,12 @@ import {
 import type { Utilisateur } from "./api";
 import {
   clearSession,
+  isAdmin,
   isAuditeur,
   isDetaille,
   isGros,
   isPilotage,
+  isResponsable,
   isTechnicien,
   persistSession,
   readStoredToken,
@@ -28,15 +30,19 @@ type SessionCtx = {
   role: RoleKey;
   /** CRUD clients / PdV / frigos / affectations (+ validation réclamations) */
   canWriteReseau: boolean;
-  /** CRUD revendeurs gros, techniciens, interventions (pilotage société) */
+  /** CRUD gros, techniciens, interventions (responsable société) */
   canWriteSociete: boolean;
-  /** Création réclamations (détaillant + gros + pilotage) */
+  /** Admin : utilisateurs / rôles / référentiels / config */
+  canAdmin: boolean;
+  /** Création réclamations */
   canCreateReclamation: boolean;
   /** Validation réclamations → société */
   canValiderReclamation: boolean;
   estGros: boolean;
   estSociete: boolean;
   estPilotage: boolean;
+  estAdmin: boolean;
+  estResponsable: boolean;
   estDetaille: boolean;
   estTechnicien: boolean;
   estAuditeur: boolean;
@@ -64,6 +70,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<SessionCtx>(() => {
     const profil = user?.profil ?? "";
+    const admin = isAdmin(profil);
+    const responsable = isResponsable(profil);
     const pilotage = isPilotage(profil);
     const gros = isGros(profil);
     const detaille = isDetaille(profil);
@@ -74,13 +82,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       user,
       connected: Boolean(token && user),
       role: roleKey(profil),
-      canWriteReseau: pilotage || gros,
-      canWriteSociete: pilotage,
-      canCreateReclamation: pilotage || gros || detaille,
-      canValiderReclamation: pilotage || gros,
+      canWriteReseau: responsable || gros,
+      canWriteSociete: responsable,
+      canAdmin: admin,
+      canCreateReclamation: responsable || gros || detaille,
+      canValiderReclamation: responsable || gros,
       estGros: gros,
       estSociete: pilotage,
       estPilotage: pilotage,
+      estAdmin: admin,
+      estResponsable: responsable,
       estDetaille: detaille,
       estTechnicien: tech,
       estAuditeur: audit,

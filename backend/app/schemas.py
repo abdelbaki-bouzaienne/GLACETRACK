@@ -39,12 +39,16 @@ class UtilisateurCreate(BaseModel):
     profil: str
     mot_de_passe: str
     revendeur_gros_id: UUID | None = None
+    revendeur_detaille_id: UUID | None = None
 
 
 class UtilisateurUpdate(BaseModel):
     nom_complet: str | None = None
+    profil: str | None = None
     actif: bool | None = None
     mot_de_passe: str | None = None
+    revendeur_gros_id: UUID | None = None
+    revendeur_detaille_id: UUID | None = None
 
 
 # ---- Référentiels ----

@@ -1,0 +1,87 @@
+import { Link } from "react-router-dom";
+import { PROFILS_OPTIONS } from "../auth";
+import { useSession } from "../session";
+
+export function ConfigPage() {
+  const { canAdmin } = useSession();
+
+  if (!canAdmin) {
+    return (
+      <div className="page">
+        <p className="error">Accès réservé à l’admin société.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">Administration</p>
+          <h2>Configuration</h2>
+          <p className="lede">
+            Paramètres plateforme, matrice des rôles et accès aux référentiels.
+          </p>
+        </div>
+      </header>
+
+      <div className="dash-grid">
+        <section className="panel-block">
+          <header className="block-head">
+            <h3>Matrice des rôles</h3>
+          </header>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Profil</th>
+                <th>Périmètre UI</th>
+              </tr>
+            </thead>
+            <tbody>
+              {PROFILS_OPTIONS.map((p) => (
+                <tr key={p.value}>
+                  <td>{p.label}</td>
+                  <td className="muted">
+                    {p.value === "ADMIN_SOCIETE"
+                      ? "Utilisateurs, référentiels, config"
+                      : p.value === "RESPONSABLE_SOCIETE"
+                        ? "Parc, interventions, KPIs, gros"
+                        : p.value.includes("GROS")
+                          ? "Réseau clients / audits / contrats"
+                          : p.value.includes("DETAILLE")
+                            ? "Portail panne + suivi"
+                            : p.value === "TECHNICIEN"
+                              ? "Interventions terrain"
+                              : "Audits"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="panel-block">
+          <header className="block-head">
+            <h3>Raccourcis admin</h3>
+          </header>
+          <ul className="plain-list">
+            <li>
+              <Link to="/utilisateurs" className="btn-text">
+                Gérer les utilisateurs →
+              </Link>
+            </li>
+            <li>
+              <Link to="/referentiels" className="btn-text">
+                Zones &amp; géographie →
+              </Link>
+            </li>
+          </ul>
+          <p className="muted" style={{ marginTop: "1rem" }}>
+            Stockage fichiers pilote : répertoire local <code>UPLOAD_DIR</code> (MinIO
+            hors v1). Auth JWT custom (Keycloak hors v1).
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}
