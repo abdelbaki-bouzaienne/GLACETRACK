@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -17,21 +18,45 @@ class SyncEngine {
   String? get appareilId => prefs.getString('appareil_id');
   String? get lastCursor => prefs.getString('sync_cursor');
 
+  Future<String> ensureAppareil({required String plateforme}) async {
+    final existing = appareilId;
+    if (existing != null && existing.isNotEmpty) return existing;
+    final code = 'M${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    final data = await api.registerAppareil(code: code, plateforme: plateforme);
+    final id = data['id'] as String;
+    await prefs.setString('appareil_id', id);
+    await prefs.setString('appareil_code', data['code'] as String? ?? code);
+    return id;
+  }
+
   Future<void> pull() async {
     final data = await api.syncPull(
       since: lastCursor,
       appareilId: appareilId,
     );
     final tables = data['tables'] as Map<String, dynamic>? ?? {};
-    for (final row in (tables['point_vente'] as List<dynamic>? ?? [])) {
-      await store.upsertPointVente(Map<String, dynamic>.from(row as Map));
+
+    Future<void> apply(
+      String key,
+      Future<void> Function(Map<String, dynamic>) upsert,
+    ) async {
+      for (final row in (tables[key] as List<dynamic>? ?? [])) {
+        await upsert(Map<String, dynamic>.from(row as Map));
+      }
     }
-    for (final row in (tables['refrigerateur'] as List<dynamic>? ?? [])) {
-      await store.upsertRefrigerateur(Map<String, dynamic>.from(row as Map));
-    }
-    for (final row in (tables['affectation_equipement'] as List<dynamic>? ?? [])) {
-      await store.upsertAffectation(Map<String, dynamic>.from(row as Map));
-    }
+
+    await apply('point_vente', store.upsertPointVente);
+    await apply('refrigerateur', store.upsertRefrigerateur);
+    await apply('affectation_equipement', store.upsertAffectation);
+    await apply('reclamation', store.upsertReclamation);
+    await apply('intervention', store.upsertIntervention);
+    await apply('audit', store.upsertAudit);
+    await apply('resultat_audit', store.upsertResultatAudit);
+    await apply('modele_audit', store.upsertModeleAudit);
+    await apply('critere_audit', store.upsertCritereAudit);
+    await apply('contrat', store.upsertContrat);
+    await apply('piece_jointe', store.upsertPieceJointe);
+
     final cursor = data['curseur']?.toString();
     if (cursor != null) await prefs.setString('sync_cursor', cursor);
   }
@@ -40,32 +65,58 @@ class SyncEngine {
     final id = appareilId;
     if (id == null) return;
     final pending = await store.pendingMutations();
-    if (pending.isEmpty) return;
-    final mutations = pending
-        .map(
-          (m) => {
-            'cle': m['cle'],
-            'type': m['type'],
-            'payload': jsonDecode(m['payload_json'] as String),
-            'client_cree_le': m['client_cree_le'],
-          },
-        )
-        .toList();
-    final result = await api.syncPush({
-      'appareil_id': id,
-      'mutations': mutations,
-      'horloge_appareil': DateTime.now().toUtc().toIso8601String(),
-      'version_appli': '1.0.0',
-    });
-    for (final r in (result['resultats'] as List<dynamic>? ?? [])) {
-      final statut = r['statut'];
-      if (statut == 'acceptee' || statut == 'deja_recue') {
-        await store.markSent(r['cle'] as String);
+    if (pending.isNotEmpty) {
+      final mutations = pending
+          .map(
+            (m) => {
+              'cle': m['cle'],
+              'type': m['type'],
+              'payload': jsonDecode(m['payload_json'] as String),
+              'client_cree_le': m['client_cree_le'],
+            },
+          )
+          .toList();
+      final result = await api.syncPush({
+        'appareil_id': id,
+        'mutations': mutations,
+        'horloge_appareil': DateTime.now().toUtc().toIso8601String(),
+        'version_appli': '1.0.0',
+      });
+      for (final r in (result['resultats'] as List<dynamic>? ?? [])) {
+        final statut = r['statut'];
+        if (statut == 'acceptee' || statut == 'deja_recue') {
+          await store.markSent(r['cle'] as String);
+        }
+      }
+    }
+    await _pushPhotos();
+  }
+
+  Future<void> _pushPhotos() async {
+    final photos = await store.pendingPhotos();
+    for (final p in photos) {
+      final path = p['local_path'] as String;
+      final file = File(path);
+      if (!await file.exists()) {
+        await store.markPhotoSent(p['id'] as String);
+        continue;
+      }
+      try {
+        await api.uploadPhoto(
+          file: file,
+          categorie: p['categorie'] as String,
+          linkField: p['link_field'] as String,
+          linkId: p['link_id'] as String,
+        );
+        await store.markPhotoSent(p['id'] as String);
+      } catch (_) {
+        // reste en file pour le prochain sync
       }
     }
   }
 
-  Future<void> syncAll() async {
+  Future<void> syncAll({String plateforme = 'android'}) async {
+    await ensureAppareil(plateforme: plateforme);
     await push();
     await pull();
   }
@@ -74,20 +125,19 @@ class SyncEngine {
     required String affectationId,
     required double lon,
     required double lat,
+    double? precisionGpsM,
     String? commentaire,
   }) async {
     final now = DateTime.now().toUtc();
-    final cle = _uuid.v4();
-    final visiteId = _uuid.v4();
     await store.enqueueMutation(
-      cle: cle,
+      cle: _uuid.v4(),
       type: 'visite.create',
       payload: {
-        'id': visiteId,
+        'id': _uuid.v4(),
         'affectation_id': affectationId,
         'lon': lon,
         'lat': lat,
-        'precision_gps_m': 15,
+        'precision_gps_m': precisionGpsM ?? 15,
         'date_visite': now.toIso8601String(),
         'commentaire': commentaire,
       },
@@ -95,24 +145,161 @@ class SyncEngine {
     );
   }
 
-  Future<void> queueReclamation({
+  Future<String> queueReclamation({
     required String affectationId,
-    required String reference,
     required String description,
+    String priorite = 'NORMALE',
   }) async {
     final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final ref =
+        'R-MOB-${now.toIso8601String().substring(0, 10).replaceAll('-', '')}-${id.substring(0, 4).toUpperCase()}';
     await store.enqueueMutation(
       cle: _uuid.v4(),
       type: 'reclamation.create',
       payload: {
-        'id': _uuid.v4(),
-        'reference': reference,
+        'id': id,
+        'reference': ref,
         'affectation_id': affectationId,
         'description': description,
-        'priorite': 'NORMALE',
+        'priorite': priorite,
         'client_cree_le': now.toIso8601String(),
       },
       clientCreeLe: now,
+    );
+    await store.upsertReclamation({
+      'id': id,
+      'reference': ref,
+      'affectation_id': affectationId,
+      'statut': 'OUVERTE',
+      'description': description,
+      'priorite': priorite,
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  Future<void> queueInterventionUpdate({
+    required String id,
+    required int version,
+    String? statut,
+    String? diagnostic,
+    String? piecesUtilisees,
+    String? rapport,
+    String? signeParNom,
+    DateTime? signeLe,
+    DateTime? dateRealisation,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final payload = <String, dynamic>{
+      'id': id,
+      'version': version,
+      if (statut != null) 'statut': statut,
+      if (diagnostic != null) 'diagnostic': diagnostic,
+      if (piecesUtilisees != null) 'pieces_utilisees': piecesUtilisees,
+      if (rapport != null) 'rapport': rapport,
+      if (signeParNom != null) 'signe_par_nom': signeParNom,
+      if (signeLe != null) 'signe_le': signeLe.toUtc().toIso8601String(),
+      if (dateRealisation != null)
+        'date_realisation': dateRealisation.toUtc().toIso8601String(),
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'intervention.update',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    final local = await store.getIntervention(id);
+    if (local != null) {
+      final body = Map<String, dynamic>.from(
+        jsonDecode(local['payload_json'] as String) as Map,
+      );
+      body.addAll(payload);
+      body['version'] = version; // serveur bumpera ; local garde jusqu'au pull
+      await store.upsertIntervention(body);
+    }
+  }
+
+  Future<void> queueAuditUpdate({
+    required String id,
+    required int version,
+    String? statut,
+    String? commentaire,
+    DateTime? dateRealisation,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final payload = <String, dynamic>{
+      'id': id,
+      'version': version,
+      if (statut != null) 'statut': statut,
+      if (commentaire != null) 'commentaire': commentaire,
+      if (dateRealisation != null)
+        'date_realisation': dateRealisation.toUtc().toIso8601String(),
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'audit.update',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    final local = await store.getAudit(id);
+    if (local != null) {
+      final body = Map<String, dynamic>.from(
+        jsonDecode(local['payload_json'] as String) as Map,
+      );
+      body.addAll(payload);
+      await store.upsertAudit(body);
+    }
+  }
+
+  Future<void> queueResultatAudit({
+    required String auditId,
+    required String critereId,
+    required String resultat,
+    String? gravite,
+    String? commentaire,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'resultat_audit.upsert',
+      payload: {
+        'id': id,
+        'audit_id': auditId,
+        'critere_id': critereId,
+        'resultat': resultat,
+        'gravite': gravite,
+        'commentaire': commentaire,
+        'client_cree_le': now.toIso8601String(),
+      },
+      clientCreeLe: now,
+    );
+    await store.upsertResultatAudit({
+      'id': id,
+      'audit_id': auditId,
+      'critere_id': critereId,
+      'resultat': resultat,
+      'gravite': gravite,
+      'commentaire': commentaire,
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+  }
+
+  Future<void> queuePhoto({
+    required String localPath,
+    required String categorie,
+    required String linkField,
+    required String linkId,
+  }) async {
+    await store.enqueuePhoto(
+      id: _uuid.v4(),
+      localPath: localPath,
+      categorie: categorie,
+      linkField: linkField,
+      linkId: linkId,
     );
   }
 }

@@ -3,8 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/client.dart';
 import 'db/local_store.dart';
-import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/shell_screen.dart';
 import 'sync/sync_engine.dart';
 
 Future<void> main() async {
@@ -48,7 +48,7 @@ class GlaceTrackApp extends StatelessWidget {
       ),
       home: token == null || token.isEmpty
           ? LoginScreen(api: api, prefs: prefs)
-          : HomeScreen(api: api, store: store, sync: sync, prefs: prefs),
+          : ShellScreen(api: api, store: store, sync: sync, prefs: prefs),
     );
   }
 }

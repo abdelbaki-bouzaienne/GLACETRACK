@@ -1,34 +1,81 @@
 # GLACETRACK Mobile (Flutter)
 
-Application terrain **offline-first** pour **Android et iOS**.
+Application terrain **offline-first** pour **Android et iOS**, alignée schéma / API v2.1 (mêmes JWT et rôles que le web).
+
+## Fonctions v1
+
+| Rôle | Écrans |
+|---|---|
+| **Technicien** | Interventions assignées → diagnostic, pièces, photos AVANT/APRES, visite GPS, clôture/signature |
+| **Auditeur** | Audits planifiés → checklist critères, photos, clôture `TERMINE` |
+| **Détaillant** | Frigos / contrats, déclaration panne + photos, suivi réclamations locales |
+| **Gros / société** | Synthèse frigos + interventions + audits (lecture + sync) |
+
+Commun : login JWT, sync pull/push incrémental, file photos, scan QR frigo (caméra ou saisie).
 
 ## Stack locale
 
-- **SQLite** via `sqflite` (équivalent pratique de Drift pour le cache local typé métier)
-- File de mutations (`pending_mutations`) poussée de façon **idempotente** (`POST /api/sync/push` + table `mutation_recue`)
-- Tirage incrémental (`GET /api/sync/pull?since=…`)
+- **SQLite** via `sqflite` — cache miroir des tables sync (`point_vente`, `refrigerateur`, `affectation_equipement`, `reclamation`, `intervention`, `audit`, `resultat_audit`, `modele_audit`, `critere_audit`, `contrat`, `piece_jointe`)
+- File `pending_mutations` → `POST /api/sync/push` (idempotent via `mutation_recue`)
+- File `pending_photos` → `POST /api/documents/upload` au sync
+- Tirage `GET /api/sync/pull?since=…` (+ modèles/critères audit à chaque pull)
 
-L’architecture (tables locales + file de sync + curseur) est compatible avec une migration ultérieure vers **Drift** (`drift` + `build_runner`) sans changer le protocole API.
+Le schéma et les upsert sont **Drift-ready** (mêmes tables / colonnes) : migration possible vers `drift` + `build_runner` sans changer le protocole API.
+
+Mutations push supportées côté API : `visite.create`, `reclamation.create`, `intervention.update`, `audit.update`, `resultat_audit.upsert`, `point_vente.update`, `notification.lue`, `action_corrective.statut`.
 
 ## Prérequis
 
-- Flutter 3.22+ (stable), Android SDK et/ou Xcode
+- Flutter **3.22+** (testé 3.50.x), Dart 3.3+
+- **Android** : Android SDK + émulateur ou appareil USB
+- **iOS** : macOS + Xcode + simulateur (non disponible sur ce runner Linux CI)
 
-## Lancer
+### Blockers environnement cloud actuel
+
+Sur l’agent Linux de ce dépôt :
+
+| Capacité | État |
+|---|---|
+| Flutter SDK | OK (`3.50.1`) |
+| `flutter analyze` / tests unitaires Dart | OK |
+| Android SDK / émulateur | **Absent** — `flutter doctor` : *Unable to locate Android SDK* |
+| iOS / Xcode | **Absent** (Linux) |
+| Linux desktop | ninja + GTK manquants |
+
+→ Le code et le projet Android/iOS sont livrés ; le run device se fait sur une machine développeur.
+
+## Lancer (machine développeur)
 
 ```bash
 cd mobile
 flutter pub get
 
+# API FastAPI déjà up (ex. docker compose) sur l’hôte :8000
+
 # Émulateur Android (API sur la machine hôte)
-flutter run --dart-define=API_BASE=http://10.0.2.2:8000
+flutter run -d android --dart-define=API_BASE=http://10.0.2.2:8000
+
+# Appareil Android physique (IP LAN de la machine API)
+flutter run -d <device> --dart-define=API_BASE=http://192.168.x.x:8000
 
 # Simulateur iOS
-flutter run --dart-define=API_BASE=http://127.0.0.1:8000
+flutter run -d ios --dart-define=API_BASE=http://127.0.0.1:8000
 ```
 
-Après connexion, enregistrer un appareil (`POST /api/sync/appareils`, code ex. `A010`) et stocker `appareil_id` dans les préférences pour activer le push.
+Au premier sync, l’app enregistre un **appareil** (`POST /api/sync/appareils`) et stocke `appareil_id` pour le push.
 
 ## Comptes démo
 
-Voir le README racine.
+| Identifiant | Mot de passe | Rôle |
+|---|---|---|
+| `technicien` | `tech123` | Technicien |
+| `auditeur` | `audit123` | Auditeur |
+| `client.rd01` | `client123` | Détaillant |
+| `resp.rgtun01` | `gros123` | Gros |
+
+Voir aussi le README racine du monorepo.
+
+## Permissions natives
+
+- **Android** : `INTERNET`, `CAMERA`, `ACCESS_FINE/COARSE_LOCATION` (`AndroidManifest.xml`)
+- **iOS** : caméra, photothèque, localisation when-in-use (`Info.plist`)

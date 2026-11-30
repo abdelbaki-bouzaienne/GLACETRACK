@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/client.dart';
 import '../db/local_store.dart';
 import '../sync/sync_engine.dart';
-import 'home_screen.dart';
+import 'shell_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.api, required this.prefs});
@@ -17,8 +17,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _idCtrl = TextEditingController(text: 'resp.rgtun01');
-  final _pwCtrl = TextEditingController(text: 'gros123');
+  final _idCtrl = TextEditingController(text: 'technicien');
+  final _pwCtrl = TextEditingController(text: 'tech123');
   String? _error;
   bool _loading = false;
 
@@ -34,7 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final sync = SyncEngine(api: widget.api, store: store, prefs: widget.prefs);
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => HomeScreen(
+          builder: (_) => ShellScreen(
             api: widget.api,
             store: store,
             sync: sync,
@@ -67,7 +67,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
               ),
               const SizedBox(height: 8),
-              const Text('Terrain offline — inventaire & visites'),
+              const Text(
+                'Terrain offline — technicien, auditeur, détaillant',
+              ),
               const SizedBox(height: 32),
               TextField(
                 controller: _idCtrl,
@@ -87,6 +89,11 @@ class _LoginScreenState extends State<LoginScreen> {
               FilledButton(
                 onPressed: _loading ? null : _submit,
                 child: Text(_loading ? 'Connexion…' : 'Se connecter'),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Démo : technicien/tech123 · auditeur/audit123 · client.rd01/client123',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),

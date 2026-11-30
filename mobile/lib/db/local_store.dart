@@ -4,7 +4,10 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
-/// Cache SQLite offline-first : référentiels locaux + file de mutations.
+/// Cache SQLite offline-first (schéma Drift-ready : tables miroir API v2.1).
+///
+/// Remplaçable par Drift (`NativeDatabase` + tables générées) sans changer
+/// le protocole `/api/sync/pull|push` ni les noms de tables métier.
 class LocalStore {
   Database? _db;
 
@@ -14,99 +17,333 @@ class LocalStore {
     final path = p.join(dir.path, 'glacetrack.sqlite');
     _db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE points_vente (
-            id TEXT PRIMARY KEY,
-            code TEXT NOT NULL,
-            nom TEXT NOT NULL,
-            payload_json TEXT NOT NULL,
-            updated_at TEXT,
-            version INTEGER NOT NULL DEFAULT 1
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE refrigerateurs (
-            id TEXT PRIMARY KEY,
-            numero_serie TEXT NOT NULL,
-            etat TEXT NOT NULL,
-            payload_json TEXT NOT NULL,
-            updated_at TEXT,
-            version INTEGER NOT NULL DEFAULT 1
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE affectations (
-            id TEXT PRIMARY KEY,
-            refrigerateur_id TEXT NOT NULL,
-            point_vente_id TEXT NOT NULL,
-            payload_json TEXT NOT NULL,
-            updated_at TEXT,
-            version INTEGER NOT NULL DEFAULT 1
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE pending_mutations (
-            cle TEXT PRIMARY KEY,
-            type TEXT NOT NULL,
-            payload_json TEXT NOT NULL,
-            client_cree_le TEXT NOT NULL,
-            envoyee INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
+        await _createV2(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createV2(db);
+        }
       },
     );
     return _db!;
   }
 
-  Future<void> upsertPointVente(Map<String, dynamic> row) async {
+  Future<void> _createV2(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS points_vente (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL,
+        nom TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT,
+        version INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS refrigerateurs (
+        id TEXT PRIMARY KEY,
+        numero_serie TEXT NOT NULL,
+        etat TEXT NOT NULL,
+        qr_payload TEXT,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT,
+        version INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS affectations (
+        id TEXT PRIMARY KEY,
+        refrigerateur_id TEXT NOT NULL,
+        point_vente_id TEXT NOT NULL,
+        statut TEXT,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT,
+        version INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS reclamations (
+        id TEXT PRIMARY KEY,
+        reference TEXT NOT NULL,
+        affectation_id TEXT NOT NULL,
+        statut TEXT,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT,
+        version INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS interventions (
+        id TEXT PRIMARY KEY,
+        technicien_id TEXT,
+        affectation_id TEXT,
+        statut TEXT,
+        date_planifiee TEXT,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT,
+        version INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS audits (
+        id TEXT PRIMARY KEY,
+        reference TEXT,
+        modele_id TEXT,
+        point_vente_id TEXT,
+        auditeur_id TEXT,
+        statut TEXT,
+        date_planifiee TEXT,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT,
+        version INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS resultats_audit (
+        id TEXT PRIMARY KEY,
+        audit_id TEXT NOT NULL,
+        critere_id TEXT NOT NULL,
+        resultat TEXT,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT,
+        version INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS modeles_audit (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL,
+        nom TEXT NOT NULL,
+        payload_json TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS criteres_audit (
+        id TEXT PRIMARY KEY,
+        modele_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        libelle TEXT NOT NULL,
+        ordre INTEGER NOT NULL DEFAULT 0,
+        payload_json TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS contrats (
+        id TEXT PRIMARY KEY,
+        reference TEXT,
+        point_vente_id TEXT,
+        statut TEXT,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT,
+        version INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS pieces_jointes (
+        id TEXT PRIMARY KEY,
+        categorie TEXT,
+        intervention_id TEXT,
+        reclamation_id TEXT,
+        audit_id TEXT,
+        refrigerateur_id TEXT,
+        point_vente_id TEXT,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT,
+        version INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS pending_mutations (
+        cle TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        client_cree_le TEXT NOT NULL,
+        envoyee INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS pending_photos (
+        id TEXT PRIMARY KEY,
+        local_path TEXT NOT NULL,
+        categorie TEXT NOT NULL,
+        link_field TEXT NOT NULL,
+        link_id TEXT NOT NULL,
+        envoyee INTEGER NOT NULL DEFAULT 0,
+        client_cree_le TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> upsertGeneric(
+    String table,
+    Map<String, dynamic> row, {
+    required Map<String, Object?> columns,
+  }) async {
     final d = await db;
     await d.insert(
-      'points_vente',
+      table,
+      {
+        ...columns,
+        'payload_json': jsonEncode(row),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> upsertPointVente(Map<String, dynamic> row) => upsertGeneric(
+        'points_vente',
+        row,
+        columns: {
+          'id': row['id'],
+          'code': row['code'] ?? '',
+          'nom': row['nom'] ?? '',
+          'updated_at': row['updated_at']?.toString(),
+          'version': row['version'] ?? 1,
+        },
+      );
+
+  Future<void> upsertRefrigerateur(Map<String, dynamic> row) => upsertGeneric(
+        'refrigerateurs',
+        row,
+        columns: {
+          'id': row['id'],
+          'numero_serie': row['numero_serie'] ?? '',
+          'etat': row['etat'] ?? '',
+          'qr_payload': row['qr_payload'] ?? row['numero_serie'] ?? '',
+          'updated_at': row['updated_at']?.toString(),
+          'version': row['version'] ?? 1,
+        },
+      );
+
+  Future<void> upsertAffectation(Map<String, dynamic> row) => upsertGeneric(
+        'affectations',
+        row,
+        columns: {
+          'id': row['id'],
+          'refrigerateur_id': row['refrigerateur_id'] ?? '',
+          'point_vente_id': row['point_vente_id'] ?? '',
+          'statut': row['statut']?.toString(),
+          'updated_at': row['updated_at']?.toString(),
+          'version': row['version'] ?? 1,
+        },
+      );
+
+  Future<void> upsertReclamation(Map<String, dynamic> row) => upsertGeneric(
+        'reclamations',
+        row,
+        columns: {
+          'id': row['id'],
+          'reference': row['reference'] ?? '',
+          'affectation_id': row['affectation_id'] ?? '',
+          'statut': row['statut']?.toString(),
+          'updated_at': row['updated_at']?.toString(),
+          'version': row['version'] ?? 1,
+        },
+      );
+
+  Future<void> upsertIntervention(Map<String, dynamic> row) => upsertGeneric(
+        'interventions',
+        row,
+        columns: {
+          'id': row['id'],
+          'technicien_id': row['technicien_id']?.toString(),
+          'affectation_id': row['affectation_id']?.toString(),
+          'statut': row['statut']?.toString(),
+          'date_planifiee': row['date_planifiee']?.toString(),
+          'updated_at': row['updated_at']?.toString(),
+          'version': row['version'] ?? 1,
+        },
+      );
+
+  Future<void> upsertAudit(Map<String, dynamic> row) => upsertGeneric(
+        'audits',
+        row,
+        columns: {
+          'id': row['id'],
+          'reference': row['reference']?.toString(),
+          'modele_id': row['modele_id']?.toString(),
+          'point_vente_id': row['point_vente_id']?.toString(),
+          'auditeur_id': row['auditeur_id']?.toString(),
+          'statut': row['statut']?.toString(),
+          'date_planifiee': row['date_planifiee']?.toString(),
+          'updated_at': row['updated_at']?.toString(),
+          'version': row['version'] ?? 1,
+        },
+      );
+
+  Future<void> upsertResultatAudit(Map<String, dynamic> row) => upsertGeneric(
+        'resultats_audit',
+        row,
+        columns: {
+          'id': row['id'],
+          'audit_id': row['audit_id'] ?? '',
+          'critere_id': row['critere_id'] ?? '',
+          'resultat': row['resultat']?.toString(),
+          'updated_at': row['updated_at']?.toString(),
+          'version': row['version'] ?? 1,
+        },
+      );
+
+  Future<void> upsertModeleAudit(Map<String, dynamic> row) async {
+    final d = await db;
+    await d.insert(
+      'modeles_audit',
       {
         'id': row['id'],
         'code': row['code'] ?? '',
         'nom': row['nom'] ?? '',
         'payload_json': jsonEncode(row),
-        'updated_at': row['updated_at']?.toString(),
-        'version': row['version'] ?? 1,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
-  Future<void> upsertRefrigerateur(Map<String, dynamic> row) async {
+  Future<void> upsertCritereAudit(Map<String, dynamic> row) async {
     final d = await db;
     await d.insert(
-      'refrigerateurs',
+      'criteres_audit',
       {
         'id': row['id'],
-        'numero_serie': row['numero_serie'] ?? '',
-        'etat': row['etat'] ?? '',
+        'modele_id': row['modele_id'] ?? '',
+        'code': row['code'] ?? '',
+        'libelle': row['libelle'] ?? '',
+        'ordre': row['ordre'] ?? 0,
         'payload_json': jsonEncode(row),
-        'updated_at': row['updated_at']?.toString(),
-        'version': row['version'] ?? 1,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
-  Future<void> upsertAffectation(Map<String, dynamic> row) async {
-    final d = await db;
-    await d.insert(
-      'affectations',
-      {
-        'id': row['id'],
-        'refrigerateur_id': row['refrigerateur_id'] ?? '',
-        'point_vente_id': row['point_vente_id'] ?? '',
-        'payload_json': jsonEncode(row),
-        'updated_at': row['updated_at']?.toString(),
-        'version': row['version'] ?? 1,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
+  Future<void> upsertContrat(Map<String, dynamic> row) => upsertGeneric(
+        'contrats',
+        row,
+        columns: {
+          'id': row['id'],
+          'reference': row['reference']?.toString(),
+          'point_vente_id': row['point_vente_id']?.toString(),
+          'statut': row['statut']?.toString(),
+          'updated_at': row['updated_at']?.toString(),
+          'version': row['version'] ?? 1,
+        },
+      );
+
+  Future<void> upsertPieceJointe(Map<String, dynamic> row) => upsertGeneric(
+        'pieces_jointes',
+        row,
+        columns: {
+          'id': row['id'],
+          'categorie': row['categorie']?.toString(),
+          'intervention_id': row['intervention_id']?.toString(),
+          'reclamation_id': row['reclamation_id']?.toString(),
+          'audit_id': row['audit_id']?.toString(),
+          'refrigerateur_id': row['refrigerateur_id']?.toString(),
+          'point_vente_id': row['point_vente_id']?.toString(),
+          'updated_at': row['updated_at']?.toString(),
+          'version': row['version'] ?? 1,
+        },
+      );
 
   Future<List<Map<String, dynamic>>> listPointsVente() async {
     final d = await db;
@@ -118,9 +355,84 @@ class LocalStore {
     return d.query('refrigerateurs', orderBy: 'numero_serie');
   }
 
-  Future<List<Map<String, dynamic>>> listAffectations() async {
+  Future<List<Map<String, dynamic>>> listAffectations({String? statut}) async {
     final d = await db;
-    return d.query('affectations');
+    if (statut == null) return d.query('affectations');
+    return d.query('affectations', where: 'statut = ?', whereArgs: [statut]);
+  }
+
+  Future<List<Map<String, dynamic>>> listReclamations() async {
+    final d = await db;
+    return d.query('reclamations', orderBy: 'reference DESC');
+  }
+
+  Future<List<Map<String, dynamic>>> listInterventions({String? technicienId}) async {
+    final d = await db;
+    if (technicienId == null) {
+      return d.query('interventions', orderBy: 'date_planifiee DESC');
+    }
+    return d.query(
+      'interventions',
+      where: 'technicien_id = ?',
+      whereArgs: [technicienId],
+      orderBy: 'date_planifiee DESC',
+    );
+  }
+
+  Future<Map<String, dynamic>?> getIntervention(String id) async {
+    final d = await db;
+    final rows = await d.query('interventions', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<List<Map<String, dynamic>>> listAudits({String? auditeurId}) async {
+    final d = await db;
+    if (auditeurId == null) {
+      return d.query('audits', orderBy: 'date_planifiee DESC');
+    }
+    return d.query(
+      'audits',
+      where: 'auditeur_id = ?',
+      whereArgs: [auditeurId],
+      orderBy: 'date_planifiee DESC',
+    );
+  }
+
+  Future<Map<String, dynamic>?> getAudit(String id) async {
+    final d = await db;
+    final rows = await d.query('audits', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<List<Map<String, dynamic>>> listCriteres(String modeleId) async {
+    final d = await db;
+    return d.query(
+      'criteres_audit',
+      where: 'modele_id = ?',
+      whereArgs: [modeleId],
+      orderBy: 'ordre ASC',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> listResultats(String auditId) async {
+    final d = await db;
+    return d.query('resultats_audit', where: 'audit_id = ?', whereArgs: [auditId]);
+  }
+
+  Future<List<Map<String, dynamic>>> listContrats() async {
+    final d = await db;
+    return d.query('contrats', orderBy: 'reference');
+  }
+
+  Future<Map<String, dynamic>?> findFrigoByQr(String code) async {
+    final d = await db;
+    final q = code.trim();
+    final rows = await d.query(
+      'refrigerateurs',
+      where: 'numero_serie = ? OR qr_payload = ? OR id = ?',
+      whereArgs: [q, q, q],
+    );
+    return rows.isEmpty ? null : rows.first;
   }
 
   Future<void> enqueueMutation({
@@ -156,5 +468,59 @@ class LocalStore {
       where: 'cle = ?',
       whereArgs: [cle],
     );
+  }
+
+  Future<int> countPending() async {
+    final d = await db;
+    final r = await d.rawQuery(
+      'SELECT COUNT(*) AS c FROM pending_mutations WHERE envoyee = 0',
+    );
+    return Sqflite.firstIntValue(r) ?? 0;
+  }
+
+  Future<void> enqueuePhoto({
+    required String id,
+    required String localPath,
+    required String categorie,
+    required String linkField,
+    required String linkId,
+  }) async {
+    final d = await db;
+    await d.insert(
+      'pending_photos',
+      {
+        'id': id,
+        'local_path': localPath,
+        'categorie': categorie,
+        'link_field': linkField,
+        'link_id': linkId,
+        'envoyee': 0,
+        'client_cree_le': DateTime.now().toUtc().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> pendingPhotos() async {
+    final d = await db;
+    return d.query('pending_photos', where: 'envoyee = 0');
+  }
+
+  Future<void> markPhotoSent(String id) async {
+    final d = await db;
+    await d.update(
+      'pending_photos',
+      {'envoyee': 1},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> countPendingPhotos() async {
+    final d = await db;
+    final r = await d.rawQuery(
+      'SELECT COUNT(*) AS c FROM pending_photos WHERE envoyee = 0',
+    );
+    return Sqflite.firstIntValue(r) ?? 0;
   }
 }

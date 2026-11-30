@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +17,10 @@ class ApiClient {
         if (token != null) 'Authorization': 'Bearer $token',
       };
 
+  Map<String, String> get _authOnly => {
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+
   Future<Map<String, dynamic>> login(String identifiant, String motDePasse) async {
     final r = await http.post(
       Uri.parse('$baseUrl/api/auth/login'),
@@ -23,12 +28,47 @@ class ApiClient {
       body: jsonEncode({'identifiant': identifiant, 'mot_de_passe': motDePasse}),
     );
     if (r.statusCode != 200) {
-      throw Exception('Identifiants invalides');
+      throw Exception('Identifiants invalides (${r.statusCode})');
     }
     final data = jsonDecode(r.body) as Map<String, dynamic>;
     await prefs.setString('access_token', data['access_token'] as String);
     await prefs.setString('utilisateur', jsonEncode(data['utilisateur']));
     return data;
+  }
+
+  Future<Map<String, dynamic>> registerAppareil({
+    required String code,
+    required String plateforme,
+    String? libelle,
+  }) async {
+    final r = await http.post(
+      Uri.parse('$baseUrl/api/sync/appareils'),
+      headers: _headers,
+      body: jsonEncode({
+        'code': code,
+        'plateforme': plateforme,
+        'libelle': libelle ?? 'Mobile GLACETRACK',
+        'version_appli': '1.0.0',
+      }),
+    );
+    if (r.statusCode != 200 && r.statusCode != 201) {
+      // Appareil déjà enregistré : tenter la liste
+      final list = await http.get(
+        Uri.parse('$baseUrl/api/sync/appareils'),
+        headers: _headers,
+      );
+      if (list.statusCode == 200) {
+        final items = jsonDecode(list.body) as List<dynamic>;
+        for (final a in items) {
+          final m = a as Map<String, dynamic>;
+          if ((m['code'] as String?)?.toUpperCase() == code.toUpperCase()) {
+            return m;
+          }
+        }
+      }
+      throw Exception('Enregistrement appareil échoué (${r.statusCode}): ${r.body}');
+    }
+    return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> syncPull({String? since, String? appareilId}) async {
@@ -51,6 +91,28 @@ class ApiClient {
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> uploadPhoto({
+    required File file,
+    required String categorie,
+    required String linkField,
+    required String linkId,
+  }) async {
+    final req = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/documents/upload'),
+    );
+    req.headers.addAll(_authOnly);
+    req.fields['categorie'] = categorie;
+    req.fields[linkField] = linkId;
+    req.files.add(await http.MultipartFile.fromPath('file', file.path));
+    final streamed = await req.send();
+    final body = await streamed.stream.bytesToString();
+    if (streamed.statusCode != 200 && streamed.statusCode != 201) {
+      throw Exception('Upload photo échoué (${streamed.statusCode}): $body');
+    }
+    return jsonDecode(body) as Map<String, dynamic>;
+  }
+
   Future<List<dynamic>> listPointsVente() async {
     final r = await http.get(Uri.parse('$baseUrl/api/points-vente'), headers: _headers);
     if (r.statusCode != 200) throw Exception('Chargement PV échoué');
@@ -58,7 +120,8 @@ class ApiClient {
   }
 
   Future<List<dynamic>> listRefrigerateurs() async {
-    final r = await http.get(Uri.parse('$baseUrl/api/refrigerateurs'), headers: _headers);
+    final r =
+        await http.get(Uri.parse('$baseUrl/api/refrigerateurs'), headers: _headers);
     if (r.statusCode != 200) throw Exception('Chargement frigos échoué');
     return jsonDecode(r.body) as List<dynamic>;
   }

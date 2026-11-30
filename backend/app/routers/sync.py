@@ -170,6 +170,12 @@ async def sync_pull(
             )
         tables["visite_equipement"] = [_serialize_row(r) for r in visites]
 
+        # Référentiels audit (pas de updated_at) — tirage complet à chaque pull
+        modeles = await conn.fetch("SELECT * FROM modele_audit WHERE actif = true")
+        tables["modele_audit"] = [_serialize_row(r) for r in modeles]
+        criteres = await conn.fetch("SELECT * FROM critere_audit ORDER BY ordre, code")
+        tables["critere_audit"] = [_serialize_row(r) for r in criteres]
+
         # Notifications destinées à l'utilisateur
         if curseur_sql is None:
             notifs = await conn.fetch(
@@ -298,6 +304,129 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
             payload.get("commentaire"),
         )
         return {"id": str(aid)}
+
+    if typ == "intervention.update":
+        iid = UUID(payload["id"])
+        version = int(payload["version"])
+        cur = await conn.fetchrow(
+            "SELECT version, technicien_id FROM intervention WHERE id = $1", iid
+        )
+        if cur is None:
+            raise ValueError("Intervention introuvable")
+        if cur["version"] != version:
+            raise ConflictError("Conflit de version intervention")
+        if user.est_technicien and cur["technicien_id"] != user.id:
+            raise ValueError("Intervention non assignée à ce technicien")
+        fields, args, n = [], [iid], 2
+        for col in (
+            "statut",
+            "date_realisation",
+            "rapport",
+            "diagnostic",
+            "pieces_utilisees",
+            "signe_par_nom",
+            "signe_le",
+        ):
+            if col in payload and payload[col] is not None:
+                fields.append(f"{col} = ${n}")
+                args.append(
+                    datetime.fromisoformat(payload[col])
+                    if col in ("date_realisation", "signe_le")
+                    and isinstance(payload[col], str)
+                    else payload[col]
+                )
+                n += 1
+        if not fields:
+            raise ValueError("Aucune modification intervention")
+        await conn.execute(
+            f"UPDATE intervention SET {', '.join(fields)} WHERE id = $1", *args
+        )
+        return {"id": str(iid)}
+
+    if typ == "audit.update":
+        aid = UUID(payload["id"])
+        version = int(payload["version"])
+        cur = await conn.fetchrow(
+            "SELECT version, auditeur_id FROM audit WHERE id = $1", aid
+        )
+        if cur is None:
+            raise ValueError("Audit introuvable")
+        if cur["version"] != version:
+            raise ConflictError("Conflit de version audit")
+        if user.est_auditeur and cur["auditeur_id"] != user.id:
+            raise ValueError("Audit non assigné à cet auditeur")
+        fields, args, n = [], [aid], 2
+        for col in ("statut", "commentaire", "date_realisation"):
+            if col in payload and payload[col] is not None:
+                fields.append(f"{col} = ${n}")
+                args.append(
+                    datetime.fromisoformat(payload[col])
+                    if col == "date_realisation" and isinstance(payload[col], str)
+                    else payload[col]
+                )
+                n += 1
+        if not fields:
+            raise ValueError("Aucune modification audit")
+        await conn.execute(
+            f"UPDATE audit SET {', '.join(fields)} WHERE id = $1", *args
+        )
+        return {"id": str(aid)}
+
+    if typ == "resultat_audit.upsert":
+        rid = UUID(payload.get("id") or str(uuid4()))
+        audit_id = UUID(payload["audit_id"])
+        critere_id = UUID(payload["critere_id"])
+        resultat = payload["resultat"]
+        gravite = payload.get("gravite")
+        if resultat == "NON_CONFORME" and not gravite:
+            raise ValueError("Gravité obligatoire si non conforme")
+        if resultat != "NON_CONFORME":
+            gravite = None
+        await conn.execute(
+            """
+            UPDATE audit SET statut = 'EN_COURS'
+            WHERE id = $1 AND statut = 'PLANIFIE'
+            """,
+            audit_id,
+        )
+        existing = await conn.fetchrow(
+            """
+            SELECT id FROM resultat_audit
+            WHERE audit_id = $1 AND critere_id = $2
+            """,
+            audit_id,
+            critere_id,
+        )
+        if existing:
+            await conn.execute(
+                """
+                UPDATE resultat_audit
+                SET resultat = $2, gravite = $3, commentaire = $4
+                WHERE id = $1
+                """,
+                existing["id"],
+                resultat,
+                gravite,
+                payload.get("commentaire"),
+            )
+            return {"id": str(existing["id"])}
+        await conn.execute(
+            """
+            INSERT INTO resultat_audit
+              (id, audit_id, critere_id, resultat, gravite, commentaire, client_cree_le)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)
+            """,
+            rid,
+            audit_id,
+            critere_id,
+            resultat,
+            gravite,
+            payload.get("commentaire"),
+            datetime.fromisoformat(payload["client_cree_le"])
+            if payload.get("client_cree_le")
+            else None,
+        )
+        return {"id": str(rid)}
 
     raise ValueError(f"Type de mutation inconnu : {typ}")
 
