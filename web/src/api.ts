@@ -224,6 +224,7 @@ export type RevendeurGros = {
   email?: string | null;
   actif: boolean;
   nb_clients?: number;
+  nb_pdv?: number;
   nb_frigos?: number;
 };
 
@@ -264,6 +265,7 @@ export type GrosArbreNode = {
   raison_sociale: string;
   actif: boolean;
   nb_clients: number;
+  nb_pdv: number;
   nb_frigos: number;
   clients: GrosArbreClient[];
 };

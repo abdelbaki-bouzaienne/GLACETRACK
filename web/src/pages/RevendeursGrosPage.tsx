@@ -361,8 +361,8 @@ export function RevendeursGrosPage() {
                     </strong>
                     <span className="muted">
                       {" "}
-                      · {g.nb_clients} client{g.nb_clients > 1 ? "s" : ""} · {g.nb_frigos}{" "}
-                      frigo{g.nb_frigos > 1 ? "s" : ""}
+                      · {g.nb_clients} client{g.nb_clients > 1 ? "s" : ""} · {g.nb_pdv}{" "}
+                      PdV · {g.nb_frigos} frigo{g.nb_frigos > 1 ? "s" : ""}
                       {!g.actif ? " · inactif" : ""}
                     </span>
                   </button>

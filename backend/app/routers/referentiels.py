@@ -575,6 +575,9 @@ async def list_revendeurs_gros(
              rg.telephone, rg.email, rg.actif,
              (SELECT count(*)::int FROM revendeur_detaille rd
               WHERE rd.revendeur_gros_id = rg.id AND rd.actif) AS nb_clients,
+             (SELECT count(*)::int FROM point_vente pv
+              JOIN revendeur_detaille rd ON rd.id = pv.revendeur_detaille_id
+              WHERE rd.revendeur_gros_id = rg.id) AS nb_pdv,
              (SELECT count(*)::int FROM refrigerateur r
               WHERE r.revendeur_gros_id = rg.id) AS nb_frigos
       FROM revendeur_gros rg
@@ -755,6 +758,7 @@ async def arbre_revendeurs_gros(
                 raison_sociale=g.raison_sociale,
                 actif=g.actif,
                 nb_clients=g.nb_clients,
+                nb_pdv=g.nb_pdv,
                 nb_frigos=g.nb_frigos,
                 clients=client_nodes,
             )

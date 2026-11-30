@@ -153,6 +153,7 @@ class RevendeurGrosOut(OrmModel):
     email: str | None = None
     actif: bool = True
     nb_clients: int = 0
+    nb_pdv: int = 0
     nb_frigos: int = 0
 
 
@@ -203,6 +204,7 @@ class GrosArbreNode(OrmModel):
     raison_sociale: str
     actif: bool = True
     nb_clients: int = 0
+    nb_pdv: int = 0
     nb_frigos: int = 0
     clients: list[GrosArbreClient] = []
 
