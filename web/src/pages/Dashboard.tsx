@@ -163,11 +163,6 @@ export function DashboardPage() {
             Ouvrir la carte →
           </Link>
         )}
-        {estAdmin && (
-          <Link className="btn-text" to="/utilisateurs">
-            Gérer les utilisateurs →
-          </Link>
-        )}
       </header>
 
       {error && <div className="error banner">{error}</div>}

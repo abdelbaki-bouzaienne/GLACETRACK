@@ -193,8 +193,9 @@ export function pathAllowed(profil: string, pathname: string): boolean {
   const items = navForRole(profil);
   const path = pathname.replace(/\/$/, "") || "/";
   return items.some((i) => {
-    if (i.end) return path === "/" || path === "";
-    return path === i.to || path.startsWith(i.to + "/");
+    const to = i.to.replace(/\/$/, "") || "/";
+    if (i.end || to === "/") return path === "/";
+    return path === to || path.startsWith(`${to}/`);
   });
 }
 
