@@ -77,26 +77,31 @@ Si `flutter: command not found`, ajoute le SDK au PATH (ex. `export PATH="$HOME/
 
 ### WSL2 + émulateur Android Studio (Windows)
 
-Flutter dans Ubuntu/WSL ne voit **pas** l’AVD Windows (`flutter devices` → seulement `Linux`) tant qu’ADB n’est pas relié.
+L’AVD tourne sous **Windows** ; Flutter dans **WSL** ne le voit souvent pas
+(`Connection refused` sur `127.0.0.1:5555`). Ne pointez **pas** Android Studio
+vers `\\wsl$\...\flutter` (UNC → *Dart SDK not configured* / *device daemon exited*).
 
-**Méthode recommandée** — `adb connect` depuis WSL (AVD déjà démarré dans Studio) :
+**Chemin recommandé — Flutter SDK Windows + Run dans Studio**
+
+1. Installer Flutter Windows dans `C:\src\flutter`  
+   https://docs.flutter.dev/get-started/install/windows
+2. *Settings → Languages & Frameworks → Flutter* → SDK path = `C:\src\flutter`
+3. *Run → Edit Configurations → Additional run args* :
+   `--dart-define=API_BASE=http://10.0.2.2:8001`
+4. Run ▶ sur l’AVD (*Medium Phone*)
+
+Le projet peut rester sous `\\wsl$\Ubuntu\home\...\GLACETRACK\mobile`.
+
+**Optionnel** — tenter le pont ADB depuis WSL :
 
 ```bash
-# PowerShell Windows : juste vérifier
-adb devices   # → emulator-5554 device
-
-# WSL
-cd ~/projet/GLACETRACK
-source ./scripts/wsl-android-bridge.sh   # adb connect 127.0.0.1:5555
-flutter devices
-cd mobile
-flutter run -d 127.0.0.1:5555 --dart-define=API_BASE=http://10.0.2.2:8001
+source ./scripts/wsl-android-bridge.sh
+# si un device apparaît :
+flutter run -d <id> --dart-define=API_BASE=http://10.0.2.2:8001
 ```
 
-**Depuis Android Studio** : ouvrir `mobile/`, choisir l’AVD, bouton **Run ▶** (ajouter
-`--dart-define=API_BASE=http://10.0.2.2:8001` dans *Run → Edit Configurations → Additional run args*).
-
-(`10.0.2.2` = localhost Windows vu depuis l’émulateur.)
+Pour un réseau WSL plus favorable : `%UserProfile%\.wslconfig` avec
+`networkingMode=mirrored`, puis `wsl --shutdown`.
 
 Au premier sync, l’app enregistre un **appareil** (`POST /api/sync/appareils`) et stocke `appareil_id` pour le push.
 

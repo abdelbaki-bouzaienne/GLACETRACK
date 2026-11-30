@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# Pont ADB WSL2 ↔ émulateur Android Windows (Android Studio).
-#
+# Pont ADB WSL2 ↔ émulateur Android Windows.
 #   source ./scripts/wsl-android-bridge.sh
-#   flutter devices
-#   cd mobile && flutter run -d emulator-5554 \
-#     --dart-define=API_BASE=http://10.0.2.2:8001
 #
-# Stratégie (réseau WSL « mirrored » / NAT) :
-#   1) serveur adb LOCAL WSL + « adb connect 127.0.0.1:5555 »
-#      (port adb de emulator-5554 — pas besoin de adb -a côté Windows)
-#   2) sinon ADB_SERVER_SOCKET vers le serveur Windows
+# Si Connection refused partout : installez Flutter sous Windows et lancez
+# depuis Android Studio (SDK path C:\...\flutter) — voir mobile/README.md.
 #
-# Sûr à sourcer : pas de set -e, pas d'exit du shell parent.
+# Sûr à sourcer.
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   echo "À lancer avec :  source ./scripts/wsl-android-bridge.sh"
@@ -19,11 +13,10 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
 fi
 
 if ! grep -qi microsoft /proc/version 2>/dev/null; then
-  echo "WSL2 non détecté — ce pont n'est pas nécessaire."
+  echo "WSL2 non détecté."
   return 0
 fi
 
-# SDK Android
 WIN_USER=""
 if command -v cmd.exe >/dev/null 2>&1; then
   WIN_USER="$(cmd.exe /c "echo %USERNAME%" 2>/dev/null | tr -d '\r' | tr -d ' ')"
@@ -37,7 +30,6 @@ CANDIDATES=(
   "${ANDROID_SDK_ROOT:-}"
   "$HOME/android-sdk"
   "/mnt/c/Users/${WIN_USER}/AppData/Local/Android/Sdk"
-  "/mnt/c/Android/Sdk"
 )
 for p in "${CANDIDATES[@]}"; do
   if [[ -n "$p" && -x "$p/platform-tools/adb" ]]; then
@@ -50,27 +42,37 @@ for p in "${CANDIDATES[@]}"; do
 done
 
 if ! command -v adb >/dev/null 2>&1; then
-  echo "! adb introuvable. Installez platform-tools ou exportez ANDROID_HOME."
+  echo "! adb introuvable"
   return 0
 fi
 
-# Ne pas forcer le serveur Windows — on utilise d'abord un serveur local WSL
 unset ADB_SERVER_SOCKET
-
-echo "Démarrage serveur adb local (WSL)…"
 adb kill-server >/dev/null 2>&1 || true
 adb start-server >/dev/null 2>&1 || true
 
-# emulator-5554 → port adb 5555 ; emulator-5556 → 5557 ; etc.
+NS_HOST="$(grep -m1 '^nameserver' /etc/resolv.conf 2>/dev/null | awk '{print $2}')"
+# Hôtes à sonder : localhost (mirrored) + IP hôte Windows (NAT)
+HOSTS=("127.0.0.1")
+if [[ -n "${NS_HOST}" && "${NS_HOST}" != "127.0.0.1" ]]; then
+  HOSTS+=("${NS_HOST}")
+fi
+# Parfois l'IP Windows est aussi sur eth0 gateway
+GW="$(ip route show default 2>/dev/null | awk '{print $3; exit}')"
+if [[ -n "${GW}" && "${GW}" != "127.0.0.1" ]]; then
+  HOSTS+=("${GW}")
+fi
+
 PORTS=(5555 5557 5559)
 CONNECTED=0
-for port in "${PORTS[@]}"; do
-  echo "adb connect 127.0.0.1:${port} …"
-  out="$(adb connect "127.0.0.1:${port}" 2>&1 || true)"
-  echo "  → ${out}"
-  if echo "$out" | grep -qiE 'connected|already connected'; then
-    CONNECTED=1
-  fi
+for host in "${HOSTS[@]}"; do
+  for port in "${PORTS[@]}"; do
+    echo "adb connect ${host}:${port} …"
+    out="$(adb connect "${host}:${port}" 2>&1 || true)"
+    echo "  → ${out}"
+    if echo "$out" | grep -qiE 'connected|already connected'; then
+      CONNECTED=1
+    fi
+  done
 done
 
 echo
@@ -78,24 +80,29 @@ echo "adb devices :"
 adb devices 2>&1 || true
 echo
 
-if adb devices 2>/dev/null | grep -Eq 'emulator-|127\.0\.0\.1:[0-9]+\s+device'; then
-  echo "OK — émulateur visible depuis WSL."
-  echo
-  echo "Ensuite :"
-  echo "  flutter devices"
-  echo "  cd ~/projet/GLACETRACK/mobile"
-  # device id peut être emulator-5554 ou 127.0.0.1:5555
-  DEV="$(adb devices 2>/dev/null | awk '/\tdevice$/{print $1; exit}')"
-  echo "  flutter run -d ${DEV:-emulator-5554} --dart-define=API_BASE=http://10.0.2.2:8001"
+DEV="$(adb devices 2>/dev/null | awk '/\tdevice$/{print $1; exit}')"
+if [[ -n "${DEV}" ]]; then
+  echo "OK — device : ${DEV}"
+  echo "  flutter run -d ${DEV} --dart-define=API_BASE=http://10.0.2.2:8001"
   return 0
 fi
 
-echo "! Émulateur toujours invisible."
-echo "  Vérifiez dans PowerShell Windows :  adb devices  → emulator-5554 device"
-echo "  L'AVD doit être démarré (Android Studio Device Manager)."
+echo "! WSL ne peut pas atteindre les ports 5555/5557 de l'émulateur Windows."
 echo
-echo "  Contournement : Run depuis Android Studio (bouton ▶ vert) ou PowerShell :"
-echo '    cd \\wsl$\Ubuntu\home\abouzayen\projet\GLACETRACK\mobile'
-echo "    # si flutter Windows installé :"
-echo "    flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001"
+echo "=== Chemin recommandé (Android Studio + Flutter Windows) ==="
+echo "1) Télécharger Flutter Windows : https://docs.flutter.dev/get-started/install/windows"
+echo "   Extraire vers  C:\\src\\flutter"
+echo "2) PowerShell :"
+echo '     [System.Environment]::SetEnvironmentVariable("Path", $env:Path + ";C:\src\flutter\bin", "User")'
+echo "3) Android Studio → Settings → Flutter → Flutter SDK path ="
+echo "     C:\\src\\flutter"
+echo "   (PAS \\\\wsl$\\... — cause « Dart SDK / device daemon » + UNC)"
+echo "4) Additional run args : --dart-define=API_BASE=http://10.0.2.2:8001"
+echo "5) Run ▶ sur Medium Phone"
+echo
+echo "Optionnel .wslconfig (Windows) pour faciliter le pont plus tard :"
+echo "  %UserProfile%\\.wslconfig  →"
+echo "    [wsl2]"
+echo "    networkingMode=mirrored"
+echo "  puis : wsl --shutdown  (PowerShell) et rouvrir WSL"
 return 0
