@@ -81,22 +81,31 @@ L’AVD tourne sous **Windows** ; Flutter dans **WSL** ne le voit souvent pas
 (`Connection refused` sur `127.0.0.1:5555`). Ne pointez **pas** Android Studio
 vers `\\wsl$\...\flutter` (UNC → *Dart SDK not configured* / *device daemon exited*).
 
-**Chemin recommandé — Flutter SDK Windows + lettre de lecteur (évite UNC)**
+**Chemin recommandé — copie NTFS Windows (obligatoire pour `flutter run`)**
 
-`cmd.exe` / `flutter.bat` ne supportent pas `\\wsl$\...` → *No pubspec.yaml*.
-Mappez une lettre :
+`\\wsl$\` / `subst Z:` **ne supportent pas les file locks** → Flutter reste bloqué sur
+*Waiting for another flutter command to release the Swift Package Manager lock...*
+(même bug que SMB : [flutter#192802](https://github.com/flutter/flutter/issues/192802)).
+
+Copiez le projet sur un disque Windows local :
 
 ```powershell
-$env:Path = "C:\src\flutter\bin;$env:LOCALAPPDATA\Android\Sdk\platform-tools;$env:Path"
-subst Z: \\wsl$\Ubuntu\home\abouzayen\projet\GLACETRACK
-cd Z:\mobile
+$env:Path = "C:\src\flutter\bin;$env:LOCALAPPDATA\Android\Sdk\platform-tools;$env:LOCALAPPDATA\Android\Sdk\emulator;$env:Path"
+
+# Ctrl+C si un flutter est bloqué, puis :
+Get-Process | Where-Object { $_.ProcessName -match 'flutter|dart|dartaotruntime' } | Stop-Process -Force
+
+robocopy \\wsl$\Ubuntu\home\abouzayen\projet\GLACETRACK\mobile C:\src\glacetrack-mobile /MIR /XD build .dart_tool ios\Pods .idea
+cd C:\src\glacetrack-mobile
 flutter pub get
+flutter emulators --launch Medium_Phone_API_37.0
+adb wait-for-device
 flutter run -d emulator-5554 --dart-define=API_BASE=http://10.0.2.2:8001
-# plus tard : subst Z: /d
 ```
 
-Flutter Windows : `C:\src\flutter` — https://docs.flutter.dev/get-started/install/windows  
-Android Studio → Flutter SDK path = `C:\src\flutter` ; ouvrir le projet via **`Z:\mobile`** (pas `\\wsl$\`).
+Après modifs dans WSL : re-`robocopy` vers `C:\src\glacetrack-mobile` (ou développez directement sous `C:\src\...`).
+
+Flutter Windows : `C:\src\flutter` — https://docs.flutter.dev/get-started/install/windows
 
 **Optionnel** — tenter le pont ADB depuis WSL :
 
