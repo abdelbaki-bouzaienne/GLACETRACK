@@ -10,6 +10,7 @@ Schéma PostgreSQL 16 + PostGIS v2.1, fourni **tel quel** (ne pas le réécrire)
 | `migration_v2_vers_v2_1.sql` | Migration v2 → v2.1 (sync hors-ligne : `appareil`, `mutation_recue`, index) |
 | `tests_reseau_glace_v2_1.sql` | Suite de tests SQL (ROLLBACK en fin) |
 | `referentiel_geographique_tunisie_postgresql.sql` | Schéma `tn_geo` + 24 gouvernorats INS (fourni tel quel) |
+| `referentiel_geographique_tunisie_INS_2012_imada.sql` | Schéma `tn_geo_2012` : 24 gouvernorats, 264 délégations, 2084 imadas (INS déc. 2012) |
 | `init/00_extensions.sql` | Extensions (déjà créées par le schéma ; garde-fou Docker) |
 | `init/10_schema.sh` | Applique schéma + migration dans l'ordre |
 | `init/30_roles_login.sh` | Rend `app_societe` / `app_gros` connectables |
@@ -19,6 +20,8 @@ Schéma PostgreSQL 16 + PostGIS v2.1, fourni **tel quel** (ne pas le réécrire)
 | `init/47_seed_tn_geo_echantillon.sql` | Échantillon INS Tunis/Nabeul (délégations + imadas) |
 | `init/48_rls_gestion_reseaux.sql` | Droits gros CRUD clients/PdV/frigos/affectations + validation réclamations |
 | `init/50_seed_demo.sql` | Jeu de données de démonstration Tunisie |
+| `init/54_load_tn_geo_2012_imada.sh` | Charge le dump INS 2012 (`tn_geo_2012`) |
+| `init/55_sync_tn_geo_2012_vers_ville.sql` | Déduplique imadas → `tn_geo` → sync `ville` (zone `Z-TN-NAT`) |
 
 ## Initialisation manuelle
 
@@ -40,6 +43,8 @@ POSTGRES_DB=glacetrack ./init/45_referentiel_tn.sh
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/47_seed_tn_geo_echantillon.sql
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/48_rls_gestion_reseaux.sql
 psql -v ON_ERROR_STOP=1 -d glacetrack -f init/50_seed_demo.sql
+POSTGRES_DB=glacetrack ./init/54_load_tn_geo_2012_imada.sh
+psql -v ON_ERROR_STOP=1 -d glacetrack -f init/55_sync_tn_geo_2012_vers_ville.sql
 
 # Tests SQL (optionnel — tout est annulé)
 psql -v ON_ERROR_STOP=1 -d glacetrack -f tests_reseau_glace_v2_1.sql

@@ -25,6 +25,8 @@ services:
       - ./db/init/51_regles_metier_walid.sql:/docker-entrypoint-initdb.d/51_regles_metier_walid.sql:ro
       - ./db/init/52_photos_portails_walid.sql:/docker-entrypoint-initdb.d/52_photos_portails_walid.sql:ro
       - ./db/init/53_admin_referentiels_crud.sql:/docker-entrypoint-initdb.d/53_admin_referentiels_crud.sql:ro
+      - ./db/init/54_load_tn_geo_2012_imada.sh:/docker-entrypoint-initdb.d/54_load_tn_geo_2012_imada.sh:ro
+      - ./db/init/55_sync_tn_geo_2012_vers_ville.sql:/docker-entrypoint-initdb.d/55_sync_tn_geo_2012_vers_ville.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d glacetrack"]
       interval: 5s
