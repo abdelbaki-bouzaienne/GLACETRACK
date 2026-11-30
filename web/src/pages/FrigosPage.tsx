@@ -469,7 +469,7 @@ export function FrigosPage() {
                       </strong>
                       <span className="muted">
                         {" "}
-                        — {h.date_evenement}
+                        — {h.date_ref ? String(h.date_ref).slice(0, 19) : "—"}
                         {h.statut ? ` · ${h.statut}` : ""}
                       </span>
                     </div>
