@@ -104,6 +104,16 @@ export function RevendeursGrosPage() {
     );
   }, [arbre, q]);
 
+  const totauxFiltres = useMemo(() => {
+    const source = view === "arbre" ? arbreFiltered : filtered;
+    return {
+      n: source.length,
+      clients: source.reduce((s, r) => s + (r.nb_clients ?? 0), 0),
+      frigos: source.reduce((s, r) => s + (r.nb_frigos ?? 0), 0),
+      litres: source.reduce((s, r) => s + (r.volume_total_litres ?? 0), 0),
+    };
+  }, [view, filtered, arbreFiltered]);
+
   const delsFiltered = useMemo(
     () => dels.filter((d) => !gouvF || d.gouvernorat_id === gouvF),
     [dels, gouvF]
@@ -298,6 +308,15 @@ export function RevendeursGrosPage() {
           </select>
         </FilterField>
       </FilterBar>
+
+      <p className="banner muted" style={{ marginTop: 0 }}>
+        {totauxFiltres.n} revendeur{totauxFiltres.n > 1 ? "s" : ""} ·{" "}
+        {totauxFiltres.clients.toLocaleString("fr-TN")} client
+        {totauxFiltres.clients > 1 ? "s" : ""} ·{" "}
+        {totauxFiltres.frigos.toLocaleString("fr-TN")} frigo
+        {totauxFiltres.frigos > 1 ? "s" : ""} ·{" "}
+        {totauxFiltres.litres.toLocaleString("fr-TN")} L
+      </p>
 
       {view === "table" ? (
         <div className="table-wrap">
