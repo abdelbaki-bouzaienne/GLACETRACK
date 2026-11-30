@@ -864,6 +864,14 @@ code {
   color: rgba(26, 35, 50, 0.7);
 }
 
+.counter .counter-litres {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: rgba(26, 35, 50, 0.55);
+}
+
 .counter.ok strong {
   color: var(--ok);
 }

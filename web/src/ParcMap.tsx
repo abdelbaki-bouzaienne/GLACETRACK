@@ -28,6 +28,15 @@ function formatMin(s: number): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
+function litresParEtats(
+  frigos: { etat: string; volume_litres?: number }[],
+  etats: string[]
+): number {
+  return frigos
+    .filter((f) => etats.includes(f.etat))
+    .reduce((s, f) => s + (f.volume_litres ?? 0), 0);
+}
+
 function toFeatureCollection(items: CartePointVente[]): GeoJSON.FeatureCollection {
   return {
     type: "FeatureCollection",
@@ -66,6 +75,15 @@ export function ParcMap({ pointsVente }: Props) {
     () => filterPointsVente(pointsVente, filters),
     [pointsVente, filters]
   );
+  const totauxFiltres = useMemo(() => {
+    const frigos = filtered.reduce((n, p) => n + p.nb_total, 0);
+    const litres = filtered.reduce(
+      (s, p) =>
+        s + p.refrigerateurs.reduce((a, f) => a + (f.volume_litres ?? 0), 0),
+      0
+    );
+    return { n: filtered.length, frigos, litres };
+  }, [filtered]);
   const selected = useMemo(
     () => filtered.find((p) => p.point_vente_id === selectedId) ?? null,
     [filtered, selectedId]
@@ -453,7 +471,9 @@ export function ParcMap({ pointsVente }: Props) {
           </button>
         )}
         <span className="filter-count">
-          {filtered.length} PdV · {filtered.reduce((n, p) => n + p.nb_total, 0)} frigos
+          {totauxFiltres.n} PdV · {totauxFiltres.frigos.toLocaleString("fr-TN")} frigo
+          {totauxFiltres.frigos > 1 ? "s" : ""} ·{" "}
+          {totauxFiltres.litres.toLocaleString("fr-TN")} L
           {userPos ? " · GPS OK" : ""}
         </span>
       </div>
@@ -488,14 +508,33 @@ export function ParcMap({ pointsVente }: Props) {
                 <div className="counter ok">
                   <strong>{selected.nb_fonctionnel}</strong>
                   <span>Fonctionnel</span>
+                  <span className="counter-litres">
+                    {litresParEtats(selected.refrigerateurs, ["FONCTIONNEL"]).toLocaleString(
+                      "fr-TN"
+                    )}{" "}
+                    L
+                  </span>
                 </div>
                 <div className="counter warn">
                   <strong>{selected.nb_maintenance}</strong>
                   <span>Maintenance</span>
+                  <span className="counter-litres">
+                    {litresParEtats(selected.refrigerateurs, ["EN_MAINTENANCE"]).toLocaleString(
+                      "fr-TN"
+                    )}{" "}
+                    L
+                  </span>
                 </div>
                 <div className="counter bad">
                   <strong>{selected.nb_panne}</strong>
                   <span>Panne</span>
+                  <span className="counter-litres">
+                    {litresParEtats(selected.refrigerateurs, [
+                      "EN_PANNE",
+                      "HORS_SERVICE",
+                    ]).toLocaleString("fr-TN")}{" "}
+                    L
+                  </span>
                 </div>
               </div>
               <h3>Frigos ({selected.nb_total})</h3>
