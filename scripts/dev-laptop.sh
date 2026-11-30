@@ -182,8 +182,18 @@ if ! command -v flutter >/dev/null 2>&1; then
 fi
 
 if ! command -v flutter >/dev/null 2>&1; then
-  warn "Flutter introuvable — stack web/API/DB tourne déjà."
-  warn "Installe Flutter puis relance : ./scripts/dev-laptop.sh --device android"
+  warn "Flutter introuvable — stack web/API/DB tourne déjà (http://localhost:8080)."
+  echo
+  echo "Install Flutter (Ubuntu / Debian) puis relance ce script :"
+  echo "  cd ~"
+  echo "  git clone https://github.com/flutter/flutter.git -b stable --depth 1"
+  echo "  echo 'export PATH=\"\$HOME/flutter/bin:\$PATH\"' >> ~/.bashrc"
+  echo "  source ~/.bashrc"
+  echo "  flutter doctor"
+  echo "  # Android : Android Studio + SDK + émulateur (ou téléphone USB + débogage)"
+  echo "  ./scripts/dev-laptop.sh --device android"
+  echo
+  echo "Doc : mobile/README.md"
   exit 0
 fi
 
