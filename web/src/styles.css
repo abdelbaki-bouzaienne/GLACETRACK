@@ -192,6 +192,30 @@ code {
   margin-bottom: 0.35rem;
 }
 
+.login-card label.login-remember {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin: 0.55rem 0 0.2rem;
+  font-size: 0.86rem;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.login-card label.login-remember input {
+  width: auto;
+  margin: 0.15rem 0 0;
+  flex: 0 0 auto;
+}
+
+.login-forget {
+  display: inline-block;
+  margin: 0.15rem 0 0.55rem;
+  padding: 0;
+  font-size: 0.82rem;
+}
+
 .login-hint {
   margin: 1rem 0 0;
   line-height: 1.4;
