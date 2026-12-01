@@ -397,6 +397,7 @@ export function DashboardPage() {
 
       {estResponsable && (
         <section className="societe-board" aria-label="Statistiques réseau">
+          <div className="parc-blocs">
           <div className="parc-bloc">
             <ParcEntete
               n={parc ? parc.affectes.n : pdvs ? kpis.total : null}
@@ -408,6 +409,7 @@ export function DashboardPage() {
                 tone="ok"
                 bucket={parc ? parc.fonctionnel : { n: kpis.f, litres: volumes.ok }}
                 label="Fonctionnel"
+                lien="/frigos"
                 pret={Boolean(parc || pdvs)}
               />
               <ParcCarte
@@ -446,6 +448,7 @@ export function DashboardPage() {
                 ))}
               </div>
             )}
+          </div>
           </div>
           <div className="kpi-strip societe-counts">
             <div className="kpi">
@@ -733,12 +736,12 @@ function litresLabel(n: number) {
 
 function cartesStock(parc: ParcSplit): { tone: string; bucket: Bucket; label: string; lien?: string }[] {
   const cartes: { tone: string; bucket: Bucket; label: string; lien?: string }[] = [];
-  if (parc.nouveau.n) cartes.push({ tone: "stock", bucket: parc.nouveau, label: "Nouveau", lien: "/affectations" });
+  if (parc.nouveau.n) cartes.push({ tone: "nouveau", bucket: parc.nouveau, label: "Nouveau", lien: "/affectations" });
   if (parc.stockMaintenance.n) {
     cartes.push({ tone: "warn", bucket: parc.stockMaintenance, label: "Maintenance", lien: "/interventions" });
   }
   if (parc.stockPanne.n) cartes.push({ tone: "bad", bucket: parc.stockPanne, label: "Panne", lien: "/reclamations" });
-  if (parc.horsService.n) cartes.push({ tone: "off", bucket: parc.horsService, label: "Hors service" });
+  if (parc.horsService.n) cartes.push({ tone: "hors", bucket: parc.horsService, label: "Hors service" });
   return cartes;
 }
 

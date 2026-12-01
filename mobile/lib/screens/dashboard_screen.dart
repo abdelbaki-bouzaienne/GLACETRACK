@@ -14,6 +14,7 @@ class DashboardScreen extends StatefulWidget {
     this.onOpenAffectations,
     this.onOpenInterventions,
     this.onOpenReclamations,
+    this.onOpenFrigos,
   });
 
   final ApiClient api;
@@ -23,6 +24,7 @@ class DashboardScreen extends StatefulWidget {
   final VoidCallback? onOpenAffectations;
   final VoidCallback? onOpenInterventions;
   final VoidCallback? onOpenReclamations;
+  final VoidCallback? onOpenFrigos;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -219,6 +221,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   onNouveau: widget.onOpenAffectations,
                   onMaintenance: widget.onOpenInterventions,
                   onPanne: widget.onOpenReclamations,
+                  onFonctionnel: widget.onOpenFrigos,
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -358,6 +361,7 @@ class _ParcTotal extends StatelessWidget {
     this.onNouveau,
     this.onMaintenance,
     this.onPanne,
+    this.onFonctionnel,
   });
 
   final int fonctionnel;
@@ -380,9 +384,13 @@ class _ParcTotal extends StatelessWidget {
   final VoidCallback? onNouveau;
   final VoidCallback? onMaintenance;
   final VoidCallback? onPanne;
+  final VoidCallback? onFonctionnel;
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final nouveauColor = dark ? const Color(0xFF8EB4F0) : const Color(0xFF1D4F91);
+    final horsColor = dark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9);
     final stockCount = nouveau + horsService + stockMaintenance + stockPanne;
     final stockLitres = litresNouveau + litresHors + litresStockMaint + litresStockPanne;
     final stock = <Widget>[
@@ -391,7 +399,7 @@ class _ParcTotal extends StatelessWidget {
           count: nouveau,
           label: 'Nouveau',
           litres: litresNouveau,
-          color: const Color(0xFF0D6B6E),
+          color: nouveauColor,
           labelFirst: true,
           onLabel: onNouveau,
         ),
@@ -418,17 +426,25 @@ class _ParcTotal extends StatelessWidget {
           count: horsService,
           label: 'Hors service',
           litres: litresHors,
-          color: const Color(0xFF667085),
+          color: horsColor,
           labelFirst: true,
         ),
     ];
-    return Column(
-      children: [
-        _Entete(count: affectes, titre: 'PARC TOTAL AFFECTÉ', litres: litresAffectes),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            _EtatCarte(count: fonctionnel, label: 'Fonctionnel', litres: litresOk, color: const Color(0xFF067647)),
+    final affecte = _Cadre(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Entete(count: affectes, titre: 'PARC TOTAL AFFECTÉ', litres: litresAffectes),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _EtatCarte(
+                count: fonctionnel,
+                label: 'Fonctionnel',
+                litres: litresOk,
+                color: const Color(0xFF067647),
+                onLabel: onFonctionnel,
+              ),
             const SizedBox(width: 8),
             _EtatCarte(
               count: maintenance,
@@ -445,26 +461,76 @@ class _ParcTotal extends StatelessWidget {
               color: const Color(0xFFB42318),
               onLabel: onPanne,
             ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        _Entete(
-          count: stockConnu ? stockCount : null,
-          titre: 'PARC NON AFFECTÉ',
-          litres: stockConnu ? stockLitres : null,
-        ),
-        if (stock.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (var i = 0; i < stock.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                stock[i],
-              ],
             ],
           ),
         ],
-      ],
+      ),
+    );
+    final libre = _Cadre(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Entete(
+            count: stockConnu ? stockCount : null,
+            titre: 'PARC NON AFFECTÉ',
+            litres: stockConnu ? stockLitres : null,
+          ),
+          if (stock.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (var i = 0; i < stock.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  stock[i],
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 720) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 3, child: affecte),
+              const SizedBox(width: 12),
+              Expanded(flex: 2, child: libre),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            affecte,
+            const SizedBox(height: 12),
+            libre,
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Cadre extends StatelessWidget {
+  const _Cadre({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outlineVariant),
+        color: scheme.surface.withValues(alpha: 0.45),
+      ),
+      child: child,
     );
   }
 }
@@ -479,22 +545,20 @@ class _Entete extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           count == null ? '—' : '$count',
-          textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, height: 1),
         ),
         const SizedBox(height: 4),
         Text(
           titre,
-          textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.6),
         ),
         const SizedBox(height: 2),
         Text(
           litres == null ? '—' : '${formatLitres(litres!)} L',
-          textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
       ],

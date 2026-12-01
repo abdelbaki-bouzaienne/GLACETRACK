@@ -198,6 +198,10 @@ class _ShellScreenState extends State<ShellScreen> {
           ? () => _pushExtra(
               _TabSpec('Réclamations', Icons.error_outline, _buildReclamationsLive))
           : null,
+      onOpenFrigos: () {
+        final i = _tabs.indexWhere((t) => t.label == 'Frigos');
+        if (i >= 0) setState(() => _index = i);
+      },
     );
   }
 
