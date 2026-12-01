@@ -858,6 +858,11 @@ code {
 }
 
 .parc-total-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
   margin-top: 0.35rem;
   font-size: 0.78rem;
   font-weight: 700;
@@ -894,17 +899,45 @@ code {
   font-weight: 650;
 }
 
-.parc-card > span,
-.parc-card > a {
-  display: block;
+.parc-card-etiquette {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
   margin-top: 0.28rem;
   font-size: 0.92rem;
   font-weight: 600;
 }
 
-.parc-card.label-first > span:first-child,
-.parc-card.label-first > a:first-child {
+.parc-card.label-first .parc-card-etiquette {
   margin-top: 0;
+}
+
+.parc-part {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0;
+  line-height: 1.35;
+  text-transform: none;
+}
+
+.parc-part.ok { background: var(--ok); }
+.parc-part.warn { background: var(--warn); }
+.parc-part.bad { background: var(--bad); }
+.parc-part.nouveau { background: var(--nouveau); }
+.parc-part.hors { background: var(--hors); }
+.parc-part.aff { background: var(--sea); }
+.parc-part.libre { background: var(--coral); }
+
+[data-theme="dark"] .parc-part {
+  color: #142028;
 }
 
 .parc-card.label-first strong {
@@ -922,6 +955,8 @@ code {
 }
 
 .parc-card-vol {
+  display: block;
+  margin-top: 0.28rem;
   font-size: 0.95rem;
   font-weight: 650;
 }

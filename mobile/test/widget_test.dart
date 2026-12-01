@@ -218,6 +218,10 @@ void main() {
     expect(complet.horsService.count, 1);
     expect(complet.nonAffectes.count, 2);
     expect(complet.nonAffectes.litres, 420);
+    expect(partsPourcent([7, 4, 4]), [47, 27, 26]);
+    expect(partsPourcent([15, 2]), [88, 12]);
+    expect(partsPourcent([1, 1]), [50, 50]);
+    expect(partsPourcent([0, 0]), [0, 0]);
     final board = grosBoard(
       clients: [
         {'actif': true},

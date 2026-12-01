@@ -254,3 +254,23 @@ int reclamationsATraiter(List<Map<String, dynamic>> rows) {
 int countStatut(List<Map<String, dynamic>> rows, String statut) {
   return rows.where((r) => r['statut']?.toString() == statut).length;
 }
+
+/// Parts entières qui totalisent 100. Le reste va aux plus grands restes.
+List<int> partsPourcent(List<int> counts) {
+  final total = counts.fold<int>(0, (sum, n) => sum + n);
+  if (total <= 0) return List<int>.filled(counts.length, 0);
+  final floors = [for (final n in counts) (n * 100) ~/ total];
+  var rest = 100 - floors.fold<int>(0, (sum, n) => sum + n);
+  final order = List<int>.generate(counts.length, (i) => i)
+    ..sort((a, b) {
+      final rem = (counts[b] * 100 % total).compareTo(counts[a] * 100 % total);
+      return rem != 0 ? rem : a.compareTo(b);
+    });
+  final out = [...floors];
+  for (final i in order) {
+    if (rest <= 0) break;
+    out[i] += 1;
+    rest -= 1;
+  }
+  return out;
+}

@@ -153,6 +153,12 @@ export function DashboardPage() {
   }, [pdvs]);
 
   const parc = useMemo(() => (frigos ? splitParc(frigos) : null), [frigos]);
+  const partsAff = partsPourcent(
+    parc
+      ? [parc.fonctionnel.n, parc.maintenance.n, parc.panne.n]
+      : [kpis.f, kpis.m, kpis.p],
+  );
+  const partsParc = parc ? partsPourcent([parc.affectes.n, parc.nonAffectes.n]) : null;
 
   const grosBoard = useMemo(() => {
     const actifs = clients.filter((c) => c.actif !== false).length;
@@ -403,6 +409,8 @@ export function DashboardPage() {
               n={parc ? parc.affectes.n : pdvs ? kpis.total : null}
               titre="Parc total affecté"
               litres={parc ? parc.affectes.litres : pdvs ? volumes.total : null}
+              part={partsParc ? partsParc[0] : null}
+              partTone="aff"
             />
             <div className="parc-details">
               <ParcCarte
@@ -410,6 +418,7 @@ export function DashboardPage() {
                 bucket={parc ? parc.fonctionnel : { n: kpis.f, litres: volumes.ok }}
                 label="Fonctionnel"
                 lien="/frigos"
+                part={partsAff[0]}
                 pret={Boolean(parc || pdvs)}
               />
               <ParcCarte
@@ -417,6 +426,7 @@ export function DashboardPage() {
                 bucket={parc ? parc.maintenance : { n: kpis.m, litres: volumes.maint }}
                 label="Maintenance"
                 lien="/interventions"
+                part={partsAff[1]}
                 pret={Boolean(parc || pdvs)}
               />
               <ParcCarte
@@ -424,6 +434,7 @@ export function DashboardPage() {
                 bucket={parc ? parc.panne : { n: kpis.p, litres: volumes.panne }}
                 label="Panne"
                 lien="/reclamations"
+                part={partsAff[2]}
                 pret={Boolean(parc || pdvs)}
               />
             </div>
@@ -433,6 +444,8 @@ export function DashboardPage() {
               n={parc ? parc.nonAffectes.n : null}
               titre="Parc non affecté"
               litres={parc ? parc.nonAffectes.litres : null}
+              part={partsParc ? partsParc[1] : null}
+              partTone="libre"
             />
             {parc && parc.nonAffectes.n > 0 && (
               <div className="parc-details">
@@ -443,6 +456,7 @@ export function DashboardPage() {
                     bucket={carte.bucket}
                     label={carte.label}
                     lien={carte.lien}
+                    part={carte.part}
                     etiquetteDabord
                   />
                 ))}
@@ -734,22 +748,65 @@ function litresLabel(n: number) {
   return `${n.toLocaleString("fr-TN")} L`;
 }
 
-function cartesStock(parc: ParcSplit): { tone: string; bucket: Bucket; label: string; lien?: string }[] {
-  const cartes: { tone: string; bucket: Bucket; label: string; lien?: string }[] = [];
-  if (parc.nouveau.n) cartes.push({ tone: "nouveau", bucket: parc.nouveau, label: "Nouveau", lien: "/affectations" });
-  if (parc.stockMaintenance.n) {
-    cartes.push({ tone: "warn", bucket: parc.stockMaintenance, label: "Maintenance", lien: "/interventions" });
+function partLabel(part: number) {
+  return `${part}\u202f%`;
+}
+
+/** Parts entières qui totalisent 100. Le reste va aux plus grands restes. */
+function partsPourcent(counts: number[]): number[] {
+  const total = counts.reduce((sum, n) => sum + n, 0);
+  if (total <= 0) return counts.map(() => 0);
+  const floors = counts.map((n) => Math.floor((n * 100) / total));
+  let rest = 100 - floors.reduce((sum, n) => sum + n, 0);
+  const order = counts
+    .map((n, i) => ({ i, rem: (n * 100) % total }))
+    .sort((a, b) => b.rem - a.rem || a.i - b.i);
+  const out = [...floors];
+  for (const item of order) {
+    if (rest <= 0) break;
+    out[item.i] += 1;
+    rest -= 1;
   }
-  if (parc.stockPanne.n) cartes.push({ tone: "bad", bucket: parc.stockPanne, label: "Panne", lien: "/reclamations" });
-  if (parc.horsService.n) cartes.push({ tone: "hors", bucket: parc.horsService, label: "Hors service" });
+  return out;
+}
+
+function cartesStock(parc: ParcSplit): { tone: string; bucket: Bucket; label: string; lien?: string; part: number }[] {
+  const parts = partsPourcent([
+    parc.nouveau.n,
+    parc.stockMaintenance.n,
+    parc.stockPanne.n,
+    parc.horsService.n,
+  ]);
+  const cartes: { tone: string; bucket: Bucket; label: string; lien?: string; part: number }[] = [];
+  if (parc.nouveau.n) cartes.push({ tone: "nouveau", bucket: parc.nouveau, label: "Nouveau", lien: "/affectations", part: parts[0] });
+  if (parc.stockMaintenance.n) {
+    cartes.push({ tone: "warn", bucket: parc.stockMaintenance, label: "Maintenance", lien: "/interventions", part: parts[1] });
+  }
+  if (parc.stockPanne.n) cartes.push({ tone: "bad", bucket: parc.stockPanne, label: "Panne", lien: "/reclamations", part: parts[2] });
+  if (parc.horsService.n) cartes.push({ tone: "hors", bucket: parc.horsService, label: "Hors service", part: parts[3] });
   return cartes;
 }
 
-function ParcEntete({ n, titre, litres }: { n: number | null; titre: string; litres: number | null }) {
+function ParcEntete({
+  n,
+  titre,
+  litres,
+  part,
+  partTone,
+}: {
+  n: number | null;
+  titre: string;
+  litres: number | null;
+  part: number | null;
+  partTone: string;
+}) {
   return (
     <div className="parc-total">
       <strong className="parc-total-n">{n == null ? "—" : n}</strong>
-      <span className="parc-total-label">{titre}</span>
+      <span className="parc-total-label">
+        <span>{titre}</span>
+        {part != null && <span className={`parc-part ${partTone}`}>{partLabel(part)}</span>}
+      </span>
       <span className="parc-total-vol">{litres == null ? "—" : litresLabel(litres)}</span>
     </div>
   );
@@ -761,6 +818,7 @@ function ParcCarte({
   label,
   pret = true,
   lien,
+  part,
   etiquetteDabord = false,
 }: {
   tone: string;
@@ -768,14 +826,20 @@ function ParcCarte({
   label: string;
   pret?: boolean;
   lien?: string;
+  part?: number | null;
   etiquetteDabord?: boolean;
 }) {
-  const etiquette = lien ? (
-    <Link to={lien} className="parc-card-link">
-      {label}
-    </Link>
-  ) : (
-    <span>{label}</span>
+  const etiquette = (
+    <span className="parc-card-etiquette">
+      {lien ? (
+        <Link to={lien} className="parc-card-link">
+          {label}
+        </Link>
+      ) : (
+        <span>{label}</span>
+      )}
+      {pret && part != null && <span className={`parc-part ${tone}`}>{partLabel(part)}</span>}
+    </span>
   );
   const nombre = <strong>{pret ? bucket.n : "—"}</strong>;
   const volume = <span className="parc-card-vol">{pret ? litresLabel(bucket.litres) : "—"}</span>;

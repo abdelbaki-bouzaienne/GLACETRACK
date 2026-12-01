@@ -393,6 +393,11 @@ class _ParcTotal extends StatelessWidget {
     final horsColor = dark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9);
     final stockCount = nouveau + horsService + stockMaintenance + stockPanne;
     final stockLitres = litresNouveau + litresHors + litresStockMaint + litresStockPanne;
+    final affParts = partsPourcent([fonctionnel, maintenance, panne]);
+    final stockParts = partsPourcent([nouveau, stockMaintenance, stockPanne, horsService]);
+    final headParts = stockConnu ? partsPourcent([affectes, stockCount]) : null;
+    final affColor = dark ? const Color(0xFF7ED4D2) : const Color(0xFF0D6B6E);
+    final libreColor = dark ? const Color(0xFFF0A06A) : const Color(0xFFC45C26);
     final stock = <Widget>[
       if (nouveau > 0)
         _EtatCarte(
@@ -402,6 +407,7 @@ class _ParcTotal extends StatelessWidget {
           color: nouveauColor,
           labelFirst: true,
           onLabel: onNouveau,
+          part: stockParts[0],
         ),
       if (stockMaintenance > 0)
         _EtatCarte(
@@ -411,6 +417,7 @@ class _ParcTotal extends StatelessWidget {
           color: const Color(0xFFB54708),
           labelFirst: true,
           onLabel: onMaintenance,
+          part: stockParts[1],
         ),
       if (stockPanne > 0)
         _EtatCarte(
@@ -420,6 +427,7 @@ class _ParcTotal extends StatelessWidget {
           color: const Color(0xFFB42318),
           labelFirst: true,
           onLabel: onPanne,
+          part: stockParts[2],
         ),
       if (horsService > 0)
         _EtatCarte(
@@ -428,13 +436,20 @@ class _ParcTotal extends StatelessWidget {
           litres: litresHors,
           color: horsColor,
           labelFirst: true,
+          part: stockParts[3],
         ),
     ];
     final affecte = _Cadre(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Entete(count: affectes, titre: 'PARC TOTAL AFFECTÉ', litres: litresAffectes),
+          _Entete(
+            count: affectes,
+            titre: 'PARC TOTAL AFFECTÉ',
+            litres: litresAffectes,
+            part: headParts?[0],
+            partColor: affColor,
+          ),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -444,6 +459,7 @@ class _ParcTotal extends StatelessWidget {
                 litres: litresOk,
                 color: const Color(0xFF067647),
                 onLabel: onFonctionnel,
+                part: affParts[0],
               ),
             const SizedBox(width: 8),
             _EtatCarte(
@@ -452,6 +468,7 @@ class _ParcTotal extends StatelessWidget {
               litres: litresMaint,
               color: const Color(0xFFB54708),
               onLabel: onMaintenance,
+              part: affParts[1],
             ),
             const SizedBox(width: 8),
             _EtatCarte(
@@ -460,6 +477,7 @@ class _ParcTotal extends StatelessWidget {
               litres: litresPanne,
               color: const Color(0xFFB42318),
               onLabel: onPanne,
+              part: affParts[2],
             ),
             ],
           ),
@@ -474,6 +492,8 @@ class _ParcTotal extends StatelessWidget {
             count: stockConnu ? stockCount : null,
             titre: 'PARC NON AFFECTÉ',
             litres: stockConnu ? stockLitres : null,
+            part: headParts?[1],
+            partColor: libreColor,
           ),
           if (stock.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -536,11 +556,19 @@ class _Cadre extends StatelessWidget {
 }
 
 class _Entete extends StatelessWidget {
-  const _Entete({required this.count, required this.titre, required this.litres});
+  const _Entete({
+    required this.count,
+    required this.titre,
+    required this.litres,
+    this.part,
+    this.partColor,
+  });
 
   final int? count;
   final String titre;
   final int? litres;
+  final int? part;
+  final Color? partColor;
 
   @override
   Widget build(BuildContext context) {
@@ -553,10 +581,19 @@ class _Entete extends StatelessWidget {
           style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, height: 1),
         ),
         const SizedBox(height: 4),
-        Text(
-          titre,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.6),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            Text(
+              titre,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.6),
+            ),
+            if (part != null && partColor != null) _PartPill(part: part!, color: partColor!),
+          ],
         ),
         const SizedBox(height: 2),
         Text(
@@ -577,6 +614,7 @@ class _EtatCarte extends StatelessWidget {
     required this.color,
     this.labelFirst = false,
     this.onLabel,
+    this.part,
   });
 
   final int count;
@@ -585,6 +623,7 @@ class _EtatCarte extends StatelessWidget {
   final Color color;
   final bool labelFirst;
   final VoidCallback? onLabel;
+  final int? part;
 
   @override
   Widget build(BuildContext context) {
@@ -597,6 +636,16 @@ class _EtatCarte extends StatelessWidget {
         decoration: onLabel == null ? null : TextDecoration.underline,
       ),
     );
+    final ligne = Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      runSpacing: 2,
+      children: [
+        onLabel == null ? etiquette : GestureDetector(onTap: onLabel, child: etiquette),
+        if (part != null) _PartPill(part: part!, color: color),
+      ],
+    );
     final nombre = Text('$count', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color));
     final volume = Text('${formatLitres(litres)} L', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color));
     return Expanded(
@@ -608,12 +657,34 @@ class _EtatCarte extends StatelessWidget {
         ),
         child: Column(
           children: [
-            if (labelFirst) onLabel == null ? etiquette : GestureDetector(onTap: onLabel, child: etiquette),
+            if (labelFirst) ligne,
             nombre,
-            if (!labelFirst) onLabel == null ? etiquette : GestureDetector(onTap: onLabel, child: etiquette),
+            if (!labelFirst) ligne,
             volume,
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PartPill extends StatelessWidget {
+  const _PartPill({required this.part, required this.color});
+
+  final int part;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final onPill = ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+        ? Colors.white
+        : const Color(0xFF142028);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(99)),
+      child: Text(
+        '$part\u202f%',
+        style: TextStyle(color: onPill, fontSize: 10, fontWeight: FontWeight.w800, height: 1.3),
       ),
     );
   }
