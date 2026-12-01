@@ -5,7 +5,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../db/local_store.dart';
 import '../sync/sync_engine.dart';
-import '../widgets/photo_queue_button.dart';
+import '../widgets/existing_photos.dart';
 
 class InterventionDetailScreen extends StatefulWidget {
   const InterventionDetailScreen({
@@ -183,14 +183,14 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              PhotoQueueButton(
+              PhotoSlot(
                 sync: widget.sync,
                 categorie: 'AVANT',
                 linkField: 'intervention_id',
                 linkId: widget.interventionId,
                 label: 'Photo avant',
               ),
-              PhotoQueueButton(
+              PhotoSlot(
                 sync: widget.sync,
                 categorie: 'APRES',
                 linkField: 'intervention_id',
@@ -198,7 +198,7 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
                 label: 'Photo après',
                 icon: Icons.photo_camera,
               ),
-              PhotoQueueButton(
+              PhotoSlot(
                 sync: widget.sync,
                 categorie: 'PLAQUE',
                 linkField: 'intervention_id',

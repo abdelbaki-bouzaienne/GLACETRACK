@@ -4,7 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import '../api/client.dart';
 import '../gestion/fields.dart';
 import '../sync/sync_engine.dart';
-import '../widgets/photo_queue_button.dart';
+import '../widgets/existing_photos.dart';
 
 class PdvFormScreen extends StatefulWidget {
   const PdvFormScreen({
@@ -341,14 +341,14 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                PhotoQueueButton(
+                PhotoSlot(
                   sync: widget.sync,
                   categorie: 'FACADE',
                   linkField: 'point_vente_id',
                   linkId: id,
                   label: 'Façade',
                 ),
-                PhotoQueueButton(
+                PhotoSlot(
                   sync: widget.sync,
                   categorie: 'INTERIEUR',
                   linkField: 'point_vente_id',

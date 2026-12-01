@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -160,6 +161,23 @@ class ApiClient {
       throw Exception('Upload photo échoué (${streamed.statusCode}): $body');
     }
     return jsonDecode(body) as Map<String, dynamic>;
+  }
+
+  Future<List<Map<String, dynamic>>> listPiecesJointes({
+    required String linkField,
+    required String linkId,
+  }) =>
+      _getList('/api/pieces-jointes?$linkField=$linkId');
+
+  Future<Uint8List> downloadDocument(String documentId) async {
+    final r = await http.get(
+      Uri.parse('$baseUrl/api/documents/$documentId/download'),
+      headers: _authOnly,
+    );
+    if (r.statusCode != 200) {
+      throw Exception('Photo illisible (${r.statusCode})');
+    }
+    return r.bodyBytes;
   }
 
   Future<List<Map<String, dynamic>>> _getList(String path) async {

@@ -15,6 +15,7 @@ class PhotoQueueButton extends StatelessWidget {
     required this.linkId,
     this.label = 'Photo',
     this.icon = Icons.photo_camera_outlined,
+    this.onChanged,
   });
 
   final SyncEngine sync;
@@ -23,6 +24,7 @@ class PhotoQueueButton extends StatelessWidget {
   final String linkId;
   final String label;
   final IconData icon;
+  final VoidCallback? onChanged;
 
   Future<void> _pick(BuildContext context, ImageSource source) async {
     final picker = ImagePicker();
@@ -49,6 +51,7 @@ class PhotoQueueButton extends StatelessWidget {
         linkId: linkId,
       );
     }
+    onChanged?.call();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

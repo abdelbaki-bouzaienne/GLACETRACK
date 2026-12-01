@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/client.dart';
 import '../db/local_store.dart';
 import '../sync/sync_engine.dart';
-import '../widgets/photo_queue_button.dart';
+import '../widgets/existing_photos.dart';
 
 class ReclamationFormScreen extends StatefulWidget {
   const ReclamationFormScreen({
@@ -180,7 +180,7 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
                   : 'Enregistrer'),
             )
           else ...[
-            PhotoQueueButton(
+            PhotoSlot(
               sync: widget.sync,
               categorie: 'REPARATION',
               linkField: 'reclamation_id',
@@ -188,7 +188,7 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
               label: 'Photo panne',
             ),
             const SizedBox(height: 8),
-            PhotoQueueButton(
+            PhotoSlot(
               sync: widget.sync,
               categorie: 'REFRIGERATEUR',
               linkField: 'reclamation_id',

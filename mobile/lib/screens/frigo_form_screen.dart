@@ -4,7 +4,7 @@ import '../api/client.dart';
 import '../gestion/fields.dart';
 import '../models/session_user.dart';
 import '../sync/sync_engine.dart';
-import '../widgets/photo_queue_button.dart';
+import '../widgets/existing_photos.dart';
 
 class FrigoFormScreen extends StatefulWidget {
   const FrigoFormScreen({
@@ -272,24 +272,24 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
             Text('Photos', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 12,
+              runSpacing: 12,
               children: [
-                PhotoQueueButton(
+                PhotoSlot(
                   sync: widget.sync,
                   categorie: 'EMPLACEMENT',
                   linkField: 'refrigerateur_id',
                   linkId: id,
                   label: 'Emplacement',
                 ),
-                PhotoQueueButton(
+                PhotoSlot(
                   sync: widget.sync,
                   categorie: 'REFRIGERATEUR',
                   linkField: 'refrigerateur_id',
                   linkId: id,
                   label: 'Vue du frigo',
                 ),
-                PhotoQueueButton(
+                PhotoSlot(
                   sync: widget.sync,
                   categorie: 'PLAQUE',
                   linkField: 'refrigerateur_id',

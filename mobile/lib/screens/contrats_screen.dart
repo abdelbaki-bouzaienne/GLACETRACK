@@ -4,7 +4,7 @@ import '../api/client.dart';
 import '../gestion/fields.dart';
 import '../models/session_user.dart';
 import '../sync/sync_engine.dart';
-import '../widgets/photo_queue_button.dart';
+import '../widgets/existing_photos.dart';
 import 'api_list_screen.dart';
 
 class ContratsScreen extends StatefulWidget {
@@ -406,7 +406,7 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
             FilledButton.tonal(
                 onPressed: _busy ? null : _sign, child: const Text('Signer')),
             const SizedBox(height: 16),
-            PhotoQueueButton(
+            PhotoSlot(
               sync: widget.sync,
               categorie: 'CONTRAT',
               linkField: 'contrat_id',

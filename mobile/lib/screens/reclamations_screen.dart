@@ -4,7 +4,7 @@ import '../api/client.dart';
 import '../gestion/fields.dart';
 import '../models/session_user.dart';
 import '../sync/sync_engine.dart';
-import '../widgets/photo_queue_button.dart';
+import '../widgets/existing_photos.dart';
 import 'reclamation_form_screen.dart';
 
 class ReclamationsScreen extends StatefulWidget {
@@ -151,14 +151,14 @@ class ReclamationDetailScreen extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              PhotoQueueButton(
+              PhotoSlot(
                 sync: sync,
                 categorie: 'REPARATION',
                 linkField: 'reclamation_id',
                 linkId: id,
                 label: 'Photo panne',
               ),
-              PhotoQueueButton(
+              PhotoSlot(
                 sync: sync,
                 categorie: 'REFRIGERATEUR',
                 linkField: 'reclamation_id',
