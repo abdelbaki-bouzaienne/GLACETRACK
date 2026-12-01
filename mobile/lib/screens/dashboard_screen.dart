@@ -432,7 +432,7 @@ class _ParcTotal extends StatelessWidget {
     ];
     final affecte = _Cadre(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _Entete(count: affectes, titre: 'PARC TOTAL AFFECTÉ', litres: litresAffectes),
           const SizedBox(height: 8),
@@ -468,7 +468,7 @@ class _ParcTotal extends StatelessWidget {
     );
     final libre = _Cadre(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _Entete(
             count: stockConnu ? stockCount : null,
@@ -545,20 +545,23 @@ class _Entete extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
           count == null ? '—' : '$count',
+          textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, height: 1),
         ),
         const SizedBox(height: 4),
         Text(
           titre,
+          textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.6),
         ),
         const SizedBox(height: 2),
         Text(
           litres == null ? '—' : '${formatLitres(litres!)} L',
+          textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
       ],
