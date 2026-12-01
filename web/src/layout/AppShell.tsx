@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { fetchReclamations } from "../api";
 import {
+  flattenNav,
   isNavGroup,
   navForRole,
   profilLabel,
@@ -13,41 +15,67 @@ function NavLinks({
   items,
   nested,
   onNavigate,
+  badges,
 }: {
   items: NavItem[];
   nested?: boolean;
   onNavigate?: () => void;
+  badges?: Record<string, number>;
 }) {
   return (
     <>
-      {items.map((item) => (
-        <NavLink
-          key={item.to}
-          to={item.to}
-          end={item.end}
-          onClick={onNavigate}
-          className={({ isActive }) =>
-            [
-              "nav-link",
-              nested ? "nav-link-nested" : "",
-              isActive ? "active" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")
-          }
-        >
-          {item.label}
-        </NavLink>
-      ))}
+      {items.map((item) => {
+        const count = badges?.[item.to] ?? 0;
+        return (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              ["nav-link", nested ? "nav-link-nested" : "", isActive ? "active" : ""]
+                .filter(Boolean)
+                .join(" ")
+            }
+          >
+            <span>{item.label}</span>
+            {count > 0 && (
+              <span className="nav-badge" aria-label={`${count} à traiter`}>
+                {count}
+              </span>
+            )}
+          </NavLink>
+        );
+      })}
     </>
   );
 }
 
 export function AppShell() {
-  const { user, logout } = useSession();
+  const { user, logout, token } = useSession();
   const profil = user?.profil ?? "";
   const nav = navForRole(profil);
   const location = useLocation();
+  const [openRecs, setOpenRecs] = useState(0);
+  const voitReclamations = flattenNav(nav).some((item) => item.to === "/reclamations");
+
+  useEffect(() => {
+    if (!token || !voitReclamations) return;
+    let cancelled = false;
+    fetchReclamations(token)
+      .then((rows) => {
+        if (cancelled) return;
+        setOpenRecs(rows.filter((r) => r.statut === "OUVERTE" || r.statut === "EN_COURS").length);
+      })
+      .catch(() => {
+        if (!cancelled) setOpenRecs(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, voitReclamations, location.pathname]);
+
+  const badges = openRecs > 0 ? { "/reclamations": openRecs } : undefined;
   const [navOpen, setNavOpen] = useState(false);
 
   useEffect(() => {
@@ -108,10 +136,10 @@ export function AppShell() {
             isNavGroup(entry) ? (
               <div key={entry.label} className="nav-group">
                 <p className="nav-group-label">{entry.label}</p>
-                <NavLinks items={entry.items} nested onNavigate={closeNav} />
+                <NavLinks items={entry.items} nested onNavigate={closeNav} badges={badges} />
               </div>
             ) : (
-              <NavLinks key={entry.to} items={[entry]} onNavigate={closeNav} />
+              <NavLinks key={entry.to} items={[entry]} onNavigate={closeNav} badges={badges} />
             )
           )}
         </nav>

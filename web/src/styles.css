@@ -456,7 +456,10 @@ code {
 }
 
 .nav-link {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.65rem 0.85rem;
   border-radius: 12px;
   color: rgba(20, 32, 40, 0.78);
@@ -471,10 +474,43 @@ code {
   color: var(--sea-dark);
 }
 
+.nav-badge {
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #d12323;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 750;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
 .nav-link.active {
   background: rgba(13, 107, 110, 0.16);
   color: var(--sea-dark);
   box-shadow: inset 3px 0 0 var(--sea);
+}
+
+.statut-sum {
+  font-weight: 750;
+}
+
+.statut-OUVERTE {
+  color: #d12323;
+}
+
+.statut-EN_COURS {
+  color: #d97808;
+}
+
+.statut-RESOLUE {
+  color: #1f8a3b;
+}
+
+.statut-CLOTUREE {
+  color: #5c6770;
 }
 
 .nav-group {

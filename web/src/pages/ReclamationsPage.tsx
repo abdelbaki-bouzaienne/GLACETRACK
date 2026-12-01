@@ -37,6 +37,22 @@ function etatFrigoLabel(etat: string): string {
   return etat;
 }
 
+function statutLabel(statut: string): string {
+  if (statut === "OUVERTE") return "Ouverte";
+  if (statut === "EN_COURS") return "En cours";
+  if (statut === "RESOLUE") return "Résolue";
+  if (statut === "CLOTUREE") return "Clôturée";
+  return statut;
+}
+
+function prioriteLabel(priorite: string): string {
+  if (priorite === "BASSE") return "Basse";
+  if (priorite === "NORMALE") return "Normale";
+  if (priorite === "HAUTE") return "Haute";
+  if (priorite === "URGENTE") return "Urgente";
+  return priorite;
+}
+
 export function ReclamationsPage() {
   const {
     token,
@@ -177,6 +193,16 @@ export function ReclamationsPage() {
     villes,
   ]);
 
+  const parStatut = useMemo(() => {
+    const n = (statut: string) => filtered.filter((r) => r.statut === statut).length;
+    return {
+      ouverte: n("OUVERTE"),
+      cours: n("EN_COURS"),
+      resolue: n("RESOLUE"),
+      cloturee: n("CLOTUREE"),
+    };
+  }, [filtered]);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -281,7 +307,20 @@ export function ReclamationsPage() {
       </header>
       {error && <div className="error banner">{error}</div>}
 
-      <FilterBar resultCount={filtered.length} resultLabel="réclamations">
+      <FilterBar
+        exportName="reclamations.xls"
+        summary={
+          <>
+            <span className="statut-OUVERTE">{parStatut.ouverte} ouverte{parStatut.ouverte > 1 ? "s" : ""}</span>
+            {" · "}
+            <span className="statut-EN_COURS">{parStatut.cours} en cours</span>
+            {" · "}
+            <span className="statut-RESOLUE">{parStatut.resolue} résolue{parStatut.resolue > 1 ? "s" : ""}</span>
+            {" · "}
+            <span className="statut-CLOTUREE">{parStatut.cloturee} clôturée{parStatut.cloturee > 1 ? "s" : ""}</span>
+          </>
+        }
+      >
         <FilterField label="Recherche">
           <input
             value={q}
@@ -327,7 +366,7 @@ export function ReclamationsPage() {
         )}
         <FilterField label="Zone">
           <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-            <option value="">Toutes</option>
+            <option value="">Toutes les zones</option>
             {zones.map((z) => (
               <option key={z.id} value={z.id}>
                 {z.code} — {z.nom}
@@ -378,11 +417,17 @@ export function ReclamationsPage() {
                 <td className="mono">{r.reference}</td>
                 <td className="mono">{(r.date_creation ?? "").slice(0, 10) || "—"}</td>
                 <td>{affLabel(r.affectation_id)}</td>
-                <td>{etatFrigoLabel(ctxOf(r.affectation_id)?.frigo?.etat ?? "—")}</td>
                 <td>
-                  <span className={`prio prio-${r.priorite}`}>{r.priorite}</span>
+                  <span className={`etat-sum etat-${ctxOf(r.affectation_id)?.frigo?.etat ?? ""}`}>
+                    {etatFrigoLabel(ctxOf(r.affectation_id)?.frigo?.etat ?? "—")}
+                  </span>
                 </td>
-                <td>{r.statut}</td>
+                <td>
+                  <span className={`prio prio-${r.priorite}`}>{prioriteLabel(r.priorite)}</span>
+                </td>
+                <td>
+                  <span className={`statut-sum statut-${r.statut}`}>{statutLabel(r.statut)}</span>
+                </td>
                 <td>
                   {r.nb_interventions ?? 0}
                   {(r.nb_interventions_ouvertes ?? 0) > 0 && (

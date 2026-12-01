@@ -15,7 +15,7 @@ function etatLabel(etat: string, n: number): string {
   if (etat === "EN_PANNE") return "en panne";
   if (etat === "EN_MAINTENANCE") return "en maintenance";
   if (etat === "HORS_SERVICE") return "hors service";
-  return etat.toLowerCase().replaceAll("_", " ");
+  return etat.toLowerCase().replace(/_/g, " ");
 }
 
 function parEtat(frigos: GrosArbrePdv["frigos"]) {

@@ -58,6 +58,7 @@ export function FilterBar({
   const status: ReactNode[] = [];
   const steps: ReactNode[] = [];
   const extra: ReactNode[] = [];
+  const geoCount = items.filter((el) => norm(String(el.props.label ?? "")) in STEPS).length;
 
   items.forEach((el, index) => {
     const raw = String(el.props.label ?? "");
@@ -67,7 +68,13 @@ export function FilterBar({
     } else if (key === "actif" || key === "statut") {
       status.push(cloneElement(el, { key: index, variant: "status" }));
     } else if (key in STEPS) {
-      steps.push(cloneElement(el, { key: index, label: STEPS[key], variant: "step" }));
+      steps.push(
+        cloneElement(el, {
+          key: index,
+          label: geoCount >= 2 ? STEPS[key] : raw,
+          variant: "step",
+        }),
+      );
     } else {
       extra.push(cloneElement(el, { key: index }));
     }
