@@ -24,7 +24,7 @@ class _QrLookupScreenState extends State<QrLookupScreen> {
     final frigo = await widget.store.findFrigoByQr(code);
     setState(() {
       _found = frigo;
-      _error = frigo == null ? 'Aucun frigo local pour « $code » — sync d’abord' : null;
+      _error = frigo == null ? 'Aucun conservateur local pour « $code » — sync d’abord' : null;
     });
   }
 
@@ -32,7 +32,7 @@ class _QrLookupScreenState extends State<QrLookupScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Scan QR frigo'),
+        title: const Text('Scan QR conservateur'),
         actions: [
           if (!kIsWeb)
             IconButton(

@@ -266,11 +266,11 @@ export function PointsVentePage() {
 
       <FilterBar
         exportName="points-de-vente.xls"
-        summary={`${totauxFiltres.n} PdV · ${totauxFiltres.frigos.toLocaleString("fr-TN")} frigos · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
+        summary={`${totauxFiltres.n} PdV · ${totauxFiltres.frigos.toLocaleString("fr-TN")} conservateurs · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
         onExport={() =>
           exportXls(
             "points-de-vente.xls",
-            ["Code", "Nom", "Frigos", "Volume (L)"],
+            ["Code", "Nom", "Conservateurs", "Volume (L)"],
             (view === "arbre" ? arbreFiltered : filtered).map((r) => [
               r.code,
               "nom" in r ? r.nom : "",
@@ -395,7 +395,7 @@ export function PointsVentePage() {
                 <th>Code</th>
                 <th>Nom</th>
                 <th>Type</th>
-                <th>Frigos</th>
+                <th>Conservateurs</th>
                 <th>Volume (L)</th>
                 <th>Ville</th>
                 <th>Client</th>

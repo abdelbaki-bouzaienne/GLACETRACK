@@ -215,7 +215,7 @@ export function FrigosPage() {
 
   async function onDelete(r: Refrigerateur) {
     if (!canWriteParc) return;
-    if (!confirm(`Supprimer le frigo ${r.numero_serie} ?`)) return;
+    if (!confirm(`Supprimer le conservateur ${r.numero_serie} ?`)) return;
     try {
       await deleteRefrigerateur(token, r.id);
       await reload();
@@ -242,20 +242,20 @@ export function FrigosPage() {
       <header className="page-head">
         <div>
           <p className="eyebrow">Parc</p>
-          <h2>Frigos</h2>
+          <h2>Conservateurs</h2>
           <p className="lede">
             Création sans affectation → affectation société → confirmation/livraison gros.
           </p>
         </div>
         {canWriteParc && (
           <button type="button" className="btn-primary" onClick={openCreate}>
-            + Nouveau frigo
+            + Nouveau conservateur
           </button>
         )}
       </header>
       {error && <div className="error banner">{error}</div>}
 
-      <FilterBar resultCount={filtered.length} resultLabel="frigos">
+      <FilterBar resultCount={filtered.length} resultLabel="conservateurs">
         <FilterField label="Recherche">
           <input
             value={q}
@@ -358,7 +358,7 @@ export function FrigosPage() {
       </FilterBar>
 
       <p className="banner muted" style={{ marginTop: 0 }}>
-        {filtered.length} frigo{filtered.length > 1 ? "s" : ""} ·{" "}
+        {filtered.length} conservateur{filtered.length > 1 ? "s" : ""} ·{" "}
         {volumeTotal.toLocaleString("fr-TN")} L
       </p>
 
@@ -409,7 +409,7 @@ export function FrigosPage() {
             ))}
           </tbody>
         </table>
-        {filtered.length === 0 && <p className="empty-hint padded">Aucun frigo.</p>}
+        {filtered.length === 0 && <p className="empty-hint padded">Aucun conservateur.</p>}
       </div>
 
       {detail && (
@@ -489,7 +489,7 @@ export function FrigosPage() {
             onSubmit={onSubmit}
           >
             <header className="drawer-head">
-              <h3>{editing ? "Modifier le frigo" : "Nouveau frigo"}</h3>
+              <h3>{editing ? "Modifier le conservateur" : "Nouveau conservateur"}</h3>
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
                 Fermer
               </button>
@@ -569,7 +569,7 @@ export function FrigosPage() {
             </label>
             {!editing && (
               <p className="muted">
-                Le frigo est créé non affecté. Créez ensuite une affectation PdV.
+                Le conservateur est créé non affecté. Créez ensuite une affectation PdV.
               </p>
             )}
             <footer className="drawer-foot">

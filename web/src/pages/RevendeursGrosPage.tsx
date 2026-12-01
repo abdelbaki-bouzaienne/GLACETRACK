@@ -227,11 +227,11 @@ export function RevendeursGrosPage() {
 
       <FilterBar
         exportName="revendeurs-gros.xls"
-        summary={`${totauxFiltres.n} revendeur${totauxFiltres.n > 1 ? "s" : ""} · ${totauxFiltres.clients.toLocaleString("fr-TN")} clients · ${totauxFiltres.frigos.toLocaleString("fr-TN")} frigos · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
+        summary={`${totauxFiltres.n} revendeur${totauxFiltres.n > 1 ? "s" : ""} · ${totauxFiltres.clients.toLocaleString("fr-TN")} clients · ${totauxFiltres.frigos.toLocaleString("fr-TN")} conservateurs · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
         onExport={() =>
           exportXls(
             "revendeurs-gros.xls",
-            ["Code", "Raison sociale", "Clients", "Frigos", "Volume (L)", "Actif"],
+            ["Code", "Raison sociale", "Clients", "Conservateurs", "Volume (L)", "Actif"],
             (view === "arbre" ? arbreFiltered : filtered).map((r) => [
               r.code,
               r.raison_sociale,
@@ -316,7 +316,7 @@ export function RevendeursGrosPage() {
                 <th>Code</th>
                 <th>Raison sociale</th>
                 <th>Clients</th>
-                <th>Frigos</th>
+                <th>Conservateurs</th>
                 <th>Volume (L)</th>
                 <th>Téléphone</th>
                 <th>Email</th>

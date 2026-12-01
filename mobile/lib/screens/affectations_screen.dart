@@ -62,17 +62,17 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Affecter un frigo',
+                  Text('Affecter un conservateur',
                       style: Theme.of(ctx).textTheme.titleMedium),
                   const SizedBox(height: 8),
                   ListTile(
-                    title: const Text('Frigo non affecté'),
+                    title: const Text('Conservateur non affecté'),
                     subtitle: Text(_name(libres, frigoId,
                         (f) => f['numero_serie']?.toString() ?? '')),
                     onTap: () async {
                       final row = await pickRow(
                         ctx,
-                        title: 'Frigo',
+                        title: 'Conservateur',
                         rows: libres,
                         label: (f) => '${f['numero_serie']} · ${f['etat']}',
                       );
@@ -187,7 +187,7 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
                   final id = a['id'].toString();
                   return ListTile(
                     title: Text(
-                        serie[a['refrigerateur_id'].toString()] ?? 'Frigo'),
+                        serie[a['refrigerateur_id'].toString()] ?? 'Conservateur'),
                     subtitle: Text(
                       '${pdv[a['point_vente_id'].toString()] ?? 'Point de vente'}\n'
                       'depuis ${a['periode_debut'] ?? '—'}'

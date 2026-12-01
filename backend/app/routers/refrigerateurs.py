@@ -297,7 +297,7 @@ async def create_refrigerateur(
     if gros_id is None:
         raise HTTPException(
             400,
-            "revendeur_gros_id requis (sélectionner le revendeur gros pour ce frigo)",
+            "revendeur_gros_id requis (sélectionner le revendeur gros pour ce conservateur)",
         )
     async with acquire_with_context(
         pool_for_profil(user.profil),
@@ -376,14 +376,14 @@ async def update_refrigerateur(
         except asyncpg.InsufficientPrivilegeError as exc:
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
-                "Modification refusée : ce frigo n'est pas rattaché à votre réseau.",
+                "Modification refusée : ce conservateur n'est pas rattaché à votre réseau.",
             ) from exc
         except asyncpg.PostgresError as exc:
             raise HTTPException(400, f"Mise à jour impossible : {exc}") from exc
         if row is None:
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
-                "Modification refusée : ce frigo sort de votre périmètre.",
+                "Modification refusée : ce conservateur sort de votre périmètre.",
             )
         full = await conn.fetchrow(_FRIGO_SELECT + " WHERE r.id = $1", frigo_id)
     if full is not None:
@@ -411,7 +411,7 @@ async def delete_refrigerateur(
         if active:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
-                "Frigo encore affecté — clôturez l'affectation d'abord",
+                "Conservateur encore affecté — clôturez l'affectation d'abord",
             )
         try:
             row = await conn.fetchrow(

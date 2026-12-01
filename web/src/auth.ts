@@ -101,7 +101,7 @@ export function scopeHint(profil: string): string {
     case "admin":
       return "Utilisateurs · rôles · config · référentiels";
     case "responsable":
-      return "Gros · techniciens · contrats · interventions · audits · CRUD frigos/affectations";
+      return "Gros · techniciens · contrats · interventions · audits · CRUD conservateurs/affectations";
     case "gros":
       return "CRUD réseau · validation pannes";
     case "detaille":
@@ -152,7 +152,7 @@ export function navForRole(profil: string): NavEntry[] {
     carte: { to: "/carte", label: "Carte", icon: "carte" },
     clients: { to: "/clients", label: "Clients", icon: "clients" },
     pdv: { to: "/points-vente", label: "Points de vente", icon: "pdv" },
-    frigos: { to: "/frigos", label: "Frigos", icon: "frigos" },
+    frigos: { to: "/frigos", label: "Conservateurs", icon: "frigos" },
     aff: { to: "/affectations", label: "Affectations", icon: "affectations" },
     rec: { to: "/reclamations", label: "Réclamations", icon: "reclamations" },
     gros: { to: "/revendeurs-gros", label: "Revendeurs gros", icon: "gros" },

@@ -54,7 +54,7 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
               {
                 ...a,
                 '_label':
-                    '${serie[a['refrigerateur_id'].toString()] ?? 'Frigo'} · ${pdvNom[a['point_vente_id'].toString()] ?? 'PdV'}',
+                    '${serie[a['refrigerateur_id'].toString()] ?? 'Conservateur'} · ${pdvNom[a['point_vente_id'].toString()] ?? 'PdV'}',
               },
           ];
           if (_affs.isNotEmpty) _affId = _affs.first['id'].toString();
@@ -134,7 +134,7 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
             ),
           InputDecorator(
             decoration: const InputDecoration(
-              labelText: 'Affectation frigo',
+              labelText: 'Affectation conservateur',
               border: OutlineInputBorder(),
             ),
             child: DropdownButtonHideUnderline(
@@ -193,7 +193,7 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
               categorie: 'REFRIGERATEUR',
               linkField: 'reclamation_id',
               linkId: _createdId!,
-              label: 'Vue frigo',
+              label: 'Vue conservateur',
             ),
             const SizedBox(height: 8),
             OutlinedButton(

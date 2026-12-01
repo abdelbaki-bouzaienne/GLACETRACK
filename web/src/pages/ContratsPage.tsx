@@ -300,7 +300,7 @@ export function ContratsPage() {
           <h2>Contrats d&apos;engagement</h2>
           <p className="lede">
             {estDetaille
-              ? "Vos engagements pour les frigos à disposition des PdV."
+              ? "Vos engagements pour les conservateurs à disposition des PdV."
               : "Engagements équipements (responsable PdV) et contrats cadre — CRUD gros / société."}
           </p>
         </div>

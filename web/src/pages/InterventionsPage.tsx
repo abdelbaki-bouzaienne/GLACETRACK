@@ -399,14 +399,14 @@ export function InterventionsPage() {
               {frigoId && (
                 <>
                   {" "}
-                  · Fiche frigo : <Link to="/frigos">frigos</Link>
+                  · Fiche conservateur : <Link to="/frigos">conservateurs</Link>
                 </>
               )}
               {" · "}
               Offline hors-ligne = application mobile (prochaine étape).
             </p>
 
-            <h4>Historique pannes / terrain (frigo)</h4>
+            <h4>Historique pannes / terrain (conservateur)</h4>
             {histo.length === 0 ? (
               <p className="empty-hint">Aucun historique.</p>
             ) : (

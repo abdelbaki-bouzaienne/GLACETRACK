@@ -259,9 +259,9 @@ class _CarteScreenState extends State<CarteScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text('Frigos (${frigos.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text('Conservateurs (${frigos.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
                   if (frigos.isEmpty)
-                    const Text('Aucun frigo affecté.')
+                    const Text('Aucun conservateur affecté.')
                   else
                     for (final f in frigos)
                       ListTile(
@@ -367,7 +367,7 @@ class _CarteScreenState extends State<CarteScreen> {
                     controller: _search,
                     decoration: const InputDecoration(
                       labelText: 'Recherche',
-                      hintText: 'PdV, frigo, ville…',
+                      hintText: 'PdV, conservateur, ville…',
                       prefixIcon: Icon(Icons.search),
                       isDense: true,
                     ),
@@ -393,12 +393,12 @@ class _CarteScreenState extends State<CarteScreen> {
                     (v) => setSheet(() => draft = draft.copyWith(revendeurId: v)),
                   ),
                   _menu(
-                    'État des frigos',
+                    'État des conservateurs',
                     draft.etat,
                     const [
-                      (id: 'FONCTIONNEL', label: 'Avec frigo fonctionnel'),
-                      (id: 'EN_MAINTENANCE', label: 'Avec frigo en maintenance'),
-                      (id: 'EN_PANNE', label: 'Avec frigo en panne'),
+                      (id: 'FONCTIONNEL', label: 'Avec conservateur fonctionnel'),
+                      (id: 'EN_MAINTENANCE', label: 'Avec conservateur en maintenance'),
+                      (id: 'EN_PANNE', label: 'Avec conservateur en panne'),
                     ],
                     (v) => setSheet(() => draft = draft.copyWith(etat: v)),
                   ),
@@ -489,7 +489,7 @@ class _CarteScreenState extends State<CarteScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        '${visibles.length} PdV · $frigos frigos · ${litresTotal(visibles)} L',
+                        '${visibles.length} PdV · $frigos conservateurs · ${litresTotal(visibles)} L',
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                       ),
                     ),

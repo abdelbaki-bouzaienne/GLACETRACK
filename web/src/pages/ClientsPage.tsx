@@ -245,11 +245,11 @@ export function ClientsPage() {
 
       <FilterBar
         exportName="clients.xls"
-        summary={`${totauxFiltres.n} client${totauxFiltres.n > 1 ? "s" : ""} · ${totauxFiltres.pdv.toLocaleString("fr-TN")} PdV · ${totauxFiltres.frigos.toLocaleString("fr-TN")} frigos · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
+        summary={`${totauxFiltres.n} client${totauxFiltres.n > 1 ? "s" : ""} · ${totauxFiltres.pdv.toLocaleString("fr-TN")} PdV · ${totauxFiltres.frigos.toLocaleString("fr-TN")} conservateurs · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
         onExport={() =>
           exportXls(
             "clients.xls",
-            ["Code", "Raison sociale", "PdV", "Frigos", "Volume (L)", "Responsable", "Téléphone", "Statut"],
+            ["Code", "Raison sociale", "PdV", "Conservateurs", "Volume (L)", "Responsable", "Téléphone", "Statut"],
             (view === "arbre" ? arbreFiltered : filtered).map((r) => [
               r.code,
               r.raison_sociale,
@@ -352,7 +352,7 @@ export function ClientsPage() {
                 <th>Code</th>
                 <th>Raison sociale</th>
                 <th>PdV</th>
-                <th>Frigos</th>
+                <th>Conservateurs</th>
                 <th>Volume (L)</th>
                 <th>Responsable</th>
                 <th>Téléphone</th>

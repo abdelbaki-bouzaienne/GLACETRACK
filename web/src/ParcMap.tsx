@@ -500,7 +500,7 @@ export function ParcMap({ pointsVente, versId }: Props) {
       <div className="map-filters">
         <input
           className="filter-search"
-          placeholder="Rechercher PdV, frigo, ville…"
+          placeholder="Rechercher PdV, conservateur, ville…"
           value={filters.q}
           onChange={(e) => setFilter("q", e.target.value)}
         />
@@ -532,10 +532,10 @@ export function ParcMap({ pointsVente, versId }: Props) {
           ))}
         </select>
         <select value={filters.etat} onChange={(e) => setFilter("etat", e.target.value)}>
-          <option value="">Tous les états frigo</option>
-          <option value="FONCTIONNEL">Avec frigo fonctionnel</option>
-          <option value="EN_MAINTENANCE">Avec frigo en maintenance</option>
-          <option value="EN_PANNE">Avec frigo en panne</option>
+          <option value="">Tous les états conservateur</option>
+          <option value="FONCTIONNEL">Avec conservateur fonctionnel</option>
+          <option value="EN_MAINTENANCE">Avec conservateur en maintenance</option>
+          <option value="EN_PANNE">Avec conservateur en panne</option>
         </select>
         {(filters.zoneId || filters.villeId || filters.revendeurId || filters.etat || filters.q) && (
           <button type="button" className="btn-ghost btn-clear" onClick={() => setFilters(EMPTY_FILTERS)}>
@@ -548,7 +548,7 @@ export function ParcMap({ pointsVente, versId }: Props) {
           </button>
         )}
         <span className="filter-count">
-          {totauxFiltres.n} PdV · {totauxFiltres.frigos.toLocaleString("fr-TN")} frigo
+          {totauxFiltres.n} PdV · {totauxFiltres.frigos.toLocaleString("fr-TN")} conservateur
           {totauxFiltres.frigos > 1 ? "s" : ""} ·{" "}
           {totauxFiltres.litres.toLocaleString("fr-TN")} L
           {userPos ? " · GPS OK" : ""}
@@ -663,7 +663,7 @@ export function ParcMap({ pointsVente, versId }: Props) {
                 ))}
               </div>
               <h3>
-                Frigos (
+                Conservateurs (
                 {frigoFiltre
                   ? selected.refrigerateurs.filter((f) => frigoDansFiltre(f.etat, frigoFiltre)).length
                   : selected.nb_total}
@@ -733,7 +733,7 @@ export function ParcMap({ pointsVente, versId }: Props) {
                     <button type="button" onClick={() => setSelectedId(pv.point_vente_id)}>
                       <strong>{pv.nom}</strong>
                       <span className="muted">
-                        {pv.code} · {pv.nb_total} frigo{pv.nb_total > 1 ? "s" : ""}
+                        {pv.code} · {pv.nb_total} conservateur{pv.nb_total > 1 ? "s" : ""}
                         {pv.nb_panne ? ` · ${pv.nb_panne} panne` : ""}
                       </span>
                     </button>

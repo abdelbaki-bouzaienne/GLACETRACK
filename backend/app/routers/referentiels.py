@@ -783,7 +783,7 @@ async def arbre_revendeurs_gros(
                     {
                         "id": g.id,
                         "code": "—",
-                        "raison_sociale": "(Frigos non affectés)",
+                        "raison_sociale": "(Conservateurs non affectés)",
                         "actif": True,
                     },
                     [

@@ -133,7 +133,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(height: 4),
               Text(
                 u?.estGros == true
-                    ? 'Santé du parc frigos sur votre périmètre.'
+                    ? 'Santé du parc conservateurs sur votre périmètre.'
                     : 'Mêmes indicateurs que le pilotage web.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
@@ -153,9 +153,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   sub: '${kpis.pdv} points de vente rattachés',
                 ),
                 _KpiCard(
-                  label: 'Parc frigos & volume',
+                  label: 'Parc conservateurs & volume',
                   value: '${kpis.total}',
-                  detail: ' frigos déployés',
+                  detail: ' conservateurs déployés',
                   sub: 'Capacité : $litres L',
                 ),
                 _KpiCard(

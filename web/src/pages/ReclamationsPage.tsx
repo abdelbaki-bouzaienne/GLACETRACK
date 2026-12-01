@@ -407,7 +407,7 @@ export function ReclamationsPage() {
             ))}
           </select>
         </FilterField>
-        <FilterField label="État frigo">
+        <FilterField label="État conservateur">
           <select value={etatF} onChange={(e) => setEtatF(e.target.value)}>
             <option value="">Tous</option>
             {ETATS_FRIGO.map((e) => (
@@ -426,7 +426,7 @@ export function ReclamationsPage() {
               <th>Réf.</th>
               <th>Date</th>
               <th>Affectation</th>
-              <th>État frigo</th>
+              <th>État conservateur</th>
               <th>Priorité</th>
               <th>Statut</th>
               <th>Interventions</th>
@@ -542,7 +542,7 @@ export function ReclamationsPage() {
               slots={SLOTS_RECLAMATION}
               readOnly={!estDetaille && !canWriteSociete && !estGros}
             />
-            <h4>Historique réparations (frigo)</h4>
+            <h4>Historique réparations (conservateur)</h4>
             {histo.length === 0 ? (
               <p className="empty-hint">Aucun événement.</p>
             ) : (
@@ -605,7 +605,7 @@ export function ReclamationsPage() {
                   />
                 </label>
                 <label>
-                  Affectation (frigo @ PdV)
+                  Affectation (conservateur @ PdV)
                   <select
                     required
                     value={form.affectation_id}

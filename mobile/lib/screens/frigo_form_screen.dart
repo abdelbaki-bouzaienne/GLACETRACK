@@ -158,7 +158,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
   Future<void> _delete() async {
     final ok = await confirmAction(
       context,
-      'Supprimer le frigo ${_serie.text.trim()} ? Impossible s’il est encore affecté.',
+      'Supprimer le conservateur ${_serie.text.trim()} ? Impossible s’il est encore affecté.',
     );
     if (!ok) return;
     setState(() => _busy = true);
@@ -177,7 +177,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
     final id = widget.existing?['id']?.toString();
     return Scaffold(
       appBar:
-          AppBar(title: Text(_editing ? 'Modifier le frigo' : 'Nouveau frigo')),
+          AppBar(title: Text(_editing ? 'Modifier le conservateur' : 'Nouveau conservateur')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -258,7 +258,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
           if (!_editing) ...[
             const SizedBox(height: 8),
             const Text(
-                'Le frigo est créé sans point de vente. Affectez-le ensuite.'),
+                'Le conservateur est créé sans point de vente. Affectez-le ensuite.'),
           ],
           const SizedBox(height: 16),
           SaveBar(
@@ -287,7 +287,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
                   categorie: 'REFRIGERATEUR',
                   linkField: 'refrigerateur_id',
                   linkId: id,
-                  label: 'Vue du frigo',
+                  label: 'Vue du conservateur',
                 ),
                 PhotoSlot(
                   sync: widget.sync,

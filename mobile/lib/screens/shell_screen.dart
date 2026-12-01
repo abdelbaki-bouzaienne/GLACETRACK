@@ -67,7 +67,7 @@ class _ShellScreenState extends State<ShellScreen> {
   List<_TabSpec> get _tabs {
     final u = _user;
     final carte = _TabSpec('Carte', Icons.place_outlined, _buildCarte);
-    final frigos = _TabSpec('Frigos', Icons.kitchen_outlined, _buildFrigos);
+    final frigos = _TabSpec('Conservateurs', Icons.kitchen_outlined, _buildFrigos);
     final interventions =
         _TabSpec('Interventions', Icons.build_outlined, _buildInterventions);
     final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
@@ -199,7 +199,7 @@ class _ShellScreenState extends State<ShellScreen> {
               _TabSpec('Réclamations', Icons.error_outline, _buildReclamationsLive))
           : null,
       onOpenFrigos: () {
-        final i = _tabs.indexWhere((t) => t.label == 'Frigos');
+        final i = _tabs.indexWhere((t) => t.label == 'Conservateurs');
         if (i >= 0) setState(() => _index = i);
       },
     );
@@ -262,7 +262,7 @@ class _ShellScreenState extends State<ShellScreen> {
           : null,
       titleOf: (r) => r['raison_sociale']?.toString() ?? '',
       subtitleOf: (r) =>
-          '${r['code'] ?? ''} · ${r['nb_pdv'] ?? 0} PDV · ${r['nb_frigos'] ?? 0} frigos',
+          '${r['code'] ?? ''} · ${r['nb_pdv'] ?? 0} PDV · ${r['nb_frigos'] ?? 0} conservateurs',
       phoneOf: (r) => r['telephone']?.toString(),
     );
   }
@@ -301,7 +301,7 @@ class _ShellScreenState extends State<ShellScreen> {
       subtitleOf: (r) {
         final adresse = r['adresse']?.toString() ?? '';
         final n = r['nb_frigos'] ?? 0;
-        return '${r['code'] ?? ''}${adresse.isEmpty ? '' : ' · $adresse'} · $n frigos';
+        return '${r['code'] ?? ''}${adresse.isEmpty ? '' : ' · $adresse'} · $n conservateurs';
       },
     );
   }
@@ -360,7 +360,7 @@ class _ShellScreenState extends State<ShellScreen> {
             );
           },
           icon: const Icon(Icons.qr_code_scanner),
-          label: const Text('Scan QR frigo'),
+          label: const Text('Scan QR conservateur'),
         ),
         const SizedBox(height: 24),
         const Text(
@@ -379,7 +379,7 @@ class _ShellScreenState extends State<ShellScreen> {
       return ApiListScreen(
         icon: Icons.kitchen_outlined,
         load: () => _frigosVisibles(widget.api),
-        addLabel: 'Frigo',
+        addLabel: 'Conservateur',
         onAdd: () async {
           await Navigator.of(context).push<bool>(
             MaterialPageRoute(
@@ -804,7 +804,7 @@ Future<List<Map<String, dynamic>>> _frigosVisibles(ApiClient api) async {
 
 String _frigoTitle(Map<String, dynamic> r) {
   final serie = r['numero_serie']?.toString().trim() ?? '';
-  return serie.isEmpty ? 'Frigo' : serie;
+  return serie.isEmpty ? 'Conservateur' : serie;
 }
 
 String _frigoSubtitle(Map<String, dynamic> r) {

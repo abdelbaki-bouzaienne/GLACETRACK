@@ -33,14 +33,14 @@ export const SLOTS_PDV: PhotoSlot[] = [
 ];
 
 export const SLOTS_FRIGO: PhotoSlot[] = [
-  { categorie: "EMPLACEMENT", label: "Emplacement frigo" },
-  { categorie: "REFRIGERATEUR", label: "Vue du frigo" },
+  { categorie: "EMPLACEMENT", label: "Emplacement conservateur" },
+  { categorie: "REFRIGERATEUR", label: "Vue du conservateur" },
   { categorie: "PLAQUE", label: "Plaque signalétique" },
 ];
 
 export const SLOTS_RECLAMATION: PhotoSlot[] = [
   { categorie: "REPARATION", label: "Photo panne" },
-  { categorie: "REFRIGERATEUR", label: "Vue frigo concerné" },
+  { categorie: "REFRIGERATEUR", label: "Vue conservateur concerné" },
 ];
 
 export const SLOTS_INTERVENTION: PhotoSlot[] = [

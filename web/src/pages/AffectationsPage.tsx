@@ -212,7 +212,7 @@ export function AffectationsPage() {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Frigo</th>
+              <th>Conservateur</th>
               <th>Point de vente</th>
               <th>Début</th>
               <th>Fin</th>
@@ -284,13 +284,13 @@ export function AffectationsPage() {
             onSubmit={onSubmit}
           >
             <header className="drawer-head">
-              <h3>Affecter un frigo</h3>
+              <h3>Affecter un conservateur</h3>
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
                 Fermer
               </button>
             </header>
             <label>
-              Frigo (non affecté)
+              Conservateur (non affecté)
               <select
                 required
                 value={form.refrigerateur_id}

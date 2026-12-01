@@ -163,7 +163,7 @@ class ReclamationDetailScreen extends StatelessWidget {
                 categorie: 'REFRIGERATEUR',
                 linkField: 'reclamation_id',
                 linkId: id,
-                label: 'Vue frigo',
+                label: 'Vue conservateur',
               ),
             ],
           ),

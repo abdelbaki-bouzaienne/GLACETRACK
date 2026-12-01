@@ -49,7 +49,7 @@ class _InterventionsGestionScreenState
         .where((p) => p['id'].toString() == aff!['point_vente_id'].toString())
         .map((p) => p['nom']?.toString() ?? '')
         .firstOrNull;
-    return '${serie ?? 'Frigo'} · ${pdv ?? 'PdV'}';
+    return '${serie ?? 'Conservateur'} · ${pdv ?? 'PdV'}';
   }
 
   Future<void> _create(_InterData data) async {

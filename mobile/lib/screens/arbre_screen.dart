@@ -82,7 +82,7 @@ class _ArbreScreenState extends State<ArbreScreen> {
               child: TextField(
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search),
-                  hintText: 'Filtrer dans l’arborescence (client, PdV, n° série frigo)...',
+                  hintText: 'Filtrer dans l’arborescence (client, PdV, n° série conservateur)...',
                   isDense: true,
                   border: OutlineInputBorder(),
                 ),
@@ -174,7 +174,7 @@ class _ArbreScreenState extends State<ArbreScreen> {
                                 title: Text(client['raison_sociale']?.toString() ?? ''),
                                 subtitle: Text(
                                   '${client['code'] ?? ''}${meta.isEmpty ? '' : ' · $meta'}\n'
-                                  '${asInt(client['nb_pdv'])} PdV · ${asInt(client['nb_frigos'])} frigos · ${litresOf(asInt(client['volume_total_litres']))} L',
+                                  '${asInt(client['nb_pdv'])} PdV · ${asInt(client['nb_frigos'])} conservateurs · ${litresOf(asInt(client['volume_total_litres']))} L',
                                 ),
                                 isThreeLine: true,
                                 trailing: Text(client['actif'] == false ? 'Inactif' : 'Actif'),
@@ -222,7 +222,7 @@ class _ArbreScreenState extends State<ArbreScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (groups.isEmpty) const Text('Aucun frigo affecté'),
+                if (groups.isEmpty) const Text('Aucun conservateur affecté'),
                 for (final group in groups) ...[
                   Text(
                     '${group.n} ${etatLabel(group.etat, group.n)} · ${formatLitres(group.litres)} L',

@@ -210,11 +210,11 @@ export function DashboardPage() {
     role === "admin"
       ? "Utilisateurs, rôles, configuration et référentiels — hors pilotage parc."
       : role === "responsable"
-        ? "Gros, techniciens, contrats, interventions, audits — lecture du parc (clients, PdV, frigos)."
+        ? "Gros, techniciens, contrats, interventions, audits — lecture du parc (clients, PdV, conservateurs)."
         : role === "gros"
-          ? "Santé du parc frigos sur votre périmètre."
+          ? "Santé du parc conservateurs sur votre périmètre."
           : role === "detaille"
-            ? "Portail client : frigos, contrats, déclaration panne + photos, suivi et confirmation OK."
+            ? "Portail client : conservateurs, contrats, déclaration panne + photos, suivi et confirmation OK."
             : role === "technicien"
               ? "Interventions, carte/itinéraire, diagnostic, pièces, photos avant/après, clôture."
               : role === "auditeur"
@@ -329,13 +329,13 @@ export function DashboardPage() {
             </p>
           </article>
           <article className="kpi-card">
-            <p className="kpi-card-label">Parc frigos & volume</p>
+            <p className="kpi-card-label">Parc conservateurs & volume</p>
             <span className="kpi-card-ico" aria-hidden>
               <KpiIcon name="fridge" />
             </span>
             <p className="kpi-card-value">
               <strong>{pdvs ? kpis.total : "—"}</strong>
-              {pdvs ? " frigos déployés" : ""}
+              {pdvs ? " conservateurs déployés" : ""}
             </p>
             <p className="kpi-card-sub">
               {pdvs ? `Capacité : ${kpis.litres.toLocaleString("fr-TN")} L` : "Chargement…"}

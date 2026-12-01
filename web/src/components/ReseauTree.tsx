@@ -68,7 +68,7 @@ export function PdvBranch({
       </span>
       {open && (
         <div className="forest-frigos">
-          {pv.frigos.length === 0 && <p className="muted">Aucun frigo affecté</p>}
+          {pv.frigos.length === 0 && <p className="muted">Aucun conservateur affecté</p>}
           {parEtat(pv.frigos).map((g) => (
             <section key={g.etat} className="frigo-etat">
               <p className={`etat-sum etat-${g.etat}`}>
@@ -141,7 +141,7 @@ export function ClientForest({
                 </span>
               </button>
               <p className="forest-metrics">
-                {c.nb_pdv} PdV · {c.nb_frigos} frigo{c.nb_frigos > 1 ? "s" : ""} · {litres(c.volume_total_litres)} L
+                {c.nb_pdv} PdV · {c.nb_frigos} conservateur{c.nb_frigos > 1 ? "s" : ""} · {litres(c.volume_total_litres)} L
               </p>
             </div>
             {cOpen && (
@@ -167,7 +167,7 @@ export function ClientForest({
   );
 }
 
-const ARBRE_PLACEHOLDER = "Filtrer dans l'arborescence (client, PdV, n° série frigo)...";
+const ARBRE_PLACEHOLDER = "Filtrer dans l'arborescence (client, PdV, n° série conservateur)...";
 
 function contains(value: string | null | undefined, needle: string) {
   return (value ?? "").toLowerCase().includes(needle);
