@@ -4,6 +4,28 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+class ApiStatusException implements Exception {
+  ApiStatusException(this.action, this.statusCode, [this.body = '']);
+
+  final String action;
+  final int statusCode;
+  final String body;
+
+  bool get notFound => statusCode == 404;
+
+  /// 404 de /sync/pull ou /sync/push : l'UUID n'est plus en base.
+  bool get appareilIntrouvable =>
+      notFound && body.contains('Appareil introuvable');
+
+  @override
+  String toString() {
+    final detail = body.trim();
+    final short = detail.length > 160 ? detail.substring(0, 160) : detail;
+    if (short.isEmpty) return '$action échoué ($statusCode)';
+    return '$action échoué ($statusCode) : $short';
+  }
+}
+
 class ApiClient {
   ApiClient({required this.baseUrl, required this.prefs});
 
@@ -33,9 +55,28 @@ class ApiClient {
       throw Exception('Identifiants invalides (${r.statusCode})');
     }
     final data = jsonDecode(r.body) as Map<String, dynamic>;
+    final next = data['utilisateur'];
+    final nextId = next is Map ? next['id']?.toString() : null;
+    final previousId = _storedUserId();
+    if (previousId != null && nextId != null && previousId != nextId) {
+      await prefs.remove('appareil_id');
+      await prefs.remove('appareil_code');
+      await prefs.remove('sync_cursor');
+      await prefs.remove('pull_generation');
+    }
     await prefs.setString('access_token', data['access_token'] as String);
     await prefs.setString('utilisateur', jsonEncode(data['utilisateur']));
     return data;
+  }
+
+  String? _storedUserId() {
+    final raw = prefs.getString('utilisateur');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final data = jsonDecode(raw);
+      if (data is Map) return data['id']?.toString();
+    } catch (_) {}
+    return null;
   }
 
   Future<Map<String, dynamic>> registerAppareil({
@@ -68,8 +109,7 @@ class ApiClient {
           }
         }
       }
-      throw Exception(
-          'Enregistrement appareil échoué (${r.statusCode}): ${r.body}');
+      throw ApiStatusException('Enregistrement appareil', r.statusCode, r.body);
     }
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
@@ -82,7 +122,9 @@ class ApiClient {
     final uri =
         Uri.parse('$baseUrl/api/sync/pull').replace(queryParameters: params);
     final r = await http.get(uri, headers: _headers);
-    if (r.statusCode != 200) throw Exception('Pull échoué (${r.statusCode})');
+    if (r.statusCode != 200) {
+      throw ApiStatusException('Pull', r.statusCode, r.body);
+    }
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
@@ -92,8 +134,9 @@ class ApiClient {
       headers: _headers,
       body: jsonEncode(body),
     );
-    if (r.statusCode != 200)
-      throw Exception('Push échoué (${r.statusCode}): ${r.body}');
+    if (r.statusCode != 200) {
+      throw ApiStatusException('Push', r.statusCode, r.body);
+    }
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 

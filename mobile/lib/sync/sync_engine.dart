@@ -18,18 +18,72 @@ class SyncEngine {
   String? get appareilId => prefs.getString('appareil_id');
   String? get lastCursor => prefs.getString('sync_cursor');
 
-  Future<String> ensureAppareil({required String plateforme}) async {
-    final existing = appareilId;
-    if (existing != null && existing.isNotEmpty) return existing;
-    final code = 'M${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-    final data = await api.registerAppareil(code: code, plateforme: plateforme);
+  Future<String> ensureAppareil({
+    required String plateforme,
+    bool force = false,
+  }) async {
+    await prefs.setString('appareil_plateforme', plateforme);
+    if (!force) {
+      final existing = appareilId;
+      if (existing != null && existing.isNotEmpty) return existing;
+    }
+    final stored = prefs.getString('appareil_code');
+    try {
+      return await _rememberAppareil(
+        await api.registerAppareil(
+          code: stored ?? _newAppareilCode(),
+          plateforme: plateforme,
+        ),
+        fallbackCode: stored,
+      );
+    } on ApiStatusException catch (e) {
+      if (stored == null || (e.statusCode != 400 && e.statusCode != 409)) {
+        rethrow;
+      }
+      final code = _newAppareilCode();
+      return _rememberAppareil(
+        await api.registerAppareil(code: code, plateforme: plateforme),
+        fallbackCode: code,
+      );
+    }
+  }
+
+  String _newAppareilCode() =>
+      'M${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+
+  Future<String> _rememberAppareil(
+    Map<String, dynamic> data, {
+    String? fallbackCode,
+  }) async {
     final id = data['id'] as String;
     await prefs.setString('appareil_id', id);
-    await prefs.setString('appareil_code', data['code'] as String? ?? code);
+    await prefs.setString(
+      'appareil_code',
+      data['code'] as String? ?? fallbackCode ?? id,
+    );
     return id;
   }
 
+  Future<void> _forgetAppareil() async {
+    await prefs.remove('appareil_id');
+    await prefs.remove('sync_cursor');
+    await prefs.remove('pull_generation');
+  }
+
   Future<void> pull() async {
+    try {
+      await _pullOnce();
+    } on ApiStatusException catch (e) {
+      // L'UUID local ne correspond plus à une ligne (base recréée, ou autre compte).
+      if (!e.appareilIntrouvable || appareilId == null) rethrow;
+      final plateforme = prefs.getString('appareil_plateforme') ?? 'ANDROID';
+      await _forgetAppareil();
+      await ensureAppareil(plateforme: plateforme, force: true);
+      await _pullOnce();
+    }
+  }
+
+  Future<void> _pullOnce() async {
     // Une fois : pull complet, pour récupérer lat/lon et les lignes déjà en cache.
     final full = (prefs.getInt('pull_generation') ?? 0) < 2;
     final data = await api.syncPull(
@@ -120,8 +174,16 @@ class SyncEngine {
 
   Future<void> syncAll({String plateforme = 'ANDROID'}) async {
     await ensureAppareil(plateforme: plateforme);
-    await push();
-    await pull();
+    try {
+      await push();
+      await pull();
+    } on ApiStatusException catch (e) {
+      if (!e.appareilIntrouvable) rethrow;
+      await _forgetAppareil();
+      await ensureAppareil(plateforme: plateforme, force: true);
+      await push();
+      await pull();
+    }
   }
 
   Future<void> queueVisite({
