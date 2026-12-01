@@ -21,6 +21,8 @@ import {
   patchPointVente,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { exportXls, ViewSwitch } from "../components/listTools";
+import { PdvBranch } from "../components/ReseauTree";
 import { PhotoSlots, SLOTS_PDV } from "../components/PhotoSlots";
 import { useSession } from "../session";
 
@@ -249,29 +251,17 @@ export function PointsVentePage() {
           <p className="lede">PdV par client — gérés par le revendeur gros.</p>
         </div>
         <div className="row-actions">
-          <div className="tab-bar" role="tablist" aria-label="Vue">
-            <button
-              type="button"
-              role="tab"
-              className={view === "table" ? "tab active" : "tab"}
-              aria-selected={view === "table"}
-              onClick={() => setView("table")}
-            >
-              Tableau
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className={view === "arbre" ? "tab active" : "tab"}
-              aria-selected={view === "arbre"}
-              onClick={() => setView("arbre")}
-            >
-              Arbre
-            </button>
-          </div>
+          <ViewSwitch
+            value={view}
+            onChange={(id) => setView(id as ViewMode)}
+            options={[
+              { id: "table", label: "Tableau", icon: "table" },
+              { id: "arbre", label: "Arbre", icon: "tree" },
+            ]}
+          />
           {canWriteReseau && (
             <button type="button" className="btn-primary" onClick={openCreate}>
-              Nouveau PdV
+              + Nouveau PdV
             </button>
           )}
         </div>
@@ -279,8 +269,20 @@ export function PointsVentePage() {
       {error && <div className="error banner">{error}</div>}
 
       <FilterBar
-        resultCount={view === "table" ? filtered.length : arbreFiltered.length}
-        resultLabel="PdV"
+        exportName="points-de-vente.xls"
+        summary={`${totauxFiltres.n} PdV · ${totauxFiltres.frigos.toLocaleString("fr-TN")} frigos · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
+        onExport={() =>
+          exportXls(
+            "points-de-vente.xls",
+            ["Code", "Nom", "Frigos", "Volume (L)"],
+            (view === "arbre" ? arbreFiltered : filtered).map((r) => [
+              r.code,
+              "nom" in r ? r.nom : "",
+              r.nb_frigos ?? 0,
+              r.volume_total_litres ?? 0,
+            ]),
+          )
+        }
       >
         <FilterField label="Recherche">
           <input
@@ -336,7 +338,7 @@ export function PointsVentePage() {
         </FilterField>
         <FilterField label="Zone">
           <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-            <option value="">Toutes</option>
+            <option value="">Toutes les zones</option>
             {zones.map((z) => (
               <option key={z.id} value={z.id}>
                 {z.code} — {z.nom}
@@ -353,7 +355,7 @@ export function PointsVentePage() {
               setVilleF("");
             }}
           >
-            <option value="">Tous</option>
+            <option value="">Tous les gouvernorats</option>
             {gouv.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.code} — {g.nom}
@@ -369,7 +371,7 @@ export function PointsVentePage() {
               setVilleF("");
             }}
           >
-            <option value="">Toutes</option>
+            <option value="">Toutes les délégations</option>
             {delsFiltered.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.code} — {d.nom}
@@ -379,7 +381,7 @@ export function PointsVentePage() {
         </FilterField>
         <FilterField label="Ville">
           <select value={villeF} onChange={(e) => setVilleF(e.target.value)}>
-            <option value="">Toutes</option>
+            <option value="">Toutes les villes</option>
             {villesFiltered.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.code} — {v.nom}
@@ -388,11 +390,6 @@ export function PointsVentePage() {
           </select>
         </FilterField>
       </FilterBar>
-
-      <p className="banner muted" style={{ marginTop: 0 }}>
-        {totauxFiltres.n} PdV · {totauxFiltres.frigos.toLocaleString("fr-TN")} frigo
-        {totauxFiltres.frigos > 1 ? "s" : ""} · {totauxFiltres.litres.toLocaleString("fr-TN")} L
-      </p>
 
       {view === "table" ? (
         <div className="table-wrap">
@@ -440,53 +437,19 @@ export function PointsVentePage() {
           {filtered.length === 0 && <p className="empty-hint padded">Aucun point de vente.</p>}
         </div>
       ) : (
-        <div className="tree-panel">
+        <div className="forest">
           {arbreFiltered.length === 0 && (
             <p className="empty-hint padded">Aucun point de vente.</p>
           )}
-          <ul className="tree-root">
-            {arbreFiltered.map((pv) => {
-              const pKey = `p-${pv.id}`;
-              const pOpen = expanded[pKey] ?? true;
-              return (
-                <li key={pv.id} className="tree-node">
-                  <button
-                    type="button"
-                    className="tree-toggle"
-                    onClick={() => toggle(pKey)}
-                    aria-expanded={pOpen}
-                  >
-                    <span className="tree-caret">{pOpen ? "▾" : "▸"}</span>
-                    <strong>
-                      {pv.code} — {pv.nom}
-                    </strong>
-                    <span className="muted">
-                      {" "}
-                      · {pv.nb_frigos} frigo{pv.nb_frigos > 1 ? "s" : ""} ·{" "}
-                      {(pv.volume_total_litres ?? 0).toLocaleString("fr-TN")} L
-                    </span>
-                  </button>
-                  {pOpen && (
-                    <ul className="tree-children tree-leaves">
-                      {pv.frigos.length === 0 && (
-                        <li className="muted">Aucun frigo affecté</li>
-                      )}
-                      {pv.frigos.map((f) => (
-                        <li key={f.id}>
-                          <span className="mono">{f.numero_serie}</span>
-                          <span className="muted">
-                            {" "}
-                            · {f.etat}
-                            {f.volume_litres != null ? ` · ${f.volume_litres} L` : ""}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {arbreFiltered.map((pv) => (
+            <PdvBranch
+              key={pv.id}
+              pv={pv}
+              open={expanded[`p-${pv.id}`] ?? false}
+              onToggle={() => toggle(`p-${pv.id}`)}
+              villeNom={villes.find((v) => v.id === pv.ville_id)?.nom}
+            />
+          ))}
         </div>
       )}
 

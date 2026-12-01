@@ -200,6 +200,8 @@ class GrosArbrePdv(OrmModel):
     code: str
     nom: str
     ville_id: UUID | None = None
+    adresse: str | None = None
+    ville_nom: str | None = None
     nb_frigos: int = 0
     volume_total_litres: int = 0
     frigos: list[GrosArbreFrigo] = []
@@ -210,6 +212,8 @@ class GrosArbreClient(OrmModel):
     code: str
     raison_sociale: str
     actif: bool = True
+    responsable: str | None = None
+    telephone: str | None = None
     nb_pdv: int = 0
     nb_frigos: int = 0
     volume_total_litres: int = 0

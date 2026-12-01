@@ -249,7 +249,7 @@ export function FrigosPage() {
         </div>
         {canWriteParc && (
           <button type="button" className="btn-primary" onClick={openCreate}>
-            Nouveau frigo
+            + Nouveau frigo
           </button>
         )}
       </header>
@@ -265,7 +265,7 @@ export function FrigosPage() {
         </FilterField>
         <FilterField label="Zone">
           <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-            <option value="">Toutes</option>
+            <option value="">Toutes les zones</option>
             {zones.map((z) => (
               <option key={z.id} value={z.id}>
                 {z.code} — {z.nom}
@@ -294,7 +294,7 @@ export function FrigosPage() {
               setVilleF("");
             }}
           >
-            <option value="">Tous</option>
+            <option value="">Tous les gouvernorats</option>
             {gouv.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.code} — {g.nom}
@@ -310,7 +310,7 @@ export function FrigosPage() {
               setVilleF("");
             }}
           >
-            <option value="">Toutes</option>
+            <option value="">Toutes les délégations</option>
             {delsFiltered.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.code} — {d.nom}
@@ -320,7 +320,7 @@ export function FrigosPage() {
         </FilterField>
         <FilterField label="Ville">
           <select value={villeF} onChange={(e) => setVilleF(e.target.value)}>
-            <option value="">Toutes</option>
+            <option value="">Toutes les villes</option>
             {villesFiltered.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.code} — {v.nom}

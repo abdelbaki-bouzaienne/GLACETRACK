@@ -335,6 +335,8 @@ export type GrosArbrePdv = {
   code: string;
   nom: string;
   ville_id?: string | null;
+  adresse?: string | null;
+  ville_nom?: string | null;
   nb_frigos: number;
   volume_total_litres: number;
   frigos: GrosArbreFrigo[];
@@ -345,6 +347,8 @@ export type GrosArbreClient = {
   code: string;
   raison_sociale: string;
   actif: boolean;
+  responsable?: string | null;
+  telephone?: string | null;
   nb_pdv: number;
   nb_frigos: number;
   volume_total_litres: number;

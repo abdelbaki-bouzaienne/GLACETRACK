@@ -77,6 +77,12 @@ def _pv_row(row) -> PointVenteOut:
     )
 
 
+def _row_map(row) -> dict:
+    if isinstance(row, dict):
+        return row
+    return dict(row)
+
+
 def _arbre_frigos(rows) -> list[GrosArbreFrigo]:
     return [
         GrosArbreFrigo(
@@ -90,12 +96,15 @@ def _arbre_frigos(rows) -> list[GrosArbreFrigo]:
 
 
 def _arbre_pdv(pv, frigo_rows) -> GrosArbrePdv:
+    data = _row_map(pv)
     frigos = _arbre_frigos(frigo_rows)
     return GrosArbrePdv(
-        id=pv["id"],
-        code=pv["code"],
-        nom=pv["nom"],
-        ville_id=pv.get("ville_id") if hasattr(pv, "get") else pv["ville_id"],
+        id=data["id"],
+        code=data["code"],
+        nom=data["nom"],
+        ville_id=data.get("ville_id"),
+        adresse=data.get("adresse"),
+        ville_nom=data.get("ville_nom"),
         nb_frigos=len(frigos),
         volume_total_litres=sum(f.volume_litres or 0 for f in frigos),
         frigos=frigos,
@@ -103,11 +112,14 @@ def _arbre_pdv(pv, frigo_rows) -> GrosArbrePdv:
 
 
 def _arbre_client(c, pv_nodes: list[GrosArbrePdv]) -> GrosArbreClient:
+    data = _row_map(c)
     return GrosArbreClient(
-        id=c["id"],
-        code=c["code"],
-        raison_sociale=c["raison_sociale"],
-        actif=c["actif"],
+        id=data["id"],
+        code=data["code"],
+        raison_sociale=data["raison_sociale"],
+        actif=data["actif"],
+        responsable=data.get("responsable"),
+        telephone=data.get("telephone"),
         nb_pdv=len(pv_nodes),
         nb_frigos=sum(p.nb_frigos for p in pv_nodes),
         volume_total_litres=sum(p.volume_total_litres for p in pv_nodes),
@@ -679,7 +691,7 @@ async def arbre_revendeurs_gros(
     ) as conn:
         clients = await conn.fetch(
             """
-            SELECT id, code, raison_sociale, actif, revendeur_gros_id
+            SELECT id, code, raison_sociale, responsable, telephone, actif, revendeur_gros_id
             FROM revendeur_detaille
             WHERE revendeur_gros_id = ANY($1::uuid[])
             ORDER BY code
@@ -711,8 +723,10 @@ async def arbre_revendeurs_gros(
                 pv_extra += f" AND zone_de_ville(pv.ville_id) = ${len(pv_args)}"
             pdvs = await conn.fetch(
                 f"""
-                SELECT pv.id, pv.code, pv.nom, pv.ville_id, pv.revendeur_detaille_id, pv.actif
+                SELECT pv.id, pv.code, pv.nom, pv.adresse, pv.ville_id,
+                       v.nom AS ville_nom, pv.revendeur_detaille_id, pv.actif
                 FROM point_vente pv
+                LEFT JOIN ville v ON v.id = pv.ville_id
                 WHERE pv.revendeur_detaille_id = ANY($1::uuid[])
                 {pv_extra}
                 ORDER BY pv.code
@@ -1013,8 +1027,10 @@ async def arbre_revendeurs_detailles(
             pv_extra += f" AND zone_de_ville(pv.ville_id) = ${len(pv_args)}"
         pdvs = await conn.fetch(
             f"""
-            SELECT pv.id, pv.code, pv.nom, pv.ville_id, pv.revendeur_detaille_id, pv.actif
+            SELECT pv.id, pv.code, pv.nom, pv.adresse, pv.ville_id,
+                   v.nom AS ville_nom, pv.revendeur_detaille_id, pv.actif
             FROM point_vente pv
+            LEFT JOIN ville v ON v.id = pv.ville_id
             WHERE pv.revendeur_detaille_id = ANY($1::uuid[])
             {pv_extra}
             ORDER BY pv.code
@@ -1051,6 +1067,8 @@ async def arbre_revendeurs_detailles(
                 "code": c.code,
                 "raison_sociale": c.raison_sociale,
                 "actif": c.actif,
+                "responsable": c.responsable,
+                "telephone": c.telephone,
             },
             [
                 _arbre_pdv(pv, frigos_by_pv.get(pv["id"], []))
@@ -1268,6 +1286,7 @@ async def arbre_points_vente(
                 "id": p.id,
                 "code": p.code,
                 "nom": p.nom,
+                "adresse": p.adresse,
                 "ville_id": p.ville_id,
             },
             frigos_by_pv.get(p.id, []),

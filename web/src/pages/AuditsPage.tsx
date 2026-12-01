@@ -16,6 +16,7 @@ import {
 } from "../api";
 import { AuditRealisation } from "../components/AuditRealisation";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { ViewSwitch } from "../components/listTools";
 import { StatusAgenda } from "../components/StatusAgenda";
 import { useSession } from "../session";
 
@@ -197,26 +198,14 @@ export function AuditsPage() {
           </p>
         </div>
         <div className="row-actions">
-          <div className="tab-bar" role="tablist" aria-label="Vue">
-            <button
-              type="button"
-              role="tab"
-              className={view === "table" ? "tab active" : "tab"}
-              aria-selected={view === "table"}
-              onClick={() => setView("table")}
-            >
-              Tableau
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className={view === "agenda" ? "tab active" : "tab"}
-              aria-selected={view === "agenda"}
-              onClick={() => setView("agenda")}
-            >
-              Agenda
-            </button>
-          </div>
+          <ViewSwitch
+            value={view}
+            onChange={(id) => setView(id as typeof view)}
+            options={[
+              { id: "table", label: "Tableau", icon: "table" },
+              { id: "agenda", label: "Agenda", icon: "agenda" },
+            ]}
+          />
           {canPlan && (
             <button type="button" className="btn-primary" onClick={openCreate}>
               Planifier un audit

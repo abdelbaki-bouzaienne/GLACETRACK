@@ -3,11 +3,15 @@ import { Link } from "react-router-dom";
 import {
   Audit,
   CartePointVente,
+  Contrat,
   Intervention,
   Reclamation,
+  RevendeurDetaille,
   Utilisateur,
   fetchAudits,
   fetchCartePointsVente,
+  fetchClients,
+  fetchContrats,
   fetchInterventions,
   fetchReclamations,
   fetchUtilisateurs,
@@ -31,6 +35,8 @@ export function DashboardPage() {
   const [intervs, setIntervs] = useState<Intervention[]>([]);
   const [audits, setAudits] = useState<Audit[]>([]);
   const [users, setUsers] = useState<Utilisateur[]>([]);
+  const [clients, setClients] = useState<RevendeurDetaille[]>([]);
+  const [contrats, setContrats] = useState<Contrat[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,33 +48,34 @@ export function DashboardPage() {
           if (!cancelled) setUsers(u);
           return;
         }
-        const tasks: Promise<unknown>[] = [fetchCartePointsVente(token)];
-        if (estResponsable || estGros || estDetaille) {
-          tasks.push(fetchReclamations(token).catch(() => []));
-        } else {
-          tasks.push(Promise.resolve([]));
-        }
-        if (estResponsable || estTechnicien) {
-          tasks.push(fetchInterventions(token).catch(() => []));
-        } else {
-          tasks.push(Promise.resolve([]));
-        }
-        if (estResponsable || estAuditeur || estGros) {
-          tasks.push(fetchAudits(token).catch(() => []));
-        } else {
-          tasks.push(Promise.resolve([]));
-        }
-        const [c, r, i, a] = (await Promise.all(tasks)) as [
+        const [c, r, i, a, cls, cons] = (await Promise.all([
+          fetchCartePointsVente(token),
+          estResponsable || estGros || estDetaille
+            ? fetchReclamations(token).catch(() => [])
+            : Promise.resolve([]),
+          estResponsable || estTechnicien
+            ? fetchInterventions(token).catch(() => [])
+            : Promise.resolve([]),
+          estResponsable || estAuditeur || estGros
+            ? fetchAudits(token).catch(() => [])
+            : Promise.resolve([]),
+          estGros ? fetchClients(token).catch(() => []) : Promise.resolve([]),
+          estGros ? fetchContrats(token).catch(() => []) : Promise.resolve([]),
+        ])) as [
           CartePointVente[],
           Reclamation[],
           Intervention[],
           Audit[],
+          RevendeurDetaille[],
+          Contrat[],
         ];
         if (!cancelled) {
           setPdvs(c);
           setRecs(r);
           setIntervs(i);
           setAudits(a);
+          setClients(cls);
+          setContrats(cons);
         }
       } catch (e) {
         if (!cancelled) {
@@ -97,8 +104,34 @@ export function DashboardPage() {
       m: list.reduce((n, p) => n + p.nb_maintenance, 0),
       p: list.reduce((n, p) => n + p.nb_panne, 0),
       total: list.reduce((n, p) => n + p.nb_total, 0),
+      litres: list.reduce(
+        (n, p) => n + p.refrigerateurs.reduce((s, f) => s + (f.volume_litres ?? 0), 0),
+        0,
+      ),
     };
   }, [pdvs]);
+
+  const grosBoard = useMemo(() => {
+    const actifs = clients.filter((c) => c.actif !== false).length;
+    const alertes = new Set(
+      (pdvs ?? [])
+        .filter((p) => p.nb_panne > 0 && p.revendeur_detaille_id)
+        .map((p) => p.revendeur_detaille_id as string),
+    );
+    const today = new Date().toISOString().slice(0, 10);
+    const base = contrats.filter((c) => c.statut === "ACTIF" || c.statut === "EXPIRE");
+    const aJour = contrats.filter(
+      (c) => c.statut === "ACTIF" && (!c.date_fin || c.date_fin >= today),
+    );
+    return {
+      actifs,
+      total: clients.length,
+      alertes: alertes.size,
+      aJour: aJour.length,
+      contrats: base.length,
+      froid: kpis.total ? Math.round((kpis.f / kpis.total) * 100) : 0,
+    };
+  }, [clients, contrats, pdvs, kpis]);
 
   const userKpis = useMemo(() => {
     const actifs = users.filter((u) => u.actif !== false).length;
@@ -231,7 +264,70 @@ export function DashboardPage() {
         </>
       )}
 
-      {(estResponsable || estGros || estDetaille) && (
+      {estGros && (
+        <section className="kpi-board" aria-label="Indicateurs réseau">
+          <article className="kpi-card">
+            <p className="kpi-card-label">Réseau filtré</p>
+            <span className="kpi-card-ico" aria-hidden>
+              <KpiIcon name="people" />
+            </span>
+            <p className="kpi-card-value">
+              <strong>{pdvs ? grosBoard.actifs : "—"}</strong>
+              {pdvs ? ` / ${grosBoard.total} clients actifs` : ""}
+            </p>
+            <p className="kpi-card-sub">
+              {pdvs ? `${kpis.pdv} points de vente rattachés` : "Chargement…"}
+            </p>
+          </article>
+          <article className="kpi-card">
+            <p className="kpi-card-label">Parc frigos & volume</p>
+            <span className="kpi-card-ico" aria-hidden>
+              <KpiIcon name="fridge" />
+            </span>
+            <p className="kpi-card-value">
+              <strong>{pdvs ? kpis.total : "—"}</strong>
+              {pdvs ? " frigos déployés" : ""}
+            </p>
+            <p className="kpi-card-sub">
+              {pdvs ? `Capacité : ${kpis.litres.toLocaleString("fr-TN")} L` : "Chargement…"}
+            </p>
+          </article>
+          <article className="kpi-card alert">
+            <p className="kpi-card-label">Alertes froid & pannes</p>
+            <span className="kpi-card-ico" aria-hidden>
+              <KpiIcon name="alert" />
+            </span>
+            <p className="kpi-card-value">
+              <strong>{pdvs ? grosBoard.alertes : "—"}</strong>
+              {pdvs ? ` client${grosBoard.alertes > 1 ? "s" : ""} à traiter` : ""}
+            </p>
+            <button
+              type="button"
+              className="kpi-card-link"
+              onClick={() =>
+                document.getElementById("alertes-parc")?.scrollIntoView({ behavior: "smooth" })
+              }
+            >
+              Cliquer pour isoler les alertes →
+            </button>
+          </article>
+          <article className="kpi-card">
+            <p className="kpi-card-label">Conformité & audits</p>
+            <span className="kpi-card-ico" aria-hidden>
+              <KpiIcon name="shield" />
+            </span>
+            <p className="kpi-card-value">
+              <strong>{pdvs ? `${grosBoard.froid}%` : "—"}</strong>
+              {pdvs ? " chaîne du froid" : ""}
+            </p>
+            <p className="kpi-card-sub">
+              {grosBoard.aJour} / {grosBoard.contrats} contrats actifs à jour
+            </p>
+          </article>
+        </section>
+      )}
+
+      {(estResponsable || estDetaille) && (
         <section className="kpi-strip" aria-label="Indicateurs parc">
           <div className="kpi">
             <span className="kpi-label">Points de vente</span>
@@ -297,7 +393,7 @@ export function DashboardPage() {
       {!estAdmin && (
         <div className="dash-grid">
           {(estResponsable || estGros || estDetaille) && (
-            <section className="panel-block">
+            <section className="panel-block" id="alertes-parc">
               <header className="block-head">
                 <h3>Alertes parc</h3>
                 <span className="muted">{pdvCritiques.length} PdV avec panne</span>
@@ -404,5 +500,49 @@ export function DashboardPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function KpiIcon({ name }: { name: "people" | "fridge" | "alert" | "shield" }) {
+  const common = {
+    viewBox: "0 0 24 24",
+    width: 16,
+    height: 16,
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.7,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+  if (name === "people") {
+    return (
+      <svg {...common}>
+        <circle cx="9" cy="8" r="2.2" />
+        <circle cx="15.5" cy="8.5" r="1.7" />
+        <path d="M4.8 17.5c.6-2.4 2.4-3.6 4.2-3.6s3.6 1.2 4.2 3.6M14 14.2c1.3-.3 2.6.2 3.3 1.6" />
+      </svg>
+    );
+  }
+  if (name === "fridge") {
+    return (
+      <svg {...common}>
+        <rect x="7" y="3.5" width="10" height="17" rx="1.4" />
+        <path d="M7 10.5h10M10 6.5v2" />
+      </svg>
+    );
+  }
+  if (name === "alert") {
+    return (
+      <svg {...common}>
+        <path d="M12 4.5 4.8 18h14.4L12 4.5z" />
+        <path d="M12 10v3.2M12 16.2h.01" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path d="M12 3.8 6 6.2v5.2c0 3.4 2.4 5.6 6 7.3 3.6-1.7 6-3.9 6-7.3V6.2L12 3.8z" />
+      <path d="M9.2 12.1 11 13.8l3.8-3.8" />
+    </svg>
   );
 }
