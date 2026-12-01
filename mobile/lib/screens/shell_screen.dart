@@ -243,6 +243,7 @@ class _ShellScreenState extends State<ShellScreen> {
       titleOf: (r) => r['raison_sociale']?.toString() ?? '',
       subtitleOf: (r) =>
           '${r['code'] ?? ''} · ${r['nb_pdv'] ?? 0} PDV · ${r['nb_frigos'] ?? 0} frigos',
+      phoneOf: (r) => r['telephone']?.toString(),
     );
   }
 

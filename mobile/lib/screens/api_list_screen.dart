@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/appeler.dart';
+
 /// Liste branchée sur l'API, avec création et ouverture si le rôle peut écrire.
 class ApiListScreen extends StatefulWidget {
   const ApiListScreen({
@@ -11,6 +13,7 @@ class ApiListScreen extends StatefulWidget {
     this.onOpen,
     this.onAdd,
     this.onItineraire,
+    this.phoneOf,
     this.addLabel = 'Ajouter',
   });
 
@@ -21,6 +24,8 @@ class ApiListScreen extends StatefulWidget {
   final Future<void> Function(Map<String, dynamic> row)? onOpen;
   final Future<void> Function()? onAdd;
   final void Function(Map<String, dynamic> row)? onItineraire;
+  /// Téléphone du contact. Un bouton Appeler s'affiche s'il y a un numéro.
+  final String? Function(Map<String, dynamic> row)? phoneOf;
   final String addLabel;
 
   @override
@@ -115,6 +120,15 @@ class _ApiListScreenState extends State<ApiListScreen> {
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    if (telephoneUtile(widget.phoneOf?.call(row)) !=
+                                        null)
+                                      TextButton(
+                                        onPressed: () => appeler(
+                                          context,
+                                          widget.phoneOf!(row),
+                                        ),
+                                        child: const Text('Appeler'),
+                                      ),
                                     if (widget.onItineraire != null)
                                       TextButton(
                                         onPressed: () => widget.onItineraire!(row),

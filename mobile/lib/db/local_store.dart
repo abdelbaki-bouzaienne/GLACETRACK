@@ -388,6 +388,8 @@ class LocalStore {
         'revendeur_gros_id',
         'revendeur_gros_nom',
         'revendeur_detaille_nom',
+        'telephone',
+        'responsable',
       ]) {
         if (p[key] != null) payload[key] = p[key].toString();
       }
@@ -452,6 +454,8 @@ class LocalStore {
         'revendeur_gros_id': payload['revendeur_gros_id']?.toString() ?? '',
         'revendeur_gros_nom': payload['revendeur_gros_nom']?.toString() ?? '',
         'revendeur_detaille_nom': payload['revendeur_detaille_nom']?.toString() ?? '',
+        'telephone': payload['telephone']?.toString() ?? '',
+        'responsable': payload['responsable']?.toString() ?? '',
         'lat': lat,
         'lon': lon,
         'frigos': fr,

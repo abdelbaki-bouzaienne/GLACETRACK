@@ -7,6 +7,7 @@ import '../api/client.dart';
 import '../carte/carte_points.dart';
 import '../carte/osrm.dart';
 import '../db/local_store.dart';
+import '../widgets/appeler.dart';
 import '../widgets/pdv_pin.dart';
 
 /// Carte du parc. Même source que le web : `GET /api/carte/points-vente`.
@@ -68,6 +69,8 @@ class _CarteScreenState extends State<CarteScreen> {
       'revendeur_gros_id': p['revendeur_gros_id']?.toString() ?? '',
       'revendeur_gros_nom': p['revendeur_gros_nom']?.toString() ?? '',
       'revendeur_detaille_nom': p['revendeur_detaille_nom']?.toString() ?? '',
+      'telephone': p['telephone']?.toString() ?? '',
+      'responsable': p['responsable']?.toString() ?? '',
       'lat': (p['lat'] as num).toDouble(),
       'lon': (p['lon'] as num).toDouble(),
       'frigos': frigos,
@@ -300,6 +303,18 @@ class _CarteScreenState extends State<CarteScreen> {
                       busy ? 'Localisation / calcul…' : 'Itinéraire depuis ma position',
                     ),
                   ),
+                  if (telephoneUtile(p['telephone'] as String?) != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => appeler(context, p['telephone'] as String?),
+                      icon: const Icon(Icons.phone_outlined),
+                      label: Text(
+                        (p['responsable'] as String?)?.trim().isNotEmpty == true
+                            ? 'Appeler ${p['responsable']}'
+                            : 'Appeler le responsable',
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   const Text(
                     'Départ = GPS de cet appareil · Arrivée = ce point de vente (OSRM).',

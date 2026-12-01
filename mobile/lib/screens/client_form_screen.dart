@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/client.dart';
 import '../gestion/fields.dart';
+import '../widgets/appeler.dart';
 
 class ClientFormScreen extends StatefulWidget {
   const ClientFormScreen({super.key, required this.api, this.existing});
@@ -139,6 +140,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
             controller: _responsable,
             decoration: const InputDecoration(
                 labelText: 'Responsable', border: OutlineInputBorder()),
+            onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -152,7 +154,16 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
             keyboardType: TextInputType.phone,
             decoration: const InputDecoration(
                 labelText: 'Téléphone', border: OutlineInputBorder()),
+            onChanged: (_) => setState(() {}),
           ),
+          if (telephoneUtile(_telephone.text) != null) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => appeler(context, _telephone.text),
+              icon: const Icon(Icons.phone_outlined),
+              label: Text(libelleAppel(_responsable.text)),
+            ),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: _email,
