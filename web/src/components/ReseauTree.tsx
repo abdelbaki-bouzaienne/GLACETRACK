@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GrosArbreClient, GrosArbrePdv } from "../api";
+import { ItineraireButton } from "./ItineraireButton";
 
 function litres(n: number) {
   return n.toLocaleString("fr-TN");
@@ -59,9 +60,12 @@ export function PdvBranch({
           {place && <span className="muted">{place}</span>}
         </span>
       </button>
-      <button type="button" className="btn-text" onClick={onToggle}>
-        Détails PdV →
-      </button>
+      <span className="forest-pdv-actions">
+        <ItineraireButton pdvId={pv.id} />
+        <button type="button" className="btn-text" onClick={onToggle}>
+          Détails PdV →
+        </button>
+      </span>
       {open && (
         <div className="forest-frigos">
           {pv.frigos.length === 0 && <p className="muted">Aucun frigo affecté</p>}

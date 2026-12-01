@@ -20,6 +20,7 @@ import {
   patchIntervention,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { ItineraireButton } from "../components/ItineraireButton";
 import { ViewSwitch } from "../components/listTools";
 import { PhotoSlots, SLOTS_INTERVENTION } from "../components/PhotoSlots";
 import { StatusAgenda } from "../components/StatusAgenda";
@@ -333,7 +334,14 @@ export function InterventionsPage() {
               {filtered.map((r) => (
                 <tr key={r.id}>
                   <td>{r.type_intervention}</td>
-                  <td>{affLabel(r.affectation_id)}</td>
+                  <td>
+                    <span className="pdv-cell">
+                      <span>{affLabel(r.affectation_id)}</span>
+                      <ItineraireButton
+                        pdvId={affs.find((a) => a.id === r.affectation_id)?.point_vente_id ?? ""}
+                      />
+                    </span>
+                  </td>
                   <td>{r.date_planifiee}</td>
                   <td>{r.statut}</td>
                   {!estTechnicien && <td>{techNom(r.technicien_id)}</td>}

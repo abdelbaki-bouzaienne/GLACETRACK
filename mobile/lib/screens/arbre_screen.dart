@@ -5,10 +5,16 @@ import '../pilotage/arbre.dart';
 import '../pilotage/indicateurs.dart';
 
 class ArbreScreen extends StatefulWidget {
-  const ArbreScreen({super.key, required this.api, this.bannerTitle});
+  const ArbreScreen({
+    super.key,
+    required this.api,
+    this.bannerTitle,
+    this.onItineraire,
+  });
 
   final ApiClient api;
   final String? bannerTitle;
+  final void Function(String pdvId)? onItineraire;
 
   @override
   State<ArbreScreen> createState() => _ArbreScreenState();
@@ -203,6 +209,12 @@ class _ArbreScreenState extends State<ArbreScreen> {
           leading: Icon(open ? Icons.expand_more : Icons.chevron_right, size: 20),
           title: Text(pdv['nom']?.toString() ?? ''),
           subtitle: place.isEmpty ? null : Text(place),
+          trailing: widget.onItineraire == null
+              ? null
+              : TextButton(
+                  onPressed: () => widget.onItineraire!(pdv['id']?.toString() ?? ''),
+                  child: const Text('Itinéraire'),
+                ),
         ),
         if (open)
           Padding(

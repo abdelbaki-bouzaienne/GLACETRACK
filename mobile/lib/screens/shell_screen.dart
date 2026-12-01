@@ -186,7 +186,27 @@ class _ShellScreenState extends State<ShellScreen> {
   Widget _buildArbre() {
     final u = _user;
     final title = u == null ? null : '${u.displayName} — réseau';
-    return ArbreScreen(api: widget.api, bannerTitle: title);
+    return ArbreScreen(
+      api: widget.api,
+      bannerTitle: title,
+      onItineraire: _ouvrirItineraire,
+    );
+  }
+
+  void _ouvrirItineraire(String pdvId) {
+    if (pdvId.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Itinéraire')),
+          body: CarteScreen(
+            api: widget.api,
+            store: widget.store,
+            versId: pdvId,
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildCarte() {
@@ -253,6 +273,7 @@ class _ShellScreenState extends State<ShellScreen> {
               );
             }
           : null,
+      onItineraire: (r) => _ouvrirItineraire(r['id']?.toString() ?? ''),
       titleOf: (r) => r['nom']?.toString() ?? '',
       subtitleOf: (r) {
         final adresse = r['adresse']?.toString() ?? '';

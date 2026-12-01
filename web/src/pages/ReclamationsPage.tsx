@@ -24,6 +24,7 @@ import {
   validerReclamation,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { ItineraireButton } from "../components/ItineraireButton";
 import { PhotoSlots, SLOTS_RECLAMATION } from "../components/PhotoSlots";
 import { useSession } from "../session";
 
@@ -416,7 +417,12 @@ export function ReclamationsPage() {
               <tr key={r.id}>
                 <td className="mono">{r.reference}</td>
                 <td className="mono">{(r.date_creation ?? "").slice(0, 10) || "—"}</td>
-                <td>{affLabel(r.affectation_id)}</td>
+                <td>
+                  <span className="pdv-cell">
+                    <span>{affLabel(r.affectation_id)}</span>
+                    <ItineraireButton pdvId={ctxOf(r.affectation_id)?.pv?.id ?? ""} />
+                  </span>
+                </td>
                 <td>
                   <span className={`etat-sum etat-${ctxOf(r.affectation_id)?.frigo?.etat ?? ""}`}>
                     {etatFrigoLabel(ctxOf(r.affectation_id)?.frigo?.etat ?? "—")}

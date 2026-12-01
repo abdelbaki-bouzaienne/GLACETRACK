@@ -21,6 +21,7 @@ import {
   patchPointVente,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { ItineraireButton } from "../components/ItineraireButton";
 import { exportXls, ViewSwitch } from "../components/listTools";
 import { PdvArbre } from "../components/ReseauTree";
 import { PhotoSlots, SLOTS_PDV } from "../components/PhotoSlots";
@@ -399,6 +400,7 @@ export function PointsVentePage() {
                 <th>Ville</th>
                 <th>Client</th>
                 <th>Actif</th>
+                <th />
                 {canWriteReseau && <th>Actions</th>}
               </tr>
             </thead>
@@ -415,6 +417,9 @@ export function PointsVentePage() {
                   <td>{villeNom(r.ville_id)}</td>
                   <td>{clientNom(r.revendeur_detaille_id)}</td>
                   <td>{r.actif ? "Actif" : "Inactif"}</td>
+                  <td>
+                    <ItineraireButton pdvId={r.id} />
+                  </td>
                   {canWriteReseau && (
                     <td className="row-actions">
                       <button type="button" className="btn-link" onClick={() => openEdit(r)}>

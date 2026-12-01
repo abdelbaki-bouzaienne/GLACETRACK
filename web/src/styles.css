@@ -2085,6 +2085,37 @@ code {
   padding: 0.75rem 0.85rem;
 }
 
+.forest-pdv-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+.btn-itineraire {
+  border: 1px solid var(--sea);
+  background: #fff;
+  color: var(--sea-dark);
+  border-radius: 999px;
+  padding: 0.22rem 0.7rem;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-itineraire:hover {
+  background: rgba(13, 107, 110, 0.08);
+}
+
+.pdv-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .forest-toggle {
   display: flex;
   align-items: center;

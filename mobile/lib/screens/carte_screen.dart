@@ -11,10 +11,16 @@ import '../widgets/pdv_pin.dart';
 
 /// Carte du parc. Même source que le web : `GET /api/carte/points-vente`.
 class CarteScreen extends StatefulWidget {
-  const CarteScreen({super.key, required this.api, required this.store});
+  const CarteScreen({
+    super.key,
+    required this.api,
+    required this.store,
+    this.versId,
+  });
 
   final ApiClient api;
   final LocalStore store;
+  final String? versId;
 
   @override
   State<CarteScreen> createState() => _CarteScreenState();
@@ -177,6 +183,14 @@ class _CarteScreenState extends State<CarteScreen> {
     if (rows.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || rows.isEmpty) return;
+      final cible = widget.versId;
+      if (cible != null) {
+        final match = rows.where((p) => p['id'] == cible);
+        if (match.isNotEmpty) {
+          _itineraire(match.first);
+          return;
+        }
+      }
       final coords = [
         for (final p in rows) LatLng(p['lat'] as double, p['lon'] as double),
       ];

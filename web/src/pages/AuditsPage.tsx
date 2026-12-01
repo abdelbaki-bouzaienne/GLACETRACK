@@ -16,6 +16,7 @@ import {
 } from "../api";
 import { AuditRealisation } from "../components/AuditRealisation";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { ItineraireButton } from "../components/ItineraireButton";
 import { ViewSwitch } from "../components/listTools";
 import { StatusAgenda } from "../components/StatusAgenda";
 import { useSession } from "../session";
@@ -328,7 +329,12 @@ export function AuditsPage() {
               {filtered.map((r) => (
                 <tr key={r.id}>
                   <td className="mono">{r.reference}</td>
-                  <td>{pdvNom(r.point_vente_id)}</td>
+                  <td>
+                    <span className="pdv-cell">
+                      <span>{pdvNom(r.point_vente_id)}</span>
+                      <ItineraireButton pdvId={r.point_vente_id} />
+                    </span>
+                  </td>
                   <td>{r.date_planifiee}</td>
                   <td>{r.statut}</td>
                   {(canPlan || canWriteReseau) && (

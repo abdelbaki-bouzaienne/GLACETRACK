@@ -13,6 +13,7 @@ import {
   fetchRefrigerateurs,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { ItineraireButton } from "../components/ItineraireButton";
 import { useSession } from "../session";
 
 function ouiNon(v: string | null | undefined): string {
@@ -224,7 +225,12 @@ export function AffectationsPage() {
             {filtered.map((r) => (
               <tr key={r.id}>
                 <td className="mono">{serie(r.refrigerateur_id)}</td>
-                <td>{pdvNom(r.point_vente_id)}</td>
+                <td>
+                  <span className="pdv-cell">
+                    <span>{pdvNom(r.point_vente_id)}</span>
+                    <ItineraireButton pdvId={r.point_vente_id} />
+                  </span>
+                </td>
                 <td>{r.periode_debut}</td>
                 <td>{r.periode_fin ?? "—"}</td>
                 <td>{ouiNon(r.confirme_le)}</td>

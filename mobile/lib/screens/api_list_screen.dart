@@ -10,6 +10,7 @@ class ApiListScreen extends StatefulWidget {
     this.icon = Icons.list_alt,
     this.onOpen,
     this.onAdd,
+    this.onItineraire,
     this.addLabel = 'Ajouter',
   });
 
@@ -19,6 +20,7 @@ class ApiListScreen extends StatefulWidget {
   final IconData icon;
   final Future<void> Function(Map<String, dynamic> row)? onOpen;
   final Future<void> Function()? onAdd;
+  final void Function(Map<String, dynamic> row)? onItineraire;
   final String addLabel;
 
   @override
@@ -110,9 +112,18 @@ class _ApiListScreenState extends State<ApiListScreen> {
                                 leading: Icon(widget.icon),
                                 title: Text(widget.titleOf(row)),
                                 subtitle: Text(widget.subtitleOf(row)),
-                                trailing: widget.onOpen == null
-                                    ? null
-                                    : const Icon(Icons.chevron_right),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (widget.onItineraire != null)
+                                      TextButton(
+                                        onPressed: () => widget.onItineraire!(row),
+                                        child: const Text('Itinéraire'),
+                                      ),
+                                    if (widget.onOpen != null)
+                                      const Icon(Icons.chevron_right),
+                                  ],
+                                ),
                                 onTap: widget.onOpen == null
                                     ? null
                                     : () async {

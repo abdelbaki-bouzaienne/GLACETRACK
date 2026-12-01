@@ -9,6 +9,8 @@ import { alertForCounts, PDV_PIN_TYPES, pinImageId, registerPdvPins } from "./pd
 
 type Props = {
   pointsVente: CartePointVente[];
+  /** Point de vente à rejoindre dès l'ouverture (bouton Itinéraire). */
+  versId?: string | null;
 };
 
 function etatLabel(etat: string): string {
@@ -60,7 +62,7 @@ function toFeatureCollection(items: CartePointVente[]): GeoJSON.FeatureCollectio
   };
 }
 
-export function ParcMap({ pointsVente }: Props) {
+export function ParcMap({ pointsVente, versId }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [ready, setReady] = useState(false);
@@ -70,6 +72,7 @@ export function ParcMap({ pointsVente }: Props) {
   const [routeInfo, setRouteInfo] = useState<string | null>(null);
   const [routeError, setRouteError] = useState<string | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
+  const versLance = useRef<string | null>(null);
 
   const filtered = useMemo(
     () => filterPointsVente(pointsVente, filters),
@@ -307,6 +310,16 @@ export function ParcMap({ pointsVente }: Props) {
       }
     }
   }, [selectedId, pointsVente, ready, filtered]);
+
+  useEffect(() => {
+    if (!ready || !versId || versLance.current === versId) return;
+    const pv = pointsVente.find((p) => p.point_vente_id === versId);
+    if (!pv) return;
+    versLance.current = versId;
+    setFilters(EMPTY_FILTERS);
+    setSelectedId(versId);
+    void itineraryToSelected(pv);
+  }, [ready, versId, pointsVente]);
 
   function setUserPosOnMap(pos: DevicePosition) {
     setUserPos(pos);
