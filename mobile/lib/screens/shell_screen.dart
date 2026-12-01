@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/client.dart';
 import '../db/local_store.dart';
 import '../models/session_user.dart';
+import '../navigation/role_nav.dart';
 import '../sync/sync_engine.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
@@ -18,14 +19,17 @@ import 'audit_detail_screen.dart';
 import 'audits_gestion_screen.dart';
 import 'carte_screen.dart';
 import 'client_form_screen.dart';
+import 'config_screen.dart';
 import 'contrats_screen.dart';
 import 'frigo_form_screen.dart';
 import 'intervention_detail_screen.dart';
 import 'interventions_gestion_screen.dart';
 import 'login_screen.dart';
 import 'pdv_form_screen.dart';
+import 'profil_screen.dart';
 import 'qr_lookup_screen.dart';
 import 'reclamations_screen.dart';
+import 'referentiels_screen.dart';
 
 class ShellScreen extends StatefulWidget {
   const ShellScreen({
@@ -64,58 +68,55 @@ class _ShellScreenState extends State<ShellScreen> {
     return 'ANDROID';
   }
 
-  List<_TabSpec> get _tabs {
-    final u = _user;
-    final carte = _TabSpec('Carte', Icons.place_outlined, _buildCarte);
-    final frigos = _TabSpec('Conservateurs', Icons.kitchen_outlined, _buildFrigos);
-    final interventions =
-        _TabSpec('Interventions', Icons.build_outlined, _buildInterventions);
-    final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
-    final qr = _TabSpec('QR', Icons.qr_code_scanner, _buildQrShortcut);
-    final accueil = _TabSpec('Accueil', Icons.grid_view_outlined, _buildDashboard);
-    final clients = _TabSpec('Clients', Icons.person_outline, _buildClients);
-    final pdv = _TabSpec('PDV', Icons.storefront_outlined, _buildPdv);
-    final pannes =
-        _TabSpec('Pannes', Icons.error_outline, _buildReclamationsLive);
-    if (u == null) return [carte];
-    if (u.estTechnicien) return [accueil, carte, interventions, frigos, qr];
-    if (u.estAuditeur) return [accueil, carte, audits, qr];
-    if (u.estDetaille) {
-      return [
-        accueil,
-        carte,
-        pdv,
-        frigos,
-        pannes,
-      ];
-    }
-    if (u.estGros) {
-      return [accueil, carte, clients, pdv, frigos];
-    }
-    return [accueil, carte, frigos, interventions, audits];
+  List<NavDest> get _drawerItems => drawerNavFor(_user);
+
+  List<NavDest> get _bottomItems {
+    final byId = {for (final d in _drawerItems) d.id: d};
+    return [
+      for (final id in bottomNavIdsFor(_user))
+        if (byId[id] != null) byId[id]!,
+    ];
   }
 
-  /// Entrées du menu absentes de la barre du bas (même périmètre que le web).
-  List<_TabSpec> get _menuExtras {
-    final u = _user;
-    final affectations =
-        _TabSpec('Affectations', Icons.swap_horiz, _buildAffectations);
-    final reclamations =
-        _TabSpec('Réclamations', Icons.error_outline, _buildReclamationsLive);
-    final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
-    final arbre = _TabSpec('Arbre', Icons.account_tree_outlined, _buildArbre);
-    final contrats =
-        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive);
-    final clients = _TabSpec('Clients', Icons.person_outline, _buildClients);
-    final pdv = _TabSpec('PDV', Icons.storefront_outlined, _buildPdv);
-    if (u != null && u.estGros) {
-      return [arbre, affectations, reclamations, audits, contrats];
+  Widget _pageFor(String id) {
+    switch (id) {
+      case 'accueil':
+        return _buildDashboard();
+      case 'carte':
+        return _buildCarte();
+      case 'clients':
+        return _buildClients();
+      case 'pdv':
+        return _buildPdv();
+      case 'conservateurs':
+        return _buildFrigos();
+      case 'affectations':
+        return _buildAffectations();
+      case 'reclamations':
+        return _buildReclamationsLive();
+      case 'interventions':
+        return _buildInterventions();
+      case 'audits':
+        return _buildAudits();
+      case 'contrats':
+        return _buildContratsLive();
+      case 'gros':
+        return _buildGros();
+      case 'techniciens':
+        return _buildTechniciens();
+      case 'utilisateurs':
+        return _buildUtilisateurs();
+      case 'referentiels':
+        return ReferentielsScreen(api: widget.api);
+      case 'config':
+        return ConfigScreen(api: widget.api, user: _user);
+      case 'profil':
+        return ProfilScreen(prefs: widget.prefs);
+      case 'qr':
+        return _buildQrShortcut();
+      default:
+        return const Center(child: Text('Page indisponible'));
     }
-    if (u != null && u.estSociete) {
-      return [arbre, clients, pdv, affectations, reclamations, contrats];
-    }
-    if (u != null && u.estDetaille) return [contrats];
-    return [];
   }
 
   @override
@@ -169,39 +170,49 @@ class _ShellScreenState extends State<ShellScreen> {
     );
   }
 
+  void _openNavId(String id, {bool popDrawer = false}) {
+    if (popDrawer && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+    final bottom = _bottomItems;
+    final i = bottom.indexWhere((d) => d.id == id);
+    if (i >= 0) {
+      setState(() => _index = i);
+      return;
+    }
+    NavDest? dest;
+    for (final d in _drawerItems) {
+      if (d.id == id) {
+        dest = d;
+        break;
+      }
+    }
+    final found = dest;
+    if (found == null) return;
+    _pushPage(found.label, () => _pageFor(found.id));
+  }
+
   Widget _buildDashboard() {
     final u = _user;
     return DashboardScreen(
       api: widget.api,
       user: u,
-      onOpenCarte: () {
-        final i = _tabs.indexWhere((t) => t.label == 'Carte');
-        if (i >= 0) setState(() => _index = i);
-      },
-          onOpenArbre: u != null && (u.estGros || u.estSociete)
-          ? () => _pushExtra(
-              _TabSpec('Arbre', Icons.account_tree_outlined, _buildArbre))
+      onOpenCarte: () => _openNavId('carte'),
+      onOpenArbre: u != null && (u.estGros || u.estResponsableSociete)
+          ? () => _pushPage('Arbre', _buildArbre)
           : null,
-      onOpenAffectations: u != null && (u.estGros || u.estSociete)
-          ? () => _pushExtra(
-              _TabSpec('Affectations', Icons.swap_horiz, _buildAffectations))
+      onOpenAffectations: u != null && (u.estGros || u.estResponsableSociete)
+          ? () => _openNavId('affectations')
           : null,
-      onOpenInterventions: u != null && (u.estSociete || u.estTechnicien)
-          ? () {
-              final i = _tabs.indexWhere((t) => t.label == 'Interventions');
-              if (i >= 0) {
-                setState(() => _index = i);
-              }
-            }
-          : null,
-      onOpenReclamations: u != null && (u.estGros || u.estSociete || u.estDetaille)
-          ? () => _pushExtra(
-              _TabSpec('Réclamations', Icons.error_outline, _buildReclamationsLive))
-          : null,
-      onOpenFrigos: () {
-        final i = _tabs.indexWhere((t) => t.label == 'Conservateurs');
-        if (i >= 0) setState(() => _index = i);
-      },
+      onOpenInterventions:
+          u != null && (u.estResponsableSociete || u.estTechnicien)
+              ? () => _openNavId('interventions')
+              : null,
+      onOpenReclamations:
+          u != null && (u.estGros || u.estResponsableSociete || u.estDetaille)
+              ? () => _openNavId('reclamations')
+              : null,
+      onOpenFrigos: () => _openNavId('conservateurs'),
     );
   }
 
@@ -556,44 +567,122 @@ class _ShellScreenState extends State<ShellScreen> {
     );
   }
 
-  void _go(int i) {
-    setState(() => _index = i);
-    Navigator.of(context).pop();
+  Widget _buildGros() {
+    return ApiListScreen(
+      icon: Icons.apartment_outlined,
+      load: widget.api.listRevendeursGros,
+      titleOf: (r) => r['raison_sociale']?.toString() ?? '',
+      subtitleOf: (r) =>
+          '${r['code'] ?? ''} · ${r['nb_clients'] ?? 0} clients · ${r['nb_frigos'] ?? 0} conservateurs',
+      phoneOf: (r) => r['telephone']?.toString(),
+    );
   }
 
-  void _openExtra(_TabSpec spec) {
-    Navigator.of(context).pop();
-    _pushExtra(spec);
+  Widget _buildTechniciens() {
+    return ApiListScreen(
+      icon: Icons.engineering_outlined,
+      load: () async {
+        final users = await widget.api.listUtilisateurs();
+        return users
+            .where((u) => u['profil']?.toString() == 'TECHNICIEN')
+            .toList();
+      },
+      titleOf: (r) =>
+          r['nom_complet']?.toString() ?? r['identifiant']?.toString() ?? '',
+      subtitleOf: (r) =>
+          '${r['identifiant'] ?? ''} · ${r['actif'] == false ? 'Inactif' : 'Actif'}',
+      phoneOf: (r) => r['telephone']?.toString(),
+    );
   }
 
-  void _pushExtra(_TabSpec spec) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(spec.label)),
-          body: spec.builder(),
-        ),
-      ),
-    ).then((_) => _refreshPending());
+  Widget _buildUtilisateurs() {
+    return ApiListScreen(
+      icon: Icons.manage_accounts_outlined,
+      load: widget.api.listUtilisateurs,
+      titleOf: (r) =>
+          r['nom_complet']?.toString() ?? r['identifiant']?.toString() ?? '',
+      subtitleOf: (r) =>
+          '${r['identifiant'] ?? ''} · ${r['profil'] ?? ''}',
+      phoneOf: (r) => r['telephone']?.toString(),
+    );
+  }
+
+  void _pushPage(String title, Widget Function() builder) {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: Text(title)),
+              body: builder(),
+            ),
+          ),
+        )
+        .then((_) => _refreshPending());
   }
 
   void _openSync() {
-    Navigator.of(context).pop();
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Synchronisation')),
-          body: _buildSyncHome(),
+    if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+    _pushPage('Synchronisation', _buildSyncHome);
+  }
+
+  List<Widget> _drawerTiles(ColorScheme scheme, List<NavDest> bottom) {
+    final selectedId =
+        bottom.isEmpty ? null : bottom[_index.clamp(0, bottom.length - 1)].id;
+    final bottomIds = {for (final d in bottom) d.id};
+    final tiles = <Widget>[];
+    String? lastGroup;
+    for (final dest in _drawerItems) {
+      if (dest.group != null && dest.group != lastGroup) {
+        tiles.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              dest.group!,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        );
+        lastGroup = dest.group;
+      }
+      tiles.add(
+        ListTile(
+          leading: Icon(dest.icon),
+          iconColor: scheme.primary,
+          title: Text(dest.label),
+          selected: dest.id == selectedId,
+          trailing: dest.id == 'reclamations' && _reclamationsOuvertes > 0
+              ? CircleAvatar(
+                  radius: 12,
+                  backgroundColor: const Color(0xFFD12323),
+                  child: Text(
+                    '$_reclamationsOuvertes',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                )
+              : null,
+          onTap: () {
+            if (bottomIds.contains(dest.id)) {
+              final i = bottom.indexWhere((d) => d.id == dest.id);
+              setState(() => _index = i);
+              Navigator.of(context).pop();
+            } else {
+              _openNavId(dest.id, popDrawer: true);
+            }
+          },
         ),
-      ),
-    );
+      );
+    }
+    return tiles;
   }
 
   @override
   Widget build(BuildContext context) {
-    final tabs = _tabs;
-    final extras = _menuExtras;
-    final safeIndex = _index.clamp(0, tabs.length - 1);
+    final bottom = _bottomItems;
+    final safeIndex = bottom.isEmpty ? 0 : _index.clamp(0, bottom.length - 1);
     final u = _user;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
@@ -678,35 +767,11 @@ class _ShellScreenState extends State<ShellScreen> {
               Expanded(
                 child: ListView(
                   children: [
-                    for (var i = 0; i < tabs.length; i++)
-                      ListTile(
-                        leading: Icon(tabs[i].icon),
-                        iconColor: scheme.primary,
-                        title: Text(tabs[i].label),
-                        selected: i == safeIndex,
-                        onTap: () => _go(i),
-                      ),
-                    if (extras.isNotEmpty) const Divider(),
-                    for (final extra in extras)
-                      ListTile(
-                        leading: Icon(extra.icon),
-                        iconColor: scheme.primary,
-                        title: Text(extra.label),
-                        trailing: extra.label == 'Réclamations' && _reclamationsOuvertes > 0
-                            ? CircleAvatar(
-                                radius: 12,
-                                backgroundColor: const Color(0xFFD12323),
-                                child: Text(
-                                  '$_reclamationsOuvertes',
-                                  style: const TextStyle(color: Colors.white, fontSize: 12),
-                                ),
-                              )
-                            : null,
-                        onTap: () => _openExtra(extra),
-                      ),
+                    ..._drawerTiles(scheme, bottom),
                     const Divider(),
                     ListTile(
-                      leading: Icon(Icons.cloud_sync_outlined, color: scheme.primary),
+                      leading: Icon(Icons.cloud_sync_outlined,
+                          color: scheme.primary),
                       title: const Text('Synchronisation'),
                       subtitle: Text(
                         _pending + _pendingPhotos == 0
@@ -728,24 +793,21 @@ class _ShellScreenState extends State<ShellScreen> {
           ),
         ),
       ),
-      body: tabs[safeIndex].builder(),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: safeIndex,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: [
-          for (final t in tabs)
-            NavigationDestination(icon: Icon(t.icon), label: t.label),
-        ],
-      ),
+      body: bottom.isEmpty
+          ? const SizedBox.shrink()
+          : _pageFor(bottom[safeIndex].id),
+      bottomNavigationBar: bottom.isEmpty
+          ? null
+          : NavigationBar(
+              selectedIndex: safeIndex,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              destinations: [
+                for (final t in bottom)
+                  NavigationDestination(icon: Icon(t.icon), label: t.label),
+              ],
+            ),
     );
   }
-}
-
-class _TabSpec {
-  _TabSpec(this.label, this.icon, this.builder);
-  final String label;
-  final IconData icon;
-  final Widget Function() builder;
 }
 
 /// Même ensemble que l'arbre : la liste API, complétée par les frigos

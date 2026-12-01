@@ -62,7 +62,7 @@ export function AffectationsPage() {
     return p ? `${p.code} — ${p.nom}` : id.slice(0, 8);
   };
 
-  /** Frigos non affectés (pour création société / gros) */
+  /** Conservateurs non affectés (pour création société / gros) */
   const frigosLibres = useMemo(
     () => frigos.filter((f) => !f.point_vente_id),
     [frigos]

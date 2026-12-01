@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glacetrack/carte/carte_points.dart';
 import 'package:glacetrack/carte/osrm.dart';
 import 'package:glacetrack/models/session_user.dart';
+import 'package:glacetrack/navigation/role_nav.dart';
 import 'package:glacetrack/pilotage/arbre.dart';
 import 'package:glacetrack/pilotage/indicateurs.dart';
 import 'package:glacetrack/widgets/pdv_pin.dart';
@@ -30,7 +31,7 @@ void main() {
       profil: 'RESPONSABLE_REVENDEUR_DETAILLE',
     );
     expect(det.estDetaille, isTrue);
-    expect(det.roleLabel, 'Revendeur détaillé');
+    expect(det.roleLabel, 'Revendeur détaillant');
 
     final gros = SessionUser(
       id: '4',
@@ -53,6 +54,18 @@ void main() {
     expect(societe.canWriteReseau, isFalse);
     expect(societe.canWriteParc, isTrue);
     expect(societe.canWriteSociete, isTrue);
+    expect(societe.estAdmin, isFalse);
+    expect(societe.estResponsableSociete, isTrue);
+
+    final admin = SessionUser(
+      id: '7',
+      identifiant: 'admin.societe',
+      profil: 'ADMIN_SOCIETE',
+    );
+    expect(admin.estAdmin, isTrue);
+    expect(admin.estSociete, isTrue);
+    expect(admin.estResponsableSociete, isFalse);
+    expect(admin.roleLabel, 'Admin société');
 
     final detaille = SessionUser(
       id: '6',
@@ -62,6 +75,34 @@ void main() {
     expect(detaille.canCreateReclamation, isTrue);
     expect(detaille.canWriteReseau, isFalse);
     expect(detaille.canSignContrat, isTrue);
+  });
+
+  test('drawer admin aligné web sans conservateurs', () {
+    final admin = SessionUser(
+      id: 'a',
+      identifiant: 'admin',
+      profil: 'ADMIN_SOCIETE',
+    );
+    final labels = drawerNavFor(admin).map((d) => d.label).toList();
+    expect(labels, [
+      'Dashboard',
+      'Utilisateurs',
+      'Référentiels',
+      'Configuration',
+      'Mon profil',
+    ]);
+    expect(labels.contains('Conservateurs'), isFalse);
+
+    final societe = SessionUser(
+      id: 's',
+      identifiant: 'resp.societe',
+      profil: 'RESPONSABLE_SOCIETE',
+    );
+    final soc = drawerNavFor(societe).map((d) => d.label).toList();
+    expect(soc.contains('Conservateurs'), isTrue);
+    expect(soc.contains('Revendeurs gros'), isTrue);
+    expect(soc.contains('Techniciens'), isTrue);
+    expect(soc.contains('Utilisateurs'), isFalse);
   });
 
   test('types de point de vente', () {

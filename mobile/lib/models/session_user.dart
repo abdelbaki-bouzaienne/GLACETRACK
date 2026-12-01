@@ -27,6 +27,7 @@ class SessionUser {
   bool get estGros =>
       profil == 'RESPONSABLE_REVENDEUR_GROS' ||
       profil == 'AGENT_REVENDEUR_GROS';
+  bool get estAdmin => profil == 'ADMIN_SOCIETE';
   bool get estSociete =>
       profil == 'ADMIN_SOCIETE' || profil == 'RESPONSABLE_SOCIETE';
   bool get estResponsableSociete => profil == 'RESPONSABLE_SOCIETE';
@@ -35,7 +36,7 @@ class SessionUser {
   /// CRUD clients et points de vente — responsable revendeur gros.
   bool get canWriteReseau => estResponsableGros;
 
-  /// CRUD frigos et affectations — gros ou responsable société.
+  /// CRUD conservateurs et affectations — gros ou responsable société.
   bool get canWriteParc => estResponsableGros || estResponsableSociete;
 
   /// Gros, techniciens, interventions, contrats, audits — responsable société.
@@ -61,9 +62,10 @@ class SessionUser {
   String get roleLabel {
     if (estTechnicien) return 'Technicien';
     if (estAuditeur) return 'Auditeur';
-    if (estDetaille) return 'Revendeur détaillé';
+    if (estDetaille) return 'Revendeur détaillant';
     if (estGros) return 'Revendeur gros';
-    if (estSociete) return 'Société';
+    if (estResponsableSociete) return 'Responsable société';
+    if (estAdmin) return 'Admin société';
     return profil;
   }
 

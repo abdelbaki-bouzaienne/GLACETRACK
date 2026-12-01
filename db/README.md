@@ -18,7 +18,7 @@ Schéma PostgreSQL 16 + PostGIS v2.1, fourni **tel quel** (ne pas le réécrire)
 | `init/45_referentiel_tn.sh` | Charge `tn_geo` puis le pont vers le schéma métier |
 | `init/46_bridge_tn_geo_vers_glace.sql` | Sync `governorate→gouvernorat`, `delegation→delegation`, `imada→ville` |
 | `init/47_seed_tn_geo_echantillon.sql` | Échantillon INS Tunis/Nabeul (délégations + imadas) |
-| `init/48_rls_gestion_reseaux.sql` | Droits gros CRUD clients/PdV/frigos/affectations + validation réclamations |
+| `init/48_rls_gestion_reseaux.sql` | Droits gros CRUD clients/PdV/conservateurs/affectations + validation réclamations |
 | `init/50_seed_demo.sql` | Jeu de données de démonstration Tunisie |
 | `init/54_load_tn_geo_2012_imada.sh` | Charge le dump INS 2012 (`tn_geo_2012`) |
 | `init/55_sync_tn_geo_2012_vers_ville.sql` | Déduplique imadas → `tn_geo` → sync `ville` (zone provisoire, puis `57`) |

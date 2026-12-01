@@ -707,7 +707,7 @@ function somme(...buckets: Bucket[]): Bucket {
   );
 }
 
-/** Frigos au point de vente d'un côté, stock de l'autre. Un fonctionnel sans point de vente est un nouveau. */
+/** Conservateurs au point de vente d'un côté, stock de l'autre. Un fonctionnel sans point de vente est un nouveau. */
 function splitParc(rows: Refrigerateur[]): ParcSplit {
   const fonctionnel = vide();
   const maintenance = vide();

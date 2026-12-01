@@ -8,7 +8,7 @@ type Props = {
   readOnly?: boolean;
 };
 
-/** Emplacements photo typés (façade, intérieur, frigo, plaque, avant/après…). */
+/** Emplacements photo typés (façade, intérieur, conservateur, plaque, avant/après…). */
 export function PhotoSlots({ link, slots, readOnly }: Props) {
   return (
     <div className="photo-slots">
