@@ -492,9 +492,9 @@ code {
 }
 
 .brand-kicker {
-  font-size: 0.68rem;
+  font-size: 0.55rem;
   font-weight: 750;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--sea);
   line-height: 1.15;
@@ -503,7 +503,7 @@ code {
 .brand-name {
   font-family: "Fraunces", Georgia, serif;
   font-weight: 700;
-  font-size: 1.02rem;
+  font-size: 1.22rem;
   letter-spacing: -0.03em;
   line-height: 1;
 }
@@ -517,7 +517,7 @@ code {
 }
 
 .brand-slogan {
-  font-size: 0.68rem;
+  font-size: 0.55rem;
   font-weight: 650;
   line-height: 1.2;
   color: color-mix(in srgb, var(--ink) 78%, transparent);
@@ -539,15 +539,15 @@ code {
 }
 
 .brand-lockup-hero .brand-kicker {
-  font-size: 0.92rem;
+  font-size: 0.72rem;
 }
 
 .brand-lockup-hero .brand-name {
-  font-size: 2.35rem;
+  font-size: 2.55rem;
 }
 
 .brand-lockup-hero .brand-slogan {
-  font-size: 0.95rem;
+  font-size: 0.78rem;
 }
 
 .brand-lockup-bar .brand-mark {
@@ -556,16 +556,16 @@ code {
 }
 
 .brand-lockup-bar .brand-kicker {
-  font-size: 0.68rem;
-  letter-spacing: 0.12em;
+  font-size: 0.55rem;
+  letter-spacing: 0.08em;
 }
 
 .brand-lockup-bar .brand-name {
-  font-size: 1.15rem;
+  font-size: 1.12rem;
 }
 
 .brand-lockup-bar .brand-slogan {
-  font-size: 0.72rem;
+  font-size: 0.55rem;
 }
 
 .login-logo,

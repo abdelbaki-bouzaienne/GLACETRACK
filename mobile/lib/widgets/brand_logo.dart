@@ -21,19 +21,19 @@ class BrandLogo extends StatelessWidget {
       BrandLogoVariant.bar => 40.0,
     };
     final nameSize = switch (variant) {
-      BrandLogoVariant.hero => 30.0,
-      BrandLogoVariant.menu => 17.0,
-      BrandLogoVariant.bar => 16.0,
+      BrandLogoVariant.hero => 34.0,
+      BrandLogoVariant.menu => 20.0,
+      BrandLogoVariant.bar => 18.0,
     };
     final kickerSize = switch (variant) {
-      BrandLogoVariant.hero => 14.0,
-      BrandLogoVariant.menu => 12.0,
-      BrandLogoVariant.bar => 11.0,
+      BrandLogoVariant.hero => 12.0,
+      BrandLogoVariant.menu => 9.0,
+      BrandLogoVariant.bar => 9.0,
     };
     final sloganSize = switch (variant) {
-      BrandLogoVariant.hero => 15.0,
-      BrandLogoVariant.menu => 12.5,
-      BrandLogoVariant.bar => 11.0,
+      BrandLogoVariant.hero => 13.0,
+      BrandLogoVariant.menu => 9.0,
+      BrandLogoVariant.bar => 9.0,
     };
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.center,
