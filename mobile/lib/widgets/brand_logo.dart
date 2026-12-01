@@ -21,9 +21,9 @@ class BrandLogo extends StatelessWidget {
       BrandLogoVariant.bar => 40.0,
     };
     final nameSize = switch (variant) {
-      BrandLogoVariant.hero => 34.0,
-      BrandLogoVariant.menu => 22.0,
-      BrandLogoVariant.bar => 18.0,
+      BrandLogoVariant.hero => 30.0,
+      BrandLogoVariant.menu => 17.0,
+      BrandLogoVariant.bar => 16.0,
     };
     final kickerSize = switch (variant) {
       BrandLogoVariant.hero => 14.0,
@@ -36,8 +36,7 @@ class BrandLogo extends StatelessWidget {
       BrandLogoVariant.bar => 11.0,
     };
     final words = Column(
-      crossAxisAlignment:
-          variant == BrandLogoVariant.hero ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
           'RÉSEAU GLACIER',

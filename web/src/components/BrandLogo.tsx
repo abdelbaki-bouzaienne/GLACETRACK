@@ -15,12 +15,8 @@ export function BrandLogo({
           <span className="brand-glace">GLACE</span>
           <span className="brand-track">TRACK</span>
         </p>
+        <p className="brand-slogan">Suivre • Gérer • Optimiser</p>
       </div>
-      <p className="brand-slogan">
-        <span className="brand-slogan-rule" aria-hidden />
-        Suivre • Gérer • Optimiser
-        <span className="brand-slogan-rule" aria-hidden />
-      </p>
     </div>
   );
 }
