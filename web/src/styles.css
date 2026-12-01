@@ -22,6 +22,10 @@
   --map-surface: #fffdf8;
   --map-border: rgba(20, 32, 40, 0.12);
   --map-text: #142028;
+  --gmap-btn: #fff;
+  --gmap-ink: #3c4043;
+  --gmap-line: #dadce0;
+  --gmap-hover: #f1f3f4;
   --type-epicerie: #1d6fe8;
   --type-superette: #1f9d4a;
   --type-supermarche: #e86a12;
@@ -1361,28 +1365,71 @@ code {
   top: 0.75rem;
   left: 0.75rem;
   display: grid;
-  gap: 0.35rem;
+  gap: 0.55rem;
   width: max-content;
+  justify-items: start;
 }
 
-.map-tools button,
+.map-ctrl,
+.map-zoom,
 .basemap-switch {
-  background: var(--map-surface);
-  color: var(--map-text);
-  border: 1px solid var(--map-border);
-  border-radius: 8px;
-  box-shadow: var(--shadow);
+  background: var(--gmap-btn);
+  color: var(--gmap-ink);
+  border: 1px solid var(--gmap-line);
+  box-shadow: 0 1px 4px rgba(60, 64, 67, 0.28);
 }
 
-.map-tools > button {
-  min-width: 2.2rem;
-  padding: 0.35rem 0.55rem;
-  font-weight: 700;
+.map-ctrl,
+.map-zoom {
+  width: 2.5rem;
+  border-radius: 8px;
+}
+
+.map-ctrl {
+  height: 2.5rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.map-ctrl svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.map-ctrl:hover,
+.map-zoom button:hover {
+  background: var(--gmap-hover);
+}
+
+.map-locate.active {
+  color: #1a73e8;
+}
+
+.map-zoom {
+  display: grid;
+  overflow: hidden;
+}
+
+.map-zoom button {
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.45rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.map-zoom button + button {
+  border-top: 1px solid var(--gmap-line);
 }
 
 .basemap-switch {
   display: flex;
   overflow: hidden;
+  border-radius: 8px;
 }
 
 .basemap-switch button {
@@ -2752,6 +2799,10 @@ code {
   --map-surface: #0f241e;
   --map-border: #1e3f35;
   --map-text: #e8f3ef;
+  --gmap-btn: #0f241e;
+  --gmap-ink: #e8f3ef;
+  --gmap-line: #1e3f35;
+  --gmap-hover: #1a332c;
   --type-epicerie: #7eb0ff;
   --type-superette: #5dce86;
   --type-supermarche: #ffb06a;

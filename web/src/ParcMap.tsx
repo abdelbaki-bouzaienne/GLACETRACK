@@ -558,17 +558,44 @@ export function ParcMap({ pointsVente, versId }: Props) {
       <div className="map-body">
         <div ref={containerRef} className="map-canvas" />
         <div className="map-tools">
-          <button type="button" onClick={() => mapRef.current?.zoomIn()} aria-label="Zoom avant">
-            +
+          <button
+            type="button"
+            className={`map-ctrl map-locate${userPos ? " active" : ""}`}
+            onClick={() => void showMyPosition()}
+            aria-label="Ma position"
+            title="Ma position"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" strokeWidth="1.7" />
+              <circle cx="12" cy="12" r="1.35" fill="currentColor" />
+              <path
+                d="M12 2.6v3.5M12 17.9v3.5M2.6 12h3.5M17.9 12h3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
-          <button type="button" onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom arrière">
-            −
-          </button>
-          <button type="button" onClick={fitNetwork}>
-            Recentrer
-          </button>
-          <button type="button" onClick={() => void showMyPosition()}>
-            Ma position
+          <div className="map-zoom" role="group" aria-label="Zoom">
+            <button type="button" onClick={() => mapRef.current?.zoomIn()} aria-label="Zoom avant" title="Zoom avant">
+              +
+            </button>
+            <button type="button" onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom arrière" title="Zoom arrière">
+              −
+            </button>
+          </div>
+          <button type="button" className="map-ctrl" onClick={fitNetwork} aria-label="Recentrer" title="Recentrer sur le réseau">
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path
+                d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
           <div className="basemap-switch" role="group" aria-label="Fond de carte">
             <button
