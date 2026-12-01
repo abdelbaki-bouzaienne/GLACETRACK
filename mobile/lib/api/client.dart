@@ -141,6 +141,17 @@ class ApiClient {
   Future<List<Map<String, dynamic>>> listRefrigerateurs() =>
       _getList('/api/refrigerateurs');
 
+  Future<Map<String, dynamic>> getRefrigerateur(String id) async {
+    final r = await http.get(
+      Uri.parse('$baseUrl/api/refrigerateurs/$id'),
+      headers: _headers,
+    );
+    if (r.statusCode != 200) throw Exception(_apiMessage(r));
+    final data = jsonDecode(r.body);
+    if (data is Map) return Map<String, dynamic>.from(data);
+    throw Exception('Réfrigérateur illisible');
+  }
+
   Future<List<Map<String, dynamic>>> listClients() =>
       _getList('/api/revendeurs-detailles');
 

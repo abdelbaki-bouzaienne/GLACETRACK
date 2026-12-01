@@ -34,6 +34,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
   String? _grosLabel;
   bool _busy = false;
   String? _error;
+  Map<String, dynamic>? _loaded;
   List<Map<String, dynamic>> _modeles = [];
   List<Map<String, dynamic>> _gros = [];
 
@@ -54,6 +55,24 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
   }
 
   Future<void> _load() async {
+    String? loadError;
+    if (_editing) {
+      try {
+        final full = await widget.api
+            .getRefrigerateur(widget.existing!['id'].toString());
+        if (!mounted) return;
+        _loaded = full;
+        _etat = full['etat']?.toString() ?? _etat;
+        _modeleId = full['modele_id']?.toString() ?? _modeleId;
+        _grosId = full['revendeur_gros_id']?.toString() ?? _grosId;
+        final date = full['date_acquisition']?.toString() ?? '';
+        if (date.length >= 10) _date.text = date.substring(0, 10);
+        final serie = full['numero_serie']?.toString() ?? '';
+        if (serie.isNotEmpty) _serie.text = serie;
+      } catch (e) {
+        loadError = '$e';
+      }
+    }
     try {
       final modeles = await widget.api.listModeles();
       final gros = widget.user.estResponsableGros
@@ -67,6 +86,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
             (m) => '${m['marque']} ${m['modele']} (${m['volume_litres']} L)');
         _grosLabel = _find(
             gros, _grosId, (g) => '${g['code']} — ${g['raison_sociale']}');
+        _error = loadError;
       });
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -116,7 +136,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
           'etat': _etat,
           'modele_id': _modeleId,
           if (date != null) 'date_acquisition': date,
-          'version': versionOf(widget.existing!),
+          'version': versionOf(_loaded ?? widget.existing!),
         });
       } else {
         await widget.api.createRefrigerateur({
@@ -164,6 +184,11 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
           if (_error != null) ...[
             Text(_error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            const SizedBox(height: 12),
+          ],
+          if (_editing && _serie.text.trim().isNotEmpty) ...[
+            Text(_serie.text.trim(),
+                style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 12),
           ],
           if (!_editing)

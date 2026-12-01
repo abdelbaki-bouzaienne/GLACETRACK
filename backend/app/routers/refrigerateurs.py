@@ -4,6 +4,7 @@ from datetime import date
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ..db import acquire_with_context, pool_for_profil
@@ -33,9 +34,16 @@ SELECT r.id, r.numero_serie, r.modele_id, r.date_acquisition, r.etat,
        pv.ville_id,
        v.delegation_id,
        d.gouvernorat_id,
-       zone_de_ville(pv.ville_id) AS zone_id
+       (
+         SELECT avz.zone_id
+         FROM affectation_ville_zone avz
+         WHERE avz.ville_id = pv.ville_id
+           AND avz.periode @> CURRENT_DATE
+         ORDER BY lower(avz.periode) DESC
+         LIMIT 1
+       ) AS zone_id
 FROM refrigerateur r
-JOIN modele_refrigerateur m ON m.id = r.modele_id
+LEFT JOIN modele_refrigerateur m ON m.id = r.modele_id
 LEFT JOIN affectation_equipement ae
   ON ae.refrigerateur_id = r.id AND ae.periode @> CURRENT_DATE
 LEFT JOIN point_vente pv ON pv.id = ae.point_vente_id
@@ -110,7 +118,15 @@ async def list_refrigerateurs(
     if user.est_detaille and user.revendeur_detaille_id:
         add("pv.revendeur_detaille_id = ?", user.revendeur_detaille_id)
     if zone_id is not None:
-        add("zone_de_ville(pv.ville_id) = ?", zone_id)
+        add(
+            """(
+              SELECT avz.zone_id FROM affectation_ville_zone avz
+              WHERE avz.ville_id = pv.ville_id AND avz.periode @> CURRENT_DATE
+              ORDER BY lower(avz.periode) DESC
+              LIMIT 1
+            ) = ?""",
+            zone_id,
+        )
     if revendeur_gros_id is not None:
         add("r.revendeur_gros_id = ?", revendeur_gros_id)
     if gouvernorat_id is not None:
@@ -318,7 +334,8 @@ async def update_refrigerateur(
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         cur = await conn.fetchrow(
-            "SELECT version FROM refrigerateur WHERE id = $1", frigo_id
+            "SELECT version, revendeur_gros_id FROM refrigerateur WHERE id = $1",
+            frigo_id,
         )
         if cur is None:
             raise HTTPException(404, "Réfrigérateur introuvable")
@@ -334,16 +351,43 @@ async def update_refrigerateur(
                 fields.append(f"{col} = ${n}")
                 args.append(val)
                 n += 1
+        # Visible via une affectation, mais pas encore rattaché : le WITH CHECK
+        # RLS exige revendeur_gros_id = app_gros_id(), sinon Postgres lève
+        # « new row violates row-level security policy » (HTTP 500).
+        if (
+            user.est_gros
+            and user.revendeur_gros_id is not None
+            and cur["revendeur_gros_id"] is None
+        ):
+            fields.append(f"revendeur_gros_id = ${n}")
+            args.append(user.revendeur_gros_id)
+            n += 1
         if not fields:
             raise HTTPException(400, "Aucune modification")
-        row = await conn.fetchrow(
-            f"""
-            UPDATE refrigerateur SET {', '.join(fields)} WHERE id = $1
-            RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
-                      revendeur_gros_id
-            """,
-            *args,
-        )
+        try:
+            row = await conn.fetchrow(
+                f"""
+                UPDATE refrigerateur SET {', '.join(fields)} WHERE id = $1
+                RETURNING id, numero_serie, modele_id, date_acquisition, etat,
+                          updated_at, version, revendeur_gros_id
+                """,
+                *args,
+            )
+        except asyncpg.InsufficientPrivilegeError as exc:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Modification refusée : ce frigo n'est pas rattaché à votre réseau.",
+            ) from exc
+        except asyncpg.PostgresError as exc:
+            raise HTTPException(400, f"Mise à jour impossible : {exc}") from exc
+        if row is None:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Modification refusée : ce frigo sort de votre périmètre.",
+            )
+        full = await conn.fetchrow(_FRIGO_SELECT + " WHERE r.id = $1", frigo_id)
+    if full is not None:
+        return _frigo_out(full)
     return RefrigerateurOut(**dict(row), qr_payload=_qr_payload(row["numero_serie"]))
 
 

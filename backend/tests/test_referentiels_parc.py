@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from httpx import AsyncClient
 
@@ -74,3 +76,49 @@ async def test_affectations_actives(client: AsyncClient, token_admin: str):
     r = await client.get("/api/affectations", headers=auth(token_admin))
     assert r.status_code == 200
     assert len(r.json()) >= 4
+
+
+@pytest.mark.asyncio
+async def test_gros_modifie_frigo_sans_proprietaire(client: AsyncClient, token_gros: str):
+    """Un frigo visible par affectation mais sans revendeur_gros_id se met à jour.
+
+    Avant le correctif, le WITH CHECK RLS renvoyait HTTP 500
+    « new row violates row-level security policy ».
+    """
+    import asyncpg
+
+    listed = await client.get("/api/refrigerateurs", headers=auth(token_gros))
+    assert listed.status_code == 200, listed.text
+    frigos = [f for f in listed.json() if f.get("point_vente_id")]
+    assert frigos, "le gros de test n'a aucun frigo affecté"
+    frigo = frigos[0]
+
+    conn = await asyncpg.connect(os.environ["DATABASE_URL"])
+    try:
+        await conn.execute(
+            "UPDATE refrigerateur SET revendeur_gros_id = NULL WHERE id = $1::uuid",
+            frigo["id"],
+        )
+    finally:
+        await conn.close()
+
+    fresh = await client.get(
+        f"/api/refrigerateurs/{frigo['id']}", headers=auth(token_gros)
+    )
+    assert fresh.status_code == 200, fresh.text
+    body = fresh.json()
+    assert body["numero_serie"]
+    patch = await client.patch(
+        f"/api/refrigerateurs/{frigo['id']}",
+        headers=auth(token_gros),
+        json={
+            "etat": body["etat"],
+            "modele_id": body["modele_id"],
+            "version": body["version"],
+        },
+    )
+    assert patch.status_code == 200, patch.text
+    saved = patch.json()
+    assert saved["numero_serie"] == body["numero_serie"]
+    assert saved["marque"]
+    assert saved["revendeur_gros_id"]

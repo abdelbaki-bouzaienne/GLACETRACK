@@ -355,7 +355,7 @@ class _ShellScreenState extends State<ShellScreen> {
     if (u != null && u.canWriteParc) {
       return ApiListScreen(
         icon: Icons.kitchen_outlined,
-        load: widget.api.listRefrigerateurs,
+        load: () => _frigosVisibles(widget.api),
         addLabel: 'Frigo',
         onAdd: () async {
           await Navigator.of(context).push<bool>(
@@ -380,9 +380,8 @@ class _ShellScreenState extends State<ShellScreen> {
             ),
           );
         },
-        titleOf: (r) => r['numero_serie']?.toString() ?? '',
-        subtitleOf: (r) =>
-            '${r['marque'] ?? ''} ${r['modele'] ?? ''} · ${r['etat'] ?? ''} · ${r['volume_litres'] ?? '—'} L',
+        titleOf: _frigoTitle,
+        subtitleOf: _frigoSubtitle,
       );
     }
     return FutureBuilder<List<Map<String, dynamic>>>(
@@ -721,4 +720,75 @@ class _TabSpec {
   final String label;
   final IconData icon;
   final Widget Function() builder;
+}
+
+/// Même ensemble que l'arbre : la liste API, complétée par les frigos
+/// déjà visibles sous chaque point de vente. Si la liste échoue, l'arbre
+/// reste affiché.
+Future<List<Map<String, dynamic>>> _frigosVisibles(ApiClient api) async {
+  Object? apiError;
+  var apiRows = <Map<String, dynamic>>[];
+  try {
+    apiRows = await api.listRefrigerateurs();
+  } catch (e) {
+    apiError = e;
+  }
+  final fromTree = <Map<String, dynamic>>[];
+  try {
+    final clients = await api.listClientsArbre();
+    for (final client in clients) {
+      final pdvs = client['points_vente'];
+      if (pdvs is! List) continue;
+      for (final pdv in pdvs) {
+        if (pdv is! Map) continue;
+        final frigos = pdv['frigos'];
+        if (frigos is! List) continue;
+        for (final raw in frigos) {
+          if (raw is Map) fromTree.add(Map<String, dynamic>.from(raw));
+        }
+      }
+    }
+  } catch (_) {}
+
+  final byId = <String, Map<String, dynamic>>{};
+  for (final row in fromTree) {
+    final id = row['id']?.toString() ?? '';
+    if (id.isEmpty) continue;
+    byId[id] = row;
+  }
+  for (final row in apiRows) {
+    final id = row['id']?.toString() ?? '';
+    if (id.isEmpty) continue;
+    final merged = Map<String, dynamic>.from(byId[id] ?? {});
+    row.forEach((key, value) {
+      final empty = value == null || (value is String && value.trim().isEmpty);
+      if (!empty || !merged.containsKey(key)) merged[key] = value;
+    });
+    byId[id] = merged;
+  }
+  if (byId.isEmpty && apiError != null) throw apiError;
+  final out = byId.values.toList()
+    ..sort(
+      (a, b) => (a['numero_serie'] ?? '')
+          .toString()
+          .compareTo((b['numero_serie'] ?? '').toString()),
+    );
+  return out;
+}
+
+String _frigoTitle(Map<String, dynamic> r) {
+  final serie = r['numero_serie']?.toString().trim() ?? '';
+  return serie.isEmpty ? 'Frigo' : serie;
+}
+
+String _frigoSubtitle(Map<String, dynamic> r) {
+  final nom = '${r['marque'] ?? ''} ${r['modele'] ?? ''}'.trim();
+  final etat = r['etat']?.toString();
+  final vol = r['volume_litres'];
+  final parts = <String>[
+    if (nom.isNotEmpty) nom,
+    if (etat != null && etat.isNotEmpty) etatLabel(etat),
+    if (vol != null) '$vol L',
+  ];
+  return parts.join(' · ');
 }
