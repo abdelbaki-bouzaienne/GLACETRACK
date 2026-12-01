@@ -7,8 +7,11 @@ import '../api/client.dart';
 import '../db/local_store.dart';
 import '../models/session_user.dart';
 import '../sync/sync_engine.dart';
+import '../pilotage/indicateurs.dart';
 import 'affectations_screen.dart';
 import 'api_list_screen.dart';
+import 'arbre_screen.dart';
+import 'dashboard_screen.dart';
 import 'audit_detail_screen.dart';
 import 'audits_gestion_screen.dart';
 import 'carte_screen.dart';
@@ -46,6 +49,7 @@ class _ShellScreenState extends State<ShellScreen> {
   bool _busy = false;
   int _pending = 0;
   int _pendingPhotos = 0;
+  int _reclamationsOuvertes = 0;
 
   SessionUser? get _user => SessionUser.fromPrefs(widget.prefs);
 
@@ -66,29 +70,30 @@ class _ShellScreenState extends State<ShellScreen> {
         'Interventions', Icons.build_circle_outlined, _buildInterventions);
     final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
     final qr = _TabSpec('QR', Icons.qr_code_scanner, _buildQrShortcut);
+    final accueil = _TabSpec('Accueil', Icons.dashboard_outlined, _buildDashboard);
     if (u == null) return [carte];
-    if (u.estTechnicien) return [carte, interventions, frigos, qr];
-    if (u.estAuditeur) return [carte, audits, qr];
+    if (u.estTechnicien) return [accueil, carte, interventions, frigos, qr];
+    if (u.estAuditeur) return [accueil, carte, audits, qr];
     if (u.estDetaille) {
       return [
+        accueil,
         carte,
         _TabSpec('PDV', Icons.place_outlined, _buildPdv),
         frigos,
         _TabSpec(
             'Pannes', Icons.report_problem_outlined, _buildReclamationsLive),
-        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
       ];
     }
     if (u.estGros) {
       return [
+        accueil,
         carte,
         _TabSpec('Clients', Icons.storefront_outlined, _buildClients),
         _TabSpec('PDV', Icons.place_outlined, _buildPdv),
         frigos,
-        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
       ];
     }
-    return [carte, frigos, interventions, audits];
+    return [accueil, carte, frigos, interventions, audits];
   }
 
   /// Entrées du menu absentes de la barre du bas (même périmètre que le web).
@@ -99,16 +104,23 @@ class _ShellScreenState extends State<ShellScreen> {
     final reclamations = _TabSpec(
         'Réclamations', Icons.report_problem_outlined, _buildReclamationsLive);
     final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
-    if (u != null && u.estGros) return [affectations, reclamations, audits];
+    final arbre = _TabSpec('Arbre', Icons.account_tree_outlined, _buildArbre);
+    final contrats =
+        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive);
+    if (u != null && u.estGros) {
+      return [arbre, affectations, reclamations, audits, contrats];
+    }
     if (u != null && u.estSociete) {
       return [
+        arbre,
         _TabSpec('Clients', Icons.storefront_outlined, _buildClients),
         _TabSpec('PDV', Icons.place_outlined, _buildPdv),
         affectations,
         reclamations,
-        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
+        contrats,
       ];
     }
+    if (u != null && u.estDetaille) return [contrats];
     return [];
   }
 
@@ -126,6 +138,14 @@ class _ShellScreenState extends State<ShellScreen> {
       _pending = m;
       _pendingPhotos = p;
     });
+    final u = _user;
+    if (u != null && (u.estGros || u.estSociete || u.estDetaille)) {
+      try {
+        final rows = await widget.api.listReclamations();
+        if (!mounted) return;
+        setState(() => _reclamationsOuvertes = reclamationsATraiter(rows));
+      } catch (_) {}
+    }
   }
 
   Future<void> _doSync() async {
@@ -153,6 +173,27 @@ class _ShellScreenState extends State<ShellScreen> {
         builder: (_) => LoginScreen(api: widget.api, prefs: widget.prefs),
       ),
     );
+  }
+
+  Widget _buildDashboard() {
+    final u = _user;
+    return DashboardScreen(
+      api: widget.api,
+      user: u,
+      onOpenCarte: () {
+        final i = _tabs.indexWhere((t) => t.label == 'Carte');
+        if (i >= 0) setState(() => _index = i);
+      },
+      onOpenArbre: u != null && (u.estGros || u.estSociete)
+          ? () => _pushExtra(_TabSpec('Arbre', Icons.account_tree_outlined, _buildArbre))
+          : null,
+    );
+  }
+
+  Widget _buildArbre() {
+    final u = _user;
+    final title = u == null ? null : '${u.displayName} — réseau';
+    return ArbreScreen(api: widget.api, bannerTitle: title);
   }
 
   Widget _buildCarte() {
@@ -486,6 +527,10 @@ class _ShellScreenState extends State<ShellScreen> {
 
   void _openExtra(_TabSpec spec) {
     Navigator.of(context).pop();
+    _pushExtra(spec);
+  }
+
+  void _pushExtra(_TabSpec spec) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => Scaffold(
@@ -493,7 +538,7 @@ class _ShellScreenState extends State<ShellScreen> {
           body: spec.builder(),
         ),
       ),
-    );
+    ).then((_) => _refreshPending());
   }
 
   void _openSync() {
@@ -606,6 +651,16 @@ class _ShellScreenState extends State<ShellScreen> {
                       ListTile(
                         leading: Icon(extra.icon),
                         title: Text(extra.label),
+                        trailing: extra.label == 'Réclamations' && _reclamationsOuvertes > 0
+                            ? CircleAvatar(
+                                radius: 12,
+                                backgroundColor: const Color(0xFFD12323),
+                                child: Text(
+                                  '$_reclamationsOuvertes',
+                                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                                ),
+                              )
+                            : null,
                         onTap: () => _openExtra(extra),
                       ),
                     const Divider(),

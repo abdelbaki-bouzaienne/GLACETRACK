@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glacetrack/carte/carte_points.dart';
 import 'package:glacetrack/carte/osrm.dart';
 import 'package:glacetrack/models/session_user.dart';
+import 'package:glacetrack/pilotage/arbre.dart';
+import 'package:glacetrack/pilotage/indicateurs.dart';
 import 'package:glacetrack/widgets/pdv_pin.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -151,5 +153,110 @@ void main() {
     );
     expect(msg, contains('37.4220, -122.0840'));
     expect(msg, contains('36.8065'));
+  });
+
+  test('indicateurs du dashboard gros', () {
+    final pdvs = [
+      {
+        'nom': 'Bourguiba',
+        'nb_fonctionnel': 1,
+        'nb_maintenance': 1,
+        'nb_panne': 2,
+        'nb_total': 4,
+        'revendeur_detaille_id': 'c1',
+        'refrigerateurs': [
+          {'volume_litres': 300},
+          {'volume_litres': 200},
+        ],
+      },
+      {
+        'nom': 'Marsa',
+        'nb_fonctionnel': 2,
+        'nb_maintenance': 0,
+        'nb_panne': 0,
+        'nb_total': 2,
+        'revendeur_detaille_id': 'c2',
+        'refrigerateurs': [
+          {'volume_litres': 100},
+        ],
+      },
+    ];
+    final kpis = parcFromCarte(pdvs);
+    expect(kpis.pdv, 2);
+    expect(kpis.total, 6);
+    expect(kpis.panne, 2);
+    expect(kpis.litres, 600);
+    final board = grosBoard(
+      clients: [
+        {'actif': true},
+        {'actif': false},
+      ],
+      pdvs: pdvs,
+      contrats: [
+        {'statut': 'ACTIF', 'date_fin': '2026-12-31'},
+        {'statut': 'ACTIF', 'date_fin': '2020-01-01'},
+        {'statut': 'BROUILLON'},
+      ],
+      kpis: kpis,
+      today: '2026-12-01',
+    );
+    expect(board.actifs, 1);
+    expect(board.totalClients, 2);
+    expect(board.alertes, 1);
+    expect(board.aJour, 1);
+    expect(board.contrats, 2);
+    expect(board.froid, 50);
+    expect(pdvEnPanne(pdvs).single['nom'], 'Bourguiba');
+    expect(
+      reclamationsATraiter([
+        {'statut': 'OUVERTE'},
+        {'statut': 'RESOLUE'},
+        {'statut': 'EN_COURS'},
+      ]),
+      2,
+    );
+  });
+
+  test('filtre de l arbre et groupes de frigos', () {
+    final clients = [
+      {
+        'id': 'c1',
+        'code': 'RD-TUN-01',
+        'raison_sociale': 'Épiceries du Centre',
+        'points_vente': [
+          {
+            'id': 'p1',
+            'code': 'PV-1',
+            'nom': 'Bourguiba',
+            'frigos': [
+              {'id': 'f1', 'numero_serie': 'SN-LIEB-1', 'etat': 'EN_PANNE', 'volume_litres': 300},
+              {'id': 'f2', 'numero_serie': 'SN-AHT-2', 'etat': 'FONCTIONNEL', 'volume_litres': 210},
+            ],
+            'nb_frigos': 2,
+            'volume_total_litres': 510,
+          },
+        ],
+      },
+      {
+        'id': 'c2',
+        'code': 'RD-SFX',
+        'raison_sociale': 'Sfax',
+        'points_vente': [],
+      },
+    ];
+    final found = filterArbre(clients, 'lieb');
+    expect(found, hasLength(1));
+    final frigos = (found.first['points_vente'] as List).first['frigos'] as List;
+    expect(frigos, hasLength(1));
+    expect(frigos.first['numero_serie'], 'SN-LIEB-1');
+    final groups = frigosParEtat([
+      {'etat': 'EN_PANNE', 'volume_litres': 300},
+      {'etat': 'FONCTIONNEL', 'volume_litres': 100},
+      {'etat': 'FONCTIONNEL', 'volume_litres': 50},
+    ]);
+    expect(groups.first.etat, 'FONCTIONNEL');
+    expect(groups.first.n, 2);
+    expect(etatLabel('FONCTIONNEL', 2), 'fonctionnels');
+    expect(etatLabel('EN_PANNE', 2), 'en panne');
   });
 }

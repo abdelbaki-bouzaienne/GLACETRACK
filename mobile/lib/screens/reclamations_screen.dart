@@ -61,10 +61,16 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
                     );
                   }
                   final r = rows[i];
+                  final statut = r['statut']?.toString() ?? '';
                   return ListTile(
                     title: Text(r['reference']?.toString() ?? ''),
-                    subtitle:
-                        Text('${r['statut'] ?? ''} · ${r['priorite'] ?? ''}'),
+                    subtitle: Text.rich(TextSpan(children: [
+                      TextSpan(
+                        text: _statutLabel(statut),
+                        style: TextStyle(color: _statutColor(statut), fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(text: ' · ${_prioriteLabel(r['priorite']?.toString() ?? '')}'),
+                    ])),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
                       await Navigator.of(context).push(
@@ -221,5 +227,48 @@ class ReclamationDetailScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+String _statutLabel(String statut) {
+  switch (statut) {
+    case 'OUVERTE':
+      return 'Ouverte';
+    case 'EN_COURS':
+      return 'En cours';
+    case 'RESOLUE':
+      return 'Résolue';
+    case 'CLOTUREE':
+      return 'Clôturée';
+    default:
+      return statut;
+  }
+}
+
+String _prioriteLabel(String priorite) {
+  switch (priorite) {
+    case 'BASSE':
+      return 'Basse';
+    case 'NORMALE':
+      return 'Normale';
+    case 'HAUTE':
+      return 'Haute';
+    case 'URGENTE':
+      return 'Urgente';
+    default:
+      return priorite;
+  }
+}
+
+Color _statutColor(String statut) {
+  switch (statut) {
+    case 'OUVERTE':
+      return const Color(0xFFD12323);
+    case 'EN_COURS':
+      return const Color(0xFFD97808);
+    case 'RESOLUE':
+      return const Color(0xFF1F8A3B);
+    default:
+      return const Color(0xFF5C6770);
   }
 }

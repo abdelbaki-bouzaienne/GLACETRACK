@@ -144,6 +144,9 @@ class ApiClient {
   Future<List<Map<String, dynamic>>> listClients() =>
       _getList('/api/revendeurs-detailles');
 
+  Future<List<Map<String, dynamic>>> listClientsArbre() =>
+      _getList('/api/revendeurs-detailles/arbre');
+
   Future<List<Map<String, dynamic>>> listAffectations() =>
       _getList('/api/affectations');
 
