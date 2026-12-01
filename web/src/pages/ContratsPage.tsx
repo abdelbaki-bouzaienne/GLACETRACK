@@ -374,7 +374,7 @@ export function ContratsPage() {
                       <button type="button" className="btn-link" onClick={() => onPdf(r)}>
                         PDF
                       </button>
-                      <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                      <button type="button" className="btn-link ico-edit" onClick={() => openEdit(r)}>
                         Modifier
                       </button>
                       <button

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/entity_mark.dart';
+
 const pdvTypes = [
   ('EPICERIE', 'Épicerie'),
   ('SUPERETTE', 'Superette'),
@@ -177,15 +179,24 @@ class SaveBar extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton(
+        FilledButton.icon(
           onPressed: busy ? null : onSave,
-          child: Text(busy ? 'Enregistrement…' : label),
+          style: label == 'Créer'
+              ? FilledButton.styleFrom(
+                  backgroundColor: EntityMark.add,
+                  foregroundColor: Colors.white,
+                )
+              : null,
+          icon: Icon(label == 'Créer' ? Icons.add : Icons.edit_outlined),
+          label: Text(busy ? 'Enregistrement…' : label),
         ),
         if (onDelete != null) ...[
           const SizedBox(height: 8),
-          OutlinedButton(
+          OutlinedButton.icon(
             onPressed: busy ? null : onDelete,
-            child: const Text('Désactiver / supprimer'),
+            style: OutlinedButton.styleFrom(foregroundColor: EntityMark.delete),
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Désactiver / supprimer'),
           ),
         ],
       ],

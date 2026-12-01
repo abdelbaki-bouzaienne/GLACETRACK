@@ -116,7 +116,7 @@ export function scopeHint(profil: string): string {
 }
 
 /** Matrice navigation métier — pages visibles par rôle */
-export type NavItem = { to: string; label: string; end?: boolean };
+export type NavItem = { to: string; label: string; end?: boolean; icon: string };
 export type NavGroup = { label: string; items: NavItem[] };
 export type NavEntry = NavItem | NavGroup;
 
@@ -130,22 +130,22 @@ export function flattenNav(entries: NavEntry[]): NavItem[] {
 
 export function navForRole(profil: string): NavEntry[] {
   const all: Record<string, NavItem> = {
-    dash: { to: "/", label: "Dashboard", end: true },
-    carte: { to: "/carte", label: "Carte" },
-    clients: { to: "/clients", label: "Clients" },
-    pdv: { to: "/points-vente", label: "Points de vente" },
-    frigos: { to: "/frigos", label: "Frigos" },
-    aff: { to: "/affectations", label: "Affectations" },
-    rec: { to: "/reclamations", label: "Réclamations" },
-    gros: { to: "/revendeurs-gros", label: "Revendeurs gros" },
-    tech: { to: "/techniciens", label: "Techniciens" },
-    interv: { to: "/interventions", label: "Interventions" },
-    audits: { to: "/audits", label: "Audits" },
-    contrats: { to: "/contrats", label: "Contrats" },
-    users: { to: "/utilisateurs", label: "Utilisateurs" },
-    refs: { to: "/referentiels", label: "Référentiels" },
-    config: { to: "/config", label: "Configuration" },
-    profil: { to: "/profil", label: "Mon profil" },
+    dash: { to: "/", label: "Dashboard", end: true, icon: "dash" },
+    carte: { to: "/carte", label: "Carte", icon: "carte" },
+    clients: { to: "/clients", label: "Clients", icon: "clients" },
+    pdv: { to: "/points-vente", label: "Points de vente", icon: "pdv" },
+    frigos: { to: "/frigos", label: "Frigos", icon: "frigos" },
+    aff: { to: "/affectations", label: "Affectations", icon: "aff" },
+    rec: { to: "/reclamations", label: "Réclamations", icon: "rec" },
+    gros: { to: "/revendeurs-gros", label: "Revendeurs gros", icon: "gros" },
+    tech: { to: "/techniciens", label: "Techniciens", icon: "tech" },
+    interv: { to: "/interventions", label: "Interventions", icon: "interv" },
+    audits: { to: "/audits", label: "Audits", icon: "audits" },
+    contrats: { to: "/contrats", label: "Contrats", icon: "contrats" },
+    users: { to: "/utilisateurs", label: "Utilisateurs", icon: "users" },
+    refs: { to: "/referentiels", label: "Référentiels", icon: "refs" },
+    config: { to: "/config", label: "Configuration", icon: "config" },
+    profil: { to: "/profil", label: "Mon profil", icon: "profil" },
   };
 
   const reseau: NavGroup = {

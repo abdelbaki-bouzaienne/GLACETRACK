@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { login } from "../api";
+import { BrandMark } from "../icons";
 import { useSession } from "../session";
 
 export function LoginPage() {
@@ -29,11 +30,9 @@ export function LoginPage() {
   return (
     <div className="login-shell">
       <form className="login-card glass" onSubmit={onSubmit}>
-        <p className="eyebrow">Réseau glacier Tunisie</p>
-        <h1 className="brand">GLACETRACK</h1>
-        <p>
-          Tableau de bord et gestion du parc — navigation filtrée selon votre rôle métier.
-        </p>
+        <h1 className="sr-only">GLACETRACK</h1>
+        <BrandMark />
+        <p>Suivre le parc, gérer le réseau, optimiser les interventions.</p>
         {error && <div className="error">{error}</div>}
         <label htmlFor="id">Identifiant</label>
         <input

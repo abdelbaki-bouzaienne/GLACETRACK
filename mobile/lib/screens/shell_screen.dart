@@ -21,6 +21,7 @@ import 'login_screen.dart';
 import 'pdv_form_screen.dart';
 import 'qr_lookup_screen.dart';
 import 'reclamations_screen.dart';
+import '../widgets/entity_mark.dart';
 
 class ShellScreen extends StatefulWidget {
   const ShellScreen({
@@ -577,6 +578,20 @@ class _ShellScreenState extends State<ShellScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    const Text(
+                      'GLACETRACK',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                    ),
+                    const Text(
+                      'SUIVRE · GÉRER · OPTIMISER',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                        color: EntityMark.blue,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     Text(
                       u?.displayName ?? 'Non connecté',
                       style: Theme.of(context).textTheme.titleMedium,
@@ -596,7 +611,11 @@ class _ShellScreenState extends State<ShellScreen> {
                   children: [
                     for (var i = 0; i < tabs.length; i++)
                       ListTile(
-                        leading: Icon(tabs[i].icon),
+                        leading: EntityMark(
+                          icon: tabs[i].icon,
+                          selected: i == safeIndex,
+                          size: 40,
+                        ),
                         title: Text(tabs[i].label),
                         selected: i == safeIndex,
                         onTap: () => _go(i),
@@ -604,13 +623,13 @@ class _ShellScreenState extends State<ShellScreen> {
                     if (extras.isNotEmpty) const Divider(),
                     for (final extra in extras)
                       ListTile(
-                        leading: Icon(extra.icon),
+                        leading: EntityMark(icon: extra.icon, size: 40),
                         title: Text(extra.label),
                         onTap: () => _openExtra(extra),
                       ),
                     const Divider(),
                     ListTile(
-                      leading: const Icon(Icons.cloud_sync_outlined),
+                      leading: const EntityMark(icon: Icons.cloud_sync_outlined, size: 40),
                       title: const Text('Synchronisation'),
                       subtitle: Text(
                         _pending + _pendingPhotos == 0
@@ -638,7 +657,11 @@ class _ShellScreenState extends State<ShellScreen> {
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: [
           for (final t in tabs)
-            NavigationDestination(icon: Icon(t.icon), label: t.label),
+            NavigationDestination(
+              icon: EntityMark(icon: t.icon, size: 32),
+              selectedIcon: EntityMark(icon: t.icon, selected: true, size: 32),
+              label: t.label,
+            ),
         ],
       ),
     );

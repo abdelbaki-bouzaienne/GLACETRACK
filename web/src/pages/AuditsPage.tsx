@@ -356,7 +356,7 @@ export function AuditsPage() {
                           {r.statut === "TERMINE" ? "Voir résultats" : "Réaliser"}
                         </button>
                       )}
-                      <button type="button" className="btn-link" onClick={() => openEdit(r)}>
+                      <button type="button" className="btn-link ico-edit" onClick={() => openEdit(r)}>
                         Modifier
                       </button>
                       {canPlan && r.statut === "PLANIFIE" && (

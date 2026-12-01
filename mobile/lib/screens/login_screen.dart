@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/client.dart';
 import '../db/local_store.dart';
 import '../sync/sync_engine.dart';
+import '../widgets/entity_mark.dart';
 import 'shell_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -59,16 +60,24 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 48),
+              const EntityMark(icon: Icons.place, size: 56),
+              const SizedBox(height: 16),
               Text(
                 'GLACETRACK',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF0A4F59),
+                      fontWeight: FontWeight.w800,
+                      color: EntityMark.blue,
                     ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               const Text(
-                'Terrain offline — technicien, auditeur, détaillant',
+                'SUIVRE · GÉRER · OPTIMISER',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: EntityMark.blue,
+                ),
               ),
               const SizedBox(height: 32),
               TextField(

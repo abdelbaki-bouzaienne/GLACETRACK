@@ -6,6 +6,7 @@ import 'db/local_store.dart';
 import 'screens/login_screen.dart';
 import 'screens/shell_screen.dart';
 import 'sync/sync_engine.dart';
+import 'widgets/entity_mark.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,12 +42,16 @@ class GlaceTrackApp extends StatelessWidget {
       title: 'GLACETRACK',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0F6E7C),
+          seedColor: EntityMark.blue,
           brightness: Brightness.light,
         ),
         useMaterial3: true,
         appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
         cardTheme: const CardThemeData(elevation: 0),
+        floatingActionButtonTheme: const FloatingActionButtonThemeData(
+          backgroundColor: EntityMark.add,
+          foregroundColor: Colors.white,
+        ),
       ),
       home: token == null || token.isEmpty
           ? LoginScreen(api: api, prefs: prefs)

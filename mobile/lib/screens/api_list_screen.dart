@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/entity_mark.dart';
+
 /// Liste branchée sur l'API, avec création et ouverture si le rôle peut écrire.
 class ApiListScreen extends StatefulWidget {
   const ApiListScreen({
@@ -80,7 +82,7 @@ class _ApiListScreenState extends State<ApiListScreen> {
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                   child: TextField(
                     decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
+                      prefixIcon: const Icon(Icons.search, color: EntityMark.blue),
                       hintText: 'Rechercher',
                       border: OutlineInputBorder(),
                       isDense: true,
@@ -107,7 +109,7 @@ class _ApiListScreenState extends State<ApiListScreen> {
                             itemBuilder: (context, i) {
                               final row = shown[i];
                               return ListTile(
-                                leading: Icon(widget.icon),
+                                leading: EntityMark(icon: widget.icon, size: 40),
                                 title: Text(widget.titleOf(row)),
                                 subtitle: Text(widget.subtitleOf(row)),
                                 trailing: widget.onOpen == null

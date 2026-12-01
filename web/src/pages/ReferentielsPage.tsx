@@ -467,7 +467,7 @@ export function ReferentielsPage() {
                   <td className="mono">{r.code}</td>
                   <td>{r.nom}</td>
                   <td className="row-actions">
-                    <button type="button" className="btn-link" onClick={() => openEditGouv(r)}>
+                    <button type="button" className="btn-link ico-edit" onClick={() => openEditGouv(r)}>
                       Modifier
                     </button>
                     <button
@@ -501,7 +501,7 @@ export function ReferentielsPage() {
                   <td>{r.nom}</td>
                   <td>{gouvNom(r.gouvernorat_id)}</td>
                   <td className="row-actions">
-                    <button type="button" className="btn-link" onClick={() => openEditDel(r)}>
+                    <button type="button" className="btn-link ico-edit" onClick={() => openEditDel(r)}>
                       Modifier
                     </button>
                     <button
@@ -539,7 +539,7 @@ export function ReferentielsPage() {
                   <td className="row-actions">
                     <button
                       type="button"
-                      className="btn-link"
+                      className="btn-link ico-edit"
                       onClick={() => openEditVille(r)}
                     >
                       Modifier
@@ -577,7 +577,7 @@ export function ReferentielsPage() {
                   <td className="muted">{r.description ?? "—"}</td>
                   <td>{r.actif === false ? "Non" : "Oui"}</td>
                   <td className="row-actions">
-                    <button type="button" className="btn-link" onClick={() => openEditZone(r)}>
+                    <button type="button" className="btn-link ico-edit" onClick={() => openEditZone(r)}>
                       Modifier
                     </button>
                     <button

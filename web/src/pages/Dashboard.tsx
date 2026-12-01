@@ -12,12 +12,14 @@ import {
   fetchReclamations,
   fetchUtilisateurs,
 } from "../api";
-import { profilLabel } from "../auth";
+import { flattenNav, navForRole, profilLabel } from "../auth";
+import { EntityIcon } from "../icons";
 import { useSession } from "../session";
 
 export function DashboardPage() {
   const {
     token,
+    user,
     role,
     estAdmin,
     estResponsable,
@@ -164,6 +166,19 @@ export function DashboardPage() {
           </Link>
         )}
       </header>
+
+      {user && (
+        <nav className="entity-board" aria-label="Entités">
+          {flattenNav(navForRole(user.profil))
+            .filter((item) => item.to !== "/" && item.to !== "/profil")
+            .map((item) => (
+              <Link key={item.to} to={item.to} className="entity-card">
+                <EntityIcon name={item.icon} />
+                <span>{item.label}</span>
+              </Link>
+            ))}
+        </nav>
+      )}
 
       {error && <div className="error banner">{error}</div>}
 
