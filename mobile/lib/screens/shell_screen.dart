@@ -7,6 +7,7 @@ import '../api/client.dart';
 import '../db/local_store.dart';
 import '../models/session_user.dart';
 import '../navigation/role_nav.dart';
+import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
@@ -136,7 +137,10 @@ class _ShellScreenState extends State<ShellScreen> {
     final u = _user;
     if (u != null && (u.estGros || u.estSociete || u.estDetaille)) {
       try {
-        final rows = await widget.api.listReclamations();
+        final rows = await remoteOrLocal(
+          remote: widget.api.listReclamations,
+          local: widget.store.listReclamations,
+        );
         if (!mounted) return;
         setState(() => _reclamationsOuvertes = reclamationsATraiter(rows));
       } catch (_) {}
@@ -153,7 +157,11 @@ class _ShellScreenState extends State<ShellScreen> {
       await _refreshPending();
       setState(() => _syncStatus = 'Synchronisé');
     } catch (e) {
-      setState(() => _syncStatus = 'Erreur : $e');
+      setState(() {
+        _syncStatus = isOfflineError(e)
+            ? 'Hors ligne — sync impossible pour le moment'
+            : 'Erreur : $e';
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -196,6 +204,7 @@ class _ShellScreenState extends State<ShellScreen> {
     final u = _user;
     return DashboardScreen(
       api: widget.api,
+      store: widget.store,
       user: u,
       onOpenCarte: () => _openNavId('carte'),
       onOpenArbre: u != null && (u.estGros || u.estResponsableSociete)
@@ -221,6 +230,7 @@ class _ShellScreenState extends State<ShellScreen> {
     final title = u == null ? null : '${u.displayName} — réseau';
     return ArbreScreen(
       api: widget.api,
+      store: widget.store,
       bannerTitle: title,
       onItineraire: _ouvrirItineraire,
     );
@@ -250,7 +260,20 @@ class _ShellScreenState extends State<ShellScreen> {
     final write = _user?.canWriteReseau == true;
     return ApiListScreen(
       icon: Icons.storefront_outlined,
-      load: widget.api.listClients,
+      load: () => remoteOrLocal(
+        remote: widget.api.listClients,
+        local: () async {
+          final tree = await widget.store.listClientsArbreLocal();
+          return [
+            for (final c in tree)
+              {
+                ...c,
+                'nb_pdv': c['nb_pdv'],
+                'nb_frigos': c['nb_frigos'],
+              },
+          ];
+        },
+      ),
       addLabel: 'Client',
       onAdd: write
           ? () async {
@@ -282,7 +305,10 @@ class _ShellScreenState extends State<ShellScreen> {
     final write = _user?.canWriteReseau == true;
     return ApiListScreen(
       icon: Icons.place_outlined,
-      load: widget.api.listPointsVente,
+      load: () => remoteOrLocal(
+        remote: widget.api.listPointsVente,
+        local: widget.store.listPointsVente,
+      ),
       addLabel: 'Point de vente',
       onAdd: write
           ? () async {
@@ -320,7 +346,11 @@ class _ShellScreenState extends State<ShellScreen> {
   Widget _buildAffectations() {
     final u = _user;
     if (u == null) return const SizedBox.shrink();
-    return AffectationsScreen(api: widget.api, user: u);
+    return AffectationsScreen(
+      api: widget.api,
+      store: widget.store,
+      user: u,
+    );
   }
 
   Widget _buildReclamationsLive() {
@@ -389,7 +419,7 @@ class _ShellScreenState extends State<ShellScreen> {
     if (u != null && u.canWriteParc) {
       return ApiListScreen(
         icon: Icons.kitchen_outlined,
-        load: () => _frigosVisibles(widget.api),
+        load: () => _frigosVisibles(widget.api, widget.store),
         addLabel: 'Conservateur',
         onAdd: () async {
           await Navigator.of(context).push<bool>(
@@ -469,7 +499,10 @@ class _ShellScreenState extends State<ShellScreen> {
 
   Widget _buildInterventions() {
     if (_user?.canWriteSociete == true) {
-      return InterventionsGestionScreen(api: widget.api);
+      return InterventionsGestionScreen(
+        api: widget.api,
+        store: widget.store,
+      );
     }
     final uid = _user?.estTechnicien == true ? _user!.id : null;
     return FutureBuilder<List<Map<String, dynamic>>>(
@@ -512,7 +545,10 @@ class _ShellScreenState extends State<ShellScreen> {
 
   Widget _buildAudits() {
     if (_user?.canPlanAudit == true && _user?.estAuditeur != true) {
-      return AuditsGestionScreen(api: widget.api);
+      return AuditsGestionScreen(
+        api: widget.api,
+        store: widget.store,
+      );
     }
     final uid = _user?.estAuditeur == true ? _user!.id : null;
     return FutureBuilder<List<Map<String, dynamic>>>(
@@ -570,7 +606,10 @@ class _ShellScreenState extends State<ShellScreen> {
   Widget _buildGros() {
     return ApiListScreen(
       icon: Icons.apartment_outlined,
-      load: widget.api.listRevendeursGros,
+      load: () => remoteOrLocal(
+        remote: widget.api.listRevendeursGros,
+        local: widget.store.listRevendeursGrosLocal,
+      ),
       titleOf: (r) => r['raison_sociale']?.toString() ?? '',
       subtitleOf: (r) =>
           '${r['code'] ?? ''} · ${r['nb_clients'] ?? 0} clients · ${r['nb_frigos'] ?? 0} conservateurs',
@@ -582,10 +621,19 @@ class _ShellScreenState extends State<ShellScreen> {
     return ApiListScreen(
       icon: Icons.engineering_outlined,
       load: () async {
-        final users = await widget.api.listUtilisateurs();
-        return users
-            .where((u) => u['profil']?.toString() == 'TECHNICIEN')
-            .toList();
+        try {
+          final users = await widget.api.listUtilisateurs();
+          return users
+              .where((u) => u['profil']?.toString() == 'TECHNICIEN')
+              .toList();
+        } catch (e) {
+          if (isOfflineError(e)) {
+            throw OfflineException(
+              'Hors ligne — liste techniciens non mise en cache. Synchronisez en ligne.',
+            );
+          }
+          rethrow;
+        }
       },
       titleOf: (r) =>
           r['nom_complet']?.toString() ?? r['identifiant']?.toString() ?? '',
@@ -598,7 +646,18 @@ class _ShellScreenState extends State<ShellScreen> {
   Widget _buildUtilisateurs() {
     return ApiListScreen(
       icon: Icons.manage_accounts_outlined,
-      load: widget.api.listUtilisateurs,
+      load: () async {
+        try {
+          return await widget.api.listUtilisateurs();
+        } catch (e) {
+          if (isOfflineError(e)) {
+            throw OfflineException(
+              'Hors ligne — utilisateurs non mis en cache. Synchronisez en ligne.',
+            );
+          }
+          rethrow;
+        }
+      },
       titleOf: (r) =>
           r['nom_complet']?.toString() ?? r['identifiant']?.toString() ?? '',
       subtitleOf: (r) =>
@@ -811,9 +870,11 @@ class _ShellScreenState extends State<ShellScreen> {
 }
 
 /// Même ensemble que l'arbre : la liste API, complétée par les frigos
-/// déjà visibles sous chaque point de vente. Si la liste échoue, l'arbre
-/// reste affiché.
-Future<List<Map<String, dynamic>>> _frigosVisibles(ApiClient api) async {
+/// déjà visibles sous chaque point de vente. Hors ligne : cache SQLite.
+Future<List<Map<String, dynamic>>> _frigosVisibles(
+  ApiClient api,
+  LocalStore store,
+) async {
   Object? apiError;
   var apiRows = <Map<String, dynamic>>[];
   try {
@@ -823,7 +884,10 @@ Future<List<Map<String, dynamic>>> _frigosVisibles(ApiClient api) async {
   }
   final fromTree = <Map<String, dynamic>>[];
   try {
-    final clients = await api.listClientsArbre();
+    final clients = await remoteOrLocal(
+      remote: api.listClientsArbre,
+      local: store.listClientsArbreLocal,
+    );
     for (final client in clients) {
       final pdvs = client['points_vente'];
       if (pdvs is! List) continue;
@@ -854,7 +918,18 @@ Future<List<Map<String, dynamic>>> _frigosVisibles(ApiClient api) async {
     });
     byId[id] = merged;
   }
-  if (byId.isEmpty && apiError != null) throw apiError;
+  if (byId.isEmpty) {
+    final local = await store.listRefrigerateurs();
+    for (final row in local) {
+      final id = row['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      byId[id] = row;
+    }
+  }
+  if (byId.isEmpty && apiError != null) {
+    if (isOfflineError(apiError)) throw OfflineException(apiError);
+    throw apiError;
+  }
   final out = byId.values.toList()
     ..sort(
       (a, b) => (a['numero_serie'] ?? '')

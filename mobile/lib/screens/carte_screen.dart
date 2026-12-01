@@ -7,6 +7,7 @@ import '../api/client.dart';
 import '../carte/carte_points.dart';
 import '../carte/osrm.dart';
 import '../db/local_store.dart';
+import '../net/offline.dart';
 import '../widgets/appeler.dart';
 import '../widgets/pdv_pin.dart';
 
@@ -173,9 +174,12 @@ class _CarteScreenState extends State<CarteScreen> {
           if (p['lat'] is num && p['lon'] is num) _fromApi(p),
       ];
     } catch (e) {
-      error = '$e';
       rows = await widget.store.listCartePoints();
-      if (rows.isNotEmpty) error = null;
+      if (rows.isEmpty) {
+        error = isOfflineError(e)
+            ? 'Hors ligne — aucun point local. Synchronisez une fois en ligne.'
+            : '$e';
+      }
     }
     if (!mounted) return;
     setState(() {

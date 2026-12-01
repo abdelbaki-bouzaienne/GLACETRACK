@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/client.dart';
 import '../db/local_store.dart';
 import '../login_memory.dart';
+import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
@@ -62,6 +63,32 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
+  bool _peutOuvrirHorsLigne(String id, String pw) {
+    final known = passwordFor(widget.prefs, id);
+    if (known == null || known != pw) return false;
+    final token = widget.prefs.getString('access_token');
+    final user = widget.prefs.getString('utilisateur');
+    return token != null &&
+        token.isNotEmpty &&
+        user != null &&
+        user.isNotEmpty;
+  }
+
+  void _ouvrirShell() {
+    final store = LocalStore();
+    final sync = SyncEngine(api: widget.api, store: store, prefs: widget.prefs);
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ShellScreen(
+          api: widget.api,
+          store: store,
+          sync: sync,
+          prefs: widget.prefs,
+        ),
+      ),
+    );
+  }
+
   Future<void> _submit() async {
     setState(() {
       _loading = true;
@@ -69,26 +96,33 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       final id = _idCtrl.text.trim();
-      await widget.api.login(id, _pwCtrl.text);
+      final pw = _pwCtrl.text;
+      try {
+        await widget.api.login(id, pw);
+      } catch (e) {
+        if (isOfflineError(e) && _peutOuvrirHorsLigne(id, pw)) {
+          if (_memoriser) {
+            await rememberLogin(widget.prefs, id, pw);
+            _historique = listIdentifiants(widget.prefs);
+          }
+          if (!mounted) return;
+          _ouvrirShell();
+          return;
+        }
+        rethrow;
+      }
       if (_memoriser) {
-        await rememberLogin(widget.prefs, id, _pwCtrl.text);
+        await rememberLogin(widget.prefs, id, pw);
         _historique = listIdentifiants(widget.prefs);
       }
       if (!mounted) return;
-      final store = LocalStore();
-      final sync = SyncEngine(api: widget.api, store: store, prefs: widget.prefs);
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => ShellScreen(
-            api: widget.api,
-            store: store,
-            sync: sync,
-            prefs: widget.prefs,
-          ),
-        ),
-      );
+      _ouvrirShell();
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() {
+        _error = isOfflineError(e)
+            ? 'Hors ligne — reconnectez-vous une fois en ligne, ou utilisez un compte déjà synchronisé sur cet appareil.'
+            : e.toString();
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }

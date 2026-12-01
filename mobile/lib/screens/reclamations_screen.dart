@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/client.dart';
 import '../gestion/fields.dart';
 import '../models/session_user.dart';
+import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/existing_photos.dart';
 import 'reclamation_form_screen.dart';
@@ -26,13 +27,18 @@ class ReclamationsScreen extends StatefulWidget {
 class _ReclamationsScreenState extends State<ReclamationsScreen> {
   late Future<List<Map<String, dynamic>>> _future;
 
+  Future<List<Map<String, dynamic>>> _load() => remoteOrLocal(
+        remote: widget.api.listReclamations,
+        local: widget.sync.store.listReclamations,
+      );
+
   @override
   void initState() {
     super.initState();
-    _future = widget.api.listReclamations();
+    _future = _load();
   }
 
-  void _reload() => setState(() => _future = widget.api.listReclamations());
+  void _reload() => setState(() => _future = _load());
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +49,19 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
         if (snap.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (snap.hasError) return Center(child: Text('${snap.error}'));
+        if (snap.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                isOfflineError(snap.error!)
+                    ? 'Hors ligne — aucune réclamation locale. Synchronisez d’abord.'
+                    : '${snap.error}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
         final rows = snap.data ?? [];
         return Stack(
           children: [

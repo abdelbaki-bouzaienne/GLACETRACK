@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../net/offline.dart';
+
 class ApiStatusException implements Exception {
   ApiStatusException(this.action, this.statusCode, [this.body = '']);
 
@@ -46,28 +48,30 @@ class ApiClient {
 
   Future<Map<String, dynamic>> login(
       String identifiant, String motDePasse) async {
-    final r = await http.post(
-      Uri.parse('$baseUrl/api/auth/login'),
-      headers: {'Content-Type': 'application/json'},
-      body:
-          jsonEncode({'identifiant': identifiant, 'mot_de_passe': motDePasse}),
-    );
-    if (r.statusCode != 200) {
-      throw Exception('Identifiants invalides (${r.statusCode})');
-    }
-    final data = jsonDecode(r.body) as Map<String, dynamic>;
-    final next = data['utilisateur'];
-    final nextId = next is Map ? next['id']?.toString() : null;
-    final previousId = _storedUserId();
-    if (previousId != null && nextId != null && previousId != nextId) {
-      await prefs.remove('appareil_id');
-      await prefs.remove('appareil_code');
-      await prefs.remove('sync_cursor');
-      await prefs.remove('pull_generation');
-    }
-    await prefs.setString('access_token', data['access_token'] as String);
-    await prefs.setString('utilisateur', jsonEncode(data['utilisateur']));
-    return data;
+    return guardNetwork(() async {
+      final r = await http.post(
+        Uri.parse('$baseUrl/api/auth/login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(
+            {'identifiant': identifiant, 'mot_de_passe': motDePasse}),
+      );
+      if (r.statusCode != 200) {
+        throw Exception('Identifiants invalides (${r.statusCode})');
+      }
+      final data = jsonDecode(r.body) as Map<String, dynamic>;
+      final next = data['utilisateur'];
+      final nextId = next is Map ? next['id']?.toString() : null;
+      final previousId = _storedUserId();
+      if (previousId != null && nextId != null && previousId != nextId) {
+        await prefs.remove('appareil_id');
+        await prefs.remove('appareil_code');
+        await prefs.remove('sync_cursor');
+        await prefs.remove('pull_generation');
+      }
+      await prefs.setString('access_token', data['access_token'] as String);
+      await prefs.setString('utilisateur', jsonEncode(data['utilisateur']));
+      return data;
+    });
   }
 
   String? _storedUserId() {
@@ -85,60 +89,67 @@ class ApiClient {
     required String plateforme,
     String? libelle,
   }) async {
-    final r = await http.post(
-      Uri.parse('$baseUrl/api/sync/appareils'),
-      headers: _headers,
-      body: jsonEncode({
-        'code': code,
-        'plateforme': plateforme,
-        'libelle': libelle ?? 'Mobile GLACETRACK',
-        'version_appli': '1.0.0',
-      }),
-    );
-    if (r.statusCode != 200 && r.statusCode != 201) {
-      // Appareil déjà enregistré : tenter la liste
-      final list = await http.get(
+    return guardNetwork(() async {
+      final r = await http.post(
         Uri.parse('$baseUrl/api/sync/appareils'),
         headers: _headers,
+        body: jsonEncode({
+          'code': code,
+          'plateforme': plateforme,
+          'libelle': libelle ?? 'Mobile GLACETRACK',
+          'version_appli': '1.0.0',
+        }),
       );
-      if (list.statusCode == 200) {
-        final items = jsonDecode(list.body) as List<dynamic>;
-        for (final a in items) {
-          final m = a as Map<String, dynamic>;
-          if ((m['code'] as String?)?.toUpperCase() == code.toUpperCase()) {
-            return m;
+      if (r.statusCode != 200 && r.statusCode != 201) {
+        // Appareil déjà enregistré : tenter la liste
+        final list = await http.get(
+          Uri.parse('$baseUrl/api/sync/appareils'),
+          headers: _headers,
+        );
+        if (list.statusCode == 200) {
+          final items = jsonDecode(list.body) as List<dynamic>;
+          for (final a in items) {
+            final m = a as Map<String, dynamic>;
+            if ((m['code'] as String?)?.toUpperCase() == code.toUpperCase()) {
+              return m;
+            }
           }
         }
+        throw ApiStatusException(
+            'Enregistrement appareil', r.statusCode, r.body);
       }
-      throw ApiStatusException('Enregistrement appareil', r.statusCode, r.body);
-    }
-    return jsonDecode(r.body) as Map<String, dynamic>;
+      return jsonDecode(r.body) as Map<String, dynamic>;
+    });
   }
 
   Future<Map<String, dynamic>> syncPull(
       {String? since, String? appareilId}) async {
-    final params = <String, String>{};
-    if (since != null) params['since'] = since;
-    if (appareilId != null) params['appareil_id'] = appareilId;
-    final uri =
-        Uri.parse('$baseUrl/api/sync/pull').replace(queryParameters: params);
-    final r = await http.get(uri, headers: _headers);
-    if (r.statusCode != 200) {
-      throw ApiStatusException('Pull', r.statusCode, r.body);
-    }
-    return jsonDecode(r.body) as Map<String, dynamic>;
+    return guardNetwork(() async {
+      final params = <String, String>{};
+      if (since != null) params['since'] = since;
+      if (appareilId != null) params['appareil_id'] = appareilId;
+      final uri =
+          Uri.parse('$baseUrl/api/sync/pull').replace(queryParameters: params);
+      final r = await http.get(uri, headers: _headers);
+      if (r.statusCode != 200) {
+        throw ApiStatusException('Pull', r.statusCode, r.body);
+      }
+      return jsonDecode(r.body) as Map<String, dynamic>;
+    });
   }
 
   Future<Map<String, dynamic>> syncPush(Map<String, dynamic> body) async {
-    final r = await http.post(
-      Uri.parse('$baseUrl/api/sync/push'),
-      headers: _headers,
-      body: jsonEncode(body),
-    );
-    if (r.statusCode != 200) {
-      throw ApiStatusException('Push', r.statusCode, r.body);
-    }
-    return jsonDecode(r.body) as Map<String, dynamic>;
+    return guardNetwork(() async {
+      final r = await http.post(
+        Uri.parse('$baseUrl/api/sync/push'),
+        headers: _headers,
+        body: jsonEncode(body),
+      );
+      if (r.statusCode != 200) {
+        throw ApiStatusException('Push', r.statusCode, r.body);
+      }
+      return jsonDecode(r.body) as Map<String, dynamic>;
+    });
   }
 
   Future<Map<String, dynamic>> uploadPhoto({
@@ -181,16 +192,18 @@ class ApiClient {
   }
 
   Future<List<Map<String, dynamic>>> _getList(String path) async {
-    final r = await http.get(Uri.parse('$baseUrl$path'), headers: _headers);
-    if (r.statusCode != 200) {
-      throw Exception('$path (${r.statusCode}) ${r.body}');
-    }
-    final data = jsonDecode(r.body);
-    if (data is! List) return [];
-    return [
-      for (final item in data)
-        if (item is Map) Map<String, dynamic>.from(item),
-    ];
+    return guardNetwork(() async {
+      final r = await http.get(Uri.parse('$baseUrl$path'), headers: _headers);
+      if (r.statusCode != 200) {
+        throw Exception('$path (${r.statusCode}) ${r.body}');
+      }
+      final data = jsonDecode(r.body);
+      if (data is! List) return [];
+      return [
+        for (final item in data)
+          if (item is Map) Map<String, dynamic>.from(item),
+      ];
+    });
   }
 
   Future<List<Map<String, dynamic>>> cartePointsVente() =>

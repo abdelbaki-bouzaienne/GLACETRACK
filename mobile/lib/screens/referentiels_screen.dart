@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../net/offline.dart';
 
 class ReferentielsScreen extends StatefulWidget {
   const ReferentielsScreen({super.key, required this.api});
@@ -35,7 +36,17 @@ class _ReferentielsScreenState extends State<ReferentielsScreen> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return Center(child: Text('Erreur : ${snap.error}'));
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                isOfflineError(snap.error!)
+                    ? 'Hors ligne — référentiels non mis en cache. Synchronisez en ligne.'
+                    : 'Erreur : ${snap.error}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
         }
         final data = snap.data!;
         return ListView(

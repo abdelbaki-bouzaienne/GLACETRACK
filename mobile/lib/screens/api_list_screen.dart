@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../net/offline.dart';
 import '../widgets/appeler.dart';
 
 /// Liste branchée sur l'API, avec création et ouverture si le rôle peut écrire.
@@ -65,15 +66,21 @@ class _ApiListScreenState extends State<ApiListScreen> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
+          final offline = isOfflineError(snap.error!);
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.cloud_off, size: 40),
+                  Icon(offline ? Icons.cloud_off : Icons.error_outline, size: 40),
                   const SizedBox(height: 12),
-                  Text('${snap.error}', textAlign: TextAlign.center),
+                  Text(
+                    offline
+                        ? 'Hors ligne — aucune donnée locale. Synchronisez une fois avec le réseau, puis réessayez.'
+                        : '${snap.error}',
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 12),
                   FilledButton(
                       onPressed: _reload, child: const Text('Réessayer')),

@@ -1,13 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../db/local_store.dart';
 import '../gestion/fields.dart';
 import '../models/session_user.dart';
+import '../net/offline.dart';
 
 class AffectationsScreen extends StatefulWidget {
-  const AffectationsScreen({super.key, required this.api, required this.user});
+  const AffectationsScreen({
+    super.key,
+    required this.api,
+    required this.store,
+    required this.user,
+  });
 
   final ApiClient api;
+  final LocalStore store;
   final SessionUser user;
 
   @override
@@ -24,9 +32,19 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
   }
 
   Future<_AffData> _load() async {
-    final aff = await widget.api.listAffectations();
-    final pdvs = await widget.api.listPointsVente();
-    final frigos = await widget.api.listRefrigerateurs();
+    final store = widget.store;
+    final aff = await remoteOrLocal(
+      remote: widget.api.listAffectations,
+      local: store.listAffectations,
+    );
+    final pdvs = await remoteOrLocal(
+      remote: widget.api.listPointsVente,
+      local: store.listPointsVente,
+    );
+    final frigos = await remoteOrLocal(
+      remote: widget.api.listRefrigerateurs,
+      local: store.listRefrigerateurs,
+    );
     return _AffData(aff, pdvs, frigos);
   }
 
@@ -156,7 +174,17 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return Center(child: Text('${snap.error}'));
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                isOfflineError(snap.error!)
+                    ? 'Hors ligne — aucune affectation locale. Synchronisez d’abord.'
+                    : '${snap.error}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
         }
         final data = snap.data!;
         final serie = {

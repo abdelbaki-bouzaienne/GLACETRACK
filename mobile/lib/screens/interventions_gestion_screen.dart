@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../db/local_store.dart';
 import '../gestion/fields.dart';
+import '../net/offline.dart';
 
 class InterventionsGestionScreen extends StatefulWidget {
-  const InterventionsGestionScreen({super.key, required this.api});
+  const InterventionsGestionScreen({
+    super.key,
+    required this.api,
+    required this.store,
+  });
 
   final ApiClient api;
+  final LocalStore store;
 
   @override
   State<InterventionsGestionScreen> createState() =>
@@ -24,12 +31,32 @@ class _InterventionsGestionScreenState
   }
 
   Future<_InterData> _load() async {
-    final rows = await widget.api.listInterventions();
-    final users = await widget.api.listUtilisateurs();
-    final affs = await widget.api.listAffectations();
-    final frigos = await widget.api.listRefrigerateurs();
-    final pdvs = await widget.api.listPointsVente();
-    final recs = await widget.api.listReclamations();
+    final rows = await remoteOrLocal(
+      remote: widget.api.listInterventions,
+      local: widget.store.listInterventions,
+    );
+    final affs = await remoteOrLocal(
+      remote: widget.api.listAffectations,
+      local: widget.store.listAffectations,
+    );
+    final frigos = await remoteOrLocal(
+      remote: widget.api.listRefrigerateurs,
+      local: widget.store.listRefrigerateurs,
+    );
+    final pdvs = await remoteOrLocal(
+      remote: widget.api.listPointsVente,
+      local: widget.store.listPointsVente,
+    );
+    final recs = await remoteOrLocal(
+      remote: widget.api.listReclamations,
+      local: widget.store.listReclamations,
+    );
+    List<Map<String, dynamic>> users = [];
+    try {
+      users = await widget.api.listUtilisateurs();
+    } catch (e) {
+      if (!isOfflineError(e)) rethrow;
+    }
     return _InterData(rows, users, affs, frigos, pdvs, recs);
   }
 
@@ -54,6 +81,17 @@ class _InterventionsGestionScreenState
 
   Future<void> _create(_InterData data) async {
     final techs = data.users.where((u) => u['profil'] == 'TECHNICIEN').toList();
+    if (techs.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Hors ligne — impossible de planifier sans techniciens. Synchronisez d’abord.',
+          ),
+        ),
+      );
+      return;
+    }
     String? affId;
     String? techId;
     String? recId;
@@ -161,8 +199,13 @@ class _InterventionsGestionScreenState
       _reload();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            isOfflineError(e)
+                ? 'Hors ligne — planification impossible pour le moment'
+                : '$e',
+          ),
+        ));
       }
     }
     date.dispose();
@@ -186,7 +229,19 @@ class _InterventionsGestionScreenState
         if (snap.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (snap.hasError) return Center(child: Text('${snap.error}'));
+        if (snap.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                isOfflineError(snap.error!)
+                    ? 'Hors ligne — aucune intervention locale. Synchronisez d’abord.'
+                    : '${snap.error}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
         final data = snap.data!;
         return Stack(
           children: [

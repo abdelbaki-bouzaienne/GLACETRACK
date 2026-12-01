@@ -353,9 +353,29 @@ class LocalStore {
         },
       );
 
+  /// Fusionne les colonnes indexées et le JSON métier pour l'UI hors ligne.
+  Map<String, dynamic> rowWithPayload(Map<String, dynamic> row) {
+    final out = <String, dynamic>{};
+    final raw = row['payload_json'];
+    if (raw is String && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) out.addAll(Map<String, dynamic>.from(decoded));
+      } catch (_) {}
+    }
+    row.forEach((key, value) {
+      if (key == 'payload_json') return;
+      if (value != null) out[key] = value;
+    });
+    return out;
+  }
+
+  List<Map<String, dynamic>> rowsWithPayload(List<Map<String, dynamic>> rows) =>
+      [for (final row in rows) rowWithPayload(row)];
+
   Future<List<Map<String, dynamic>>> listPointsVente() async {
     final d = await db;
-    return d.query('points_vente', orderBy: 'code');
+    return rowsWithPayload(await d.query('points_vente', orderBy: 'code'));
   }
 
   /// Mémorise lat/lon renvoyés par `/api/carte/points-vente` pour l'usage hors ligne.
@@ -469,76 +489,127 @@ class LocalStore {
 
   Future<List<Map<String, dynamic>>> listRefrigerateurs() async {
     final d = await db;
-    return d.query('refrigerateurs', orderBy: 'numero_serie');
+    return rowsWithPayload(
+        await d.query('refrigerateurs', orderBy: 'numero_serie'));
   }
 
   Future<List<Map<String, dynamic>>> listAffectations({String? statut}) async {
     final d = await db;
-    if (statut == null) return d.query('affectations');
-    return d.query('affectations', where: 'statut = ?', whereArgs: [statut]);
+    final rows = statut == null
+        ? await d.query('affectations')
+        : await d.query('affectations', where: 'statut = ?', whereArgs: [statut]);
+    return rowsWithPayload(rows);
   }
 
   Future<List<Map<String, dynamic>>> listReclamations() async {
     final d = await db;
-    return d.query('reclamations', orderBy: 'reference DESC');
+    return rowsWithPayload(
+        await d.query('reclamations', orderBy: 'reference DESC'));
   }
 
   Future<List<Map<String, dynamic>>> listInterventions({String? technicienId}) async {
     final d = await db;
-    if (technicienId == null) {
-      return d.query('interventions', orderBy: 'date_planifiee DESC');
-    }
-    return d.query(
-      'interventions',
-      where: 'technicien_id = ?',
-      whereArgs: [technicienId],
-      orderBy: 'date_planifiee DESC',
-    );
+    final rows = technicienId == null
+        ? await d.query('interventions', orderBy: 'date_planifiee DESC')
+        : await d.query(
+            'interventions',
+            where: 'technicien_id = ?',
+            whereArgs: [technicienId],
+            orderBy: 'date_planifiee DESC',
+          );
+    return rowsWithPayload(rows);
   }
 
   Future<Map<String, dynamic>?> getIntervention(String id) async {
     final d = await db;
     final rows = await d.query('interventions', where: 'id = ?', whereArgs: [id]);
-    return rows.isEmpty ? null : rows.first;
+    return rows.isEmpty ? null : rowWithPayload(rows.first);
   }
 
   Future<List<Map<String, dynamic>>> listAudits({String? auditeurId}) async {
     final d = await db;
-    if (auditeurId == null) {
-      return d.query('audits', orderBy: 'date_planifiee DESC');
-    }
-    return d.query(
-      'audits',
-      where: 'auditeur_id = ?',
-      whereArgs: [auditeurId],
-      orderBy: 'date_planifiee DESC',
-    );
+    final rows = auditeurId == null
+        ? await d.query('audits', orderBy: 'date_planifiee DESC')
+        : await d.query(
+            'audits',
+            where: 'auditeur_id = ?',
+            whereArgs: [auditeurId],
+            orderBy: 'date_planifiee DESC',
+          );
+    return rowsWithPayload(rows);
   }
 
   Future<Map<String, dynamic>?> getAudit(String id) async {
     final d = await db;
     final rows = await d.query('audits', where: 'id = ?', whereArgs: [id]);
-    return rows.isEmpty ? null : rows.first;
+    return rows.isEmpty ? null : rowWithPayload(rows.first);
   }
 
   Future<List<Map<String, dynamic>>> listCriteres(String modeleId) async {
     final d = await db;
-    return d.query(
+    return rowsWithPayload(await d.query(
       'criteres_audit',
       where: 'modele_id = ?',
       whereArgs: [modeleId],
       orderBy: 'ordre ASC',
-    );
+    ));
   }
 
   Future<List<Map<String, dynamic>>> listResultats(String auditId) async {
     final d = await db;
-    return d.query('resultats_audit', where: 'audit_id = ?', whereArgs: [auditId]);
+    return rowsWithPayload(await d.query(
+      'resultats_audit',
+      where: 'audit_id = ?',
+      whereArgs: [auditId],
+    ));
   }
 
   Future<List<Map<String, dynamic>>> listContrats() async {
     final d = await db;
-    return d.query('contrats', orderBy: 'reference');
+    return rowsWithPayload(await d.query('contrats', orderBy: 'reference'));
+  }
+
+  Future<List<Map<String, dynamic>>> listModelesAudit() async {
+    final d = await db;
+    return rowsWithPayload(await d.query('modeles_audit', orderBy: 'code'));
+  }
+
+  /// Approximation hors ligne depuis les PdV synchronisés.
+  Future<List<Map<String, dynamic>>> listRevendeursGrosLocal() async {
+    final pdvs = await listPointsVente();
+    final byId = <String, Map<String, dynamic>>{};
+    final clientsByGros = <String, Set<String>>{};
+    final frigosByGros = <String, int>{};
+    for (final pv in pdvs) {
+      final id = pv['revendeur_gros_id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      byId.putIfAbsent(id, () {
+        return {
+          'id': id,
+          'code': pv['revendeur_gros_code'] ?? id,
+          'raison_sociale':
+              pv['revendeur_gros_nom'] ?? 'Revendeur gros',
+          'telephone': pv['telephone'],
+          'nb_clients': 0,
+          'nb_frigos': 0,
+        };
+      });
+      final clientId = pv['revendeur_detaille_id']?.toString() ??
+          pv['client_id']?.toString();
+      if (clientId != null && clientId.isNotEmpty) {
+        clientsByGros.putIfAbsent(id, () => <String>{}).add(clientId);
+      }
+      final n = pv['nb_frigos'];
+      frigosByGros[id] =
+          (frigosByGros[id] ?? 0) + (n is num ? n.toInt() : 0);
+    }
+    for (final e in byId.entries) {
+      e.value['nb_clients'] = clientsByGros[e.key]?.length ?? 0;
+      e.value['nb_frigos'] = frigosByGros[e.key] ?? 0;
+    }
+    return byId.values.toList()
+      ..sort((a, b) =>
+          '${a['raison_sociale']}'.compareTo('${b['raison_sociale']}'));
   }
 
   Future<Map<String, dynamic>?> findFrigoByQr(String code) async {
@@ -549,7 +620,60 @@ class LocalStore {
       where: 'numero_serie = ? OR qr_payload = ? OR id = ?',
       whereArgs: [q, q, q],
     );
-    return rows.isEmpty ? null : rows.first;
+    return rows.isEmpty ? null : rowWithPayload(rows.first);
+  }
+
+  /// Arbre clients approximatif depuis le cache PdV / conservateurs (hors ligne).
+  Future<List<Map<String, dynamic>>> listClientsArbreLocal() async {
+    final pdvs = await listPointsVente();
+    final frigos = await listRefrigerateurs();
+    final affs = await listAffectations();
+    final frigoById = {for (final f in frigos) f['id']?.toString() ?? '': f};
+    final frigosByPdv = <String, List<Map<String, dynamic>>>{};
+    for (final a in affs) {
+      final pv = a['point_vente_id']?.toString() ?? '';
+      final fid = a['refrigerateur_id']?.toString() ?? '';
+      if (pv.isEmpty || fid.isEmpty) continue;
+      final f = frigoById[fid];
+      if (f != null) frigosByPdv.putIfAbsent(pv, () => []).add(f);
+    }
+    final byClient = <String, Map<String, dynamic>>{};
+    for (final pv in pdvs) {
+      final clientId = pv['revendeur_detaille_id']?.toString() ??
+          pv['client_id']?.toString() ??
+          'local';
+      final client = byClient.putIfAbsent(clientId, () {
+        return {
+          'id': clientId,
+          'code': pv['revendeur_detaille_code'] ?? pv['code'] ?? clientId,
+          'raison_sociale':
+              pv['revendeur_detaille_nom'] ?? pv['nom'] ?? 'Client local',
+          'points_vente': <Map<String, dynamic>>[],
+          'nb_pdv': 0,
+          'nb_frigos': 0,
+          'volume_total_litres': 0,
+        };
+      });
+      final list = (client['points_vente'] as List).cast<Map<String, dynamic>>();
+      final attached = frigosByPdv[pv['id']?.toString() ?? ''] ?? const [];
+      final litres = attached.fold<int>(
+        0,
+        (sum, f) => sum + (f['volume_litres'] is num ? (f['volume_litres'] as num).toInt() : 0),
+      );
+      list.add({
+        ...pv,
+        'frigos': attached,
+        'nb_frigos': attached.length,
+        'volume_total_litres': litres,
+      });
+      client['nb_pdv'] = list.length;
+      client['nb_frigos'] =
+          (client['nb_frigos'] as int) + attached.length;
+      client['volume_total_litres'] =
+          (client['volume_total_litres'] as int) + litres;
+    }
+    return byClient.values.toList()
+      ..sort((a, b) => '${a['raison_sociale']}'.compareTo('${b['raison_sociale']}'));
   }
 
   Future<void> enqueueMutation({

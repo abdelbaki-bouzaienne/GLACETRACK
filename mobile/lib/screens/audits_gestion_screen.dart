@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../db/local_store.dart';
 import '../gestion/fields.dart';
+import '../net/offline.dart';
 
 class AuditsGestionScreen extends StatefulWidget {
-  const AuditsGestionScreen({super.key, required this.api});
+  const AuditsGestionScreen({
+    super.key,
+    required this.api,
+    required this.store,
+  });
 
   final ApiClient api;
+  final LocalStore store;
 
   @override
   State<AuditsGestionScreen> createState() => _AuditsGestionScreenState();
@@ -22,10 +29,24 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
   }
 
   Future<_AuditRefs> _load() async {
-    final audits = await widget.api.listAudits();
-    final pdvs = await widget.api.listPointsVente();
-    final modeles = await widget.api.listModelesAudit();
-    final users = await widget.api.listUtilisateurs();
+    final audits = await remoteOrLocal(
+      remote: widget.api.listAudits,
+      local: widget.store.listAudits,
+    );
+    final pdvs = await remoteOrLocal(
+      remote: widget.api.listPointsVente,
+      local: widget.store.listPointsVente,
+    );
+    final modeles = await remoteOrLocal(
+      remote: widget.api.listModelesAudit,
+      local: widget.store.listModelesAudit,
+    );
+    List<Map<String, dynamic>> users = [];
+    try {
+      users = await widget.api.listUtilisateurs();
+    } catch (e) {
+      if (!isOfflineError(e)) rethrow;
+    }
     return _AuditRefs(audits, pdvs, modeles, users);
   }
 
@@ -34,6 +55,17 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
   Future<void> _plan(_AuditRefs data) async {
     final auditeurs =
         data.users.where((u) => u['profil'] == 'AUDITEUR').toList();
+    if (auditeurs.isEmpty || data.modeles.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Hors ligne — auditeurs ou modèles indisponibles. Synchronisez d’abord.',
+          ),
+        ),
+      );
+      return;
+    }
     String? pdvId;
     String? modeleId =
         data.modeles.isEmpty ? null : data.modeles.first['id'].toString();
@@ -152,8 +184,13 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
       _reload();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            isOfflineError(e)
+                ? 'Hors ligne — planification impossible pour le moment'
+                : '$e',
+          ),
+        ));
       }
     }
     ref.dispose();
@@ -183,7 +220,19 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
         if (snap.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (snap.hasError) return Center(child: Text('${snap.error}'));
+        if (snap.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                isOfflineError(snap.error!)
+                    ? 'Hors ligne — aucun audit local. Synchronisez d’abord.'
+                    : '${snap.error}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
         final data = snap.data!;
         final pdvNom = {
           for (final p in data.pdvs)

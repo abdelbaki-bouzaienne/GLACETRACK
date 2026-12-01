@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../db/local_store.dart';
 import '../models/session_user.dart';
+import '../net/offline.dart';
 import '../pilotage/indicateurs.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
     required this.api,
+    required this.store,
     required this.user,
     this.onOpenCarte,
     this.onOpenArbre,
@@ -18,6 +21,7 @@ class DashboardScreen extends StatefulWidget {
   });
 
   final ApiClient api;
+  final LocalStore store;
   final SessionUser? user;
   final VoidCallback? onOpenCarte;
   final VoidCallback? onOpenArbre;
@@ -57,20 +61,65 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final inter = u.estTechnicien || u.estSociete;
     final audits = u.estAuditeur || u.estGros || u.estSociete;
     final societe = u.estResponsableSociete;
+    final store = widget.store;
     final results = await Future.wait([
-      parc ? _safe(widget.api.cartePointsVente()) : Future.value(<Map<String, dynamic>>[]),
-      gros || societe ? _safe(widget.api.listClients()) : Future.value(<Map<String, dynamic>>[]),
-      gros ? _safe(widget.api.listContrats()) : Future.value(<Map<String, dynamic>>[]),
-      recs ? _safe(widget.api.listReclamations()) : Future.value(<Map<String, dynamic>>[]),
-      inter ? _safe(widget.api.listInterventions()) : Future.value(<Map<String, dynamic>>[]),
-      audits ? _safe(widget.api.listAudits()) : Future.value(<Map<String, dynamic>>[]),
-      societe ? _safe(widget.api.listRevendeursGros()) : Future.value(<Map<String, dynamic>>[]),
-      societe ? _safe(widget.api.listPointsVente()) : Future.value(<Map<String, dynamic>>[]),
+      parc
+          ? _safe(remoteOrLocal(
+              remote: widget.api.cartePointsVente,
+              local: store.listCartePoints,
+            ))
+          : Future.value(<Map<String, dynamic>>[]),
+      gros || societe
+          ? _safe(remoteOrLocal(
+              remote: widget.api.listClients,
+              local: store.listClientsArbreLocal,
+            ))
+          : Future.value(<Map<String, dynamic>>[]),
+      gros
+          ? _safe(remoteOrLocal(
+              remote: widget.api.listContrats,
+              local: store.listContrats,
+            ))
+          : Future.value(<Map<String, dynamic>>[]),
+      recs
+          ? _safe(remoteOrLocal(
+              remote: widget.api.listReclamations,
+              local: store.listReclamations,
+            ))
+          : Future.value(<Map<String, dynamic>>[]),
+      inter
+          ? _safe(remoteOrLocal(
+              remote: widget.api.listInterventions,
+              local: () => store.listInterventions(
+                    technicienId: u.estTechnicien ? u.id : null,
+                  ),
+            ))
+          : Future.value(<Map<String, dynamic>>[]),
+      audits
+          ? _safe(remoteOrLocal(
+              remote: widget.api.listAudits,
+              local: () => store.listAudits(
+                    auditeurId: u.estAuditeur ? u.id : null,
+                  ),
+            ))
+          : Future.value(<Map<String, dynamic>>[]),
+      societe
+          ? _safe(widget.api.listRevendeursGros())
+          : Future.value(<Map<String, dynamic>>[]),
+      societe
+          ? _safe(remoteOrLocal(
+              remote: widget.api.listPointsVente,
+              local: store.listPointsVente,
+            ))
+          : Future.value(<Map<String, dynamic>>[]),
     ]);
     List<Map<String, dynamic>>? frigos;
     if (societe) {
       try {
-        frigos = await widget.api.listRefrigerateurs();
+        frigos = await remoteOrLocal(
+          remote: widget.api.listRefrigerateurs,
+          local: store.listRefrigerateurs,
+        );
       } catch (_) {
         frigos = null;
       }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../db/local_store.dart';
+import '../net/offline.dart';
 import '../pilotage/arbre.dart';
 import '../pilotage/indicateurs.dart';
 
@@ -8,11 +10,13 @@ class ArbreScreen extends StatefulWidget {
   const ArbreScreen({
     super.key,
     required this.api,
+    required this.store,
     this.bannerTitle,
     this.onItineraire,
   });
 
   final ApiClient api;
+  final LocalStore store;
   final String? bannerTitle;
   final void Function(String pdvId)? onItineraire;
 
@@ -26,10 +30,15 @@ class _ArbreScreenState extends State<ArbreScreen> {
   String _query = '';
   final Map<String, bool> _open = {};
 
+  Future<List<Map<String, dynamic>>> _load() => remoteOrLocal(
+        remote: widget.api.listClientsArbre,
+        local: widget.store.listClientsArbreLocal,
+      );
+
   @override
   void initState() {
     super.initState();
-    _future = widget.api.listClientsArbre();
+    _future = _load();
   }
 
   @override
@@ -38,7 +47,7 @@ class _ArbreScreenState extends State<ArbreScreen> {
     super.dispose();
   }
 
-  void _reload() => setState(() => _future = widget.api.listClientsArbre());
+  void _reload() => setState(() => _future = _load());
 
   void _resetSearch() {
     _search.clear();
