@@ -9,7 +9,7 @@ class ApiListScreen extends StatefulWidget {
     required this.load,
     required this.titleOf,
     required this.subtitleOf,
-    this.icon = Icons.list_alt,
+    this.mark = 'dash',
     this.onOpen,
     this.onAdd,
     this.addLabel = 'Ajouter',
@@ -18,7 +18,7 @@ class ApiListScreen extends StatefulWidget {
   final Future<List<Map<String, dynamic>>> Function() load;
   final String Function(Map<String, dynamic> row) titleOf;
   final String Function(Map<String, dynamic> row) subtitleOf;
-  final IconData icon;
+  final String mark;
   final Future<void> Function(Map<String, dynamic> row)? onOpen;
   final Future<void> Function()? onAdd;
   final String addLabel;
@@ -82,7 +82,7 @@ class _ApiListScreenState extends State<ApiListScreen> {
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                   child: TextField(
                     decoration: const InputDecoration(
-                      prefixIcon: const Icon(Icons.search, color: EntityMark.blue),
+                      prefixIcon: const Icon(Icons.search, color: Color(0xFF3D4A5C)),
                       hintText: 'Rechercher',
                       border: OutlineInputBorder(),
                       isDense: true,
@@ -109,7 +109,7 @@ class _ApiListScreenState extends State<ApiListScreen> {
                             itemBuilder: (context, i) {
                               final row = shown[i];
                               return ListTile(
-                                leading: EntityMark(icon: widget.icon, size: 40),
+                                leading: EntityMark(name: widget.mark, size: 40),
                                 title: Text(widget.titleOf(row)),
                                 subtitle: Text(widget.subtitleOf(row)),
                                 trailing: widget.onOpen == null

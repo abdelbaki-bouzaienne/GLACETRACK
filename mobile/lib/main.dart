@@ -49,8 +49,12 @@ class GlaceTrackApp extends StatelessWidget {
         appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
         cardTheme: const CardThemeData(elevation: 0),
         floatingActionButtonTheme: const FloatingActionButtonThemeData(
-          backgroundColor: EntityMark.add,
-          foregroundColor: Colors.white,
+          backgroundColor: EntityMark.tile,
+          foregroundColor: EntityMark.add,
+          extendedTextStyle: TextStyle(
+            color: Color(0xFF142028),
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       home: token == null || token.isEmpty

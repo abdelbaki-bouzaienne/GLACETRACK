@@ -61,32 +61,30 @@ class _ShellScreenState extends State<ShellScreen> {
 
   List<_TabSpec> get _tabs {
     final u = _user;
-    final carte = _TabSpec('Carte', Icons.map_outlined, _buildCarte);
-    final frigos = _TabSpec('Frigos', Icons.kitchen_outlined, _buildFrigos);
-    final interventions = _TabSpec(
-        'Interventions', Icons.build_circle_outlined, _buildInterventions);
-    final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
-    final qr = _TabSpec('QR', Icons.qr_code_scanner, _buildQrShortcut);
+    final carte = _TabSpec('Carte', 'carte', _buildCarte);
+    final frigos = _TabSpec('Frigos', 'frigos', _buildFrigos);
+    final interventions = _TabSpec('Interventions', 'interv', _buildInterventions);
+    final audits = _TabSpec('Audits', 'audits', _buildAudits);
+    final qr = _TabSpec('QR', 'qr', _buildQrShortcut);
     if (u == null) return [carte];
     if (u.estTechnicien) return [carte, interventions, frigos, qr];
     if (u.estAuditeur) return [carte, audits, qr];
     if (u.estDetaille) {
       return [
         carte,
-        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
+        _TabSpec('PDV', 'pdv', _buildPdv),
         frigos,
-        _TabSpec(
-            'Pannes', Icons.report_problem_outlined, _buildReclamationsLive),
-        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
+        _TabSpec('Pannes', 'rec', _buildReclamationsLive),
+        _TabSpec('Contrats', 'contrats', _buildContratsLive),
       ];
     }
     if (u.estGros) {
       return [
         carte,
-        _TabSpec('Clients', Icons.storefront_outlined, _buildClients),
-        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
+        _TabSpec('Clients', 'clients', _buildClients),
+        _TabSpec('PDV', 'pdv', _buildPdv),
         frigos,
-        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
+        _TabSpec('Contrats', 'contrats', _buildContratsLive),
       ];
     }
     return [carte, frigos, interventions, audits];
@@ -96,18 +94,18 @@ class _ShellScreenState extends State<ShellScreen> {
   List<_TabSpec> get _menuExtras {
     final u = _user;
     final affectations =
-        _TabSpec('Affectations', Icons.link, _buildAffectations);
-    final reclamations = _TabSpec(
-        'Réclamations', Icons.report_problem_outlined, _buildReclamationsLive);
-    final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
+        _TabSpec('Affectations', 'aff', _buildAffectations);
+    final reclamations =
+        _TabSpec('Réclamations', 'rec', _buildReclamationsLive);
+    final audits = _TabSpec('Audits', 'audits', _buildAudits);
     if (u != null && u.estGros) return [affectations, reclamations, audits];
     if (u != null && u.estSociete) {
       return [
-        _TabSpec('Clients', Icons.storefront_outlined, _buildClients),
-        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
+        _TabSpec('Clients', 'clients', _buildClients),
+        _TabSpec('PDV', 'pdv', _buildPdv),
         affectations,
         reclamations,
-        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
+        _TabSpec('Contrats', 'contrats', _buildContratsLive),
       ];
     }
     return [];
@@ -163,7 +161,7 @@ class _ShellScreenState extends State<ShellScreen> {
   Widget _buildClients() {
     final write = _user?.canWriteReseau == true;
     return ApiListScreen(
-      icon: Icons.storefront_outlined,
+      mark: 'clients',
       load: widget.api.listClients,
       addLabel: 'Client',
       onAdd: write
@@ -194,7 +192,7 @@ class _ShellScreenState extends State<ShellScreen> {
   Widget _buildPdv() {
     final write = _user?.canWriteReseau == true;
     return ApiListScreen(
-      icon: Icons.place_outlined,
+      mark: 'pdv',
       load: widget.api.listPointsVente,
       addLabel: 'Point de vente',
       onAdd: write
@@ -300,7 +298,7 @@ class _ShellScreenState extends State<ShellScreen> {
     final u = _user;
     if (u != null && u.canWriteParc) {
       return ApiListScreen(
-        icon: Icons.kitchen_outlined,
+        mark: 'frigos',
         load: widget.api.listRefrigerateurs,
         addLabel: 'Frigo',
         onAdd: () async {
@@ -612,7 +610,7 @@ class _ShellScreenState extends State<ShellScreen> {
                     for (var i = 0; i < tabs.length; i++)
                       ListTile(
                         leading: EntityMark(
-                          icon: tabs[i].icon,
+                          name: tabs[i].mark,
                           selected: i == safeIndex,
                           size: 40,
                         ),
@@ -623,13 +621,13 @@ class _ShellScreenState extends State<ShellScreen> {
                     if (extras.isNotEmpty) const Divider(),
                     for (final extra in extras)
                       ListTile(
-                        leading: EntityMark(icon: extra.icon, size: 40),
+                        leading: EntityMark(name: extra.mark, size: 40),
                         title: Text(extra.label),
                         onTap: () => _openExtra(extra),
                       ),
                     const Divider(),
                     ListTile(
-                      leading: const EntityMark(icon: Icons.cloud_sync_outlined, size: 40),
+                      leading: const EntityMark(name: 'sync', size: 40),
                       title: const Text('Synchronisation'),
                       subtitle: Text(
                         _pending + _pendingPhotos == 0
@@ -658,8 +656,8 @@ class _ShellScreenState extends State<ShellScreen> {
         destinations: [
           for (final t in tabs)
             NavigationDestination(
-              icon: EntityMark(icon: t.icon, size: 32),
-              selectedIcon: EntityMark(icon: t.icon, selected: true, size: 32),
+              icon: EntityMark(name: t.mark, size: 32),
+              selectedIcon: EntityMark(name: t.mark, selected: true, size: 32),
               label: t.label,
             ),
         ],
@@ -669,8 +667,8 @@ class _ShellScreenState extends State<ShellScreen> {
 }
 
 class _TabSpec {
-  _TabSpec(this.label, this.icon, this.builder);
+  _TabSpec(this.label, this.mark, this.builder);
   final String label;
-  final IconData icon;
+  final String mark;
   final Widget Function() builder;
 }

@@ -179,24 +179,40 @@ class SaveBar extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.icon(
+        FilledButton(
           onPressed: busy ? null : onSave,
-          style: label == 'Créer'
-              ? FilledButton.styleFrom(
-                  backgroundColor: EntityMark.add,
-                  foregroundColor: Colors.white,
-                )
-              : null,
-          icon: Icon(label == 'Créer' ? Icons.add : Icons.edit_outlined),
-          label: Text(busy ? 'Enregistrement…' : label),
+          style: FilledButton.styleFrom(
+            backgroundColor: EntityMark.tile,
+            foregroundColor: const Color(0xFF142028),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ActionDisc(
+                color: label == 'Créer' ? EntityMark.add : EntityMark.edit,
+                icon: label == 'Créer' ? Icons.add : Icons.edit,
+              ),
+              const SizedBox(width: 10),
+              Text(busy ? 'Enregistrement…' : label),
+            ],
+          ),
         ),
         if (onDelete != null) ...[
           const SizedBox(height: 8),
-          OutlinedButton.icon(
+          OutlinedButton(
             onPressed: busy ? null : onDelete,
-            style: OutlinedButton.styleFrom(foregroundColor: EntityMark.delete),
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Désactiver / supprimer'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF142028),
+              side: const BorderSide(color: Color(0xFFD6E4F2)),
+            ),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ActionDisc(color: EntityMark.delete, icon: Icons.delete_outline),
+                SizedBox(width: 10),
+                Text('Désactiver / supprimer'),
+              ],
+            ),
           ),
         ],
       ],
