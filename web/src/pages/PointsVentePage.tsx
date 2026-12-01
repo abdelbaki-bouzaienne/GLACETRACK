@@ -22,7 +22,7 @@ import {
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { exportXls, ViewSwitch } from "../components/listTools";
-import { PdvBranch } from "../components/ReseauTree";
+import { PdvArbre } from "../components/ReseauTree";
 import { PhotoSlots, SLOTS_PDV } from "../components/PhotoSlots";
 import { useSession } from "../session";
 
@@ -67,7 +67,6 @@ export function PointsVentePage() {
   const [delF, setDelF] = useState("");
   const [villeF, setVilleF] = useState("");
   const [view, setView] = useState<ViewMode>("table");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [form, setForm] = useState(emptyForm);
 
   const filters = useMemo(
@@ -161,10 +160,6 @@ export function PointsVentePage() {
     () => clients.filter((c) => !grosF || c.revendeur_gros_id === grosF),
     [clients, grosF]
   );
-
-  function toggle(key: string) {
-    setExpanded((prev) => ({ ...prev, [key]: !(prev[key] ?? true) }));
-  }
 
   function openCreate() {
     setEditing(null);
@@ -437,20 +432,7 @@ export function PointsVentePage() {
           {filtered.length === 0 && <p className="empty-hint padded">Aucun point de vente.</p>}
         </div>
       ) : (
-        <div className="forest">
-          {arbreFiltered.length === 0 && (
-            <p className="empty-hint padded">Aucun point de vente.</p>
-          )}
-          {arbreFiltered.map((pv) => (
-            <PdvBranch
-              key={pv.id}
-              pv={pv}
-              open={expanded[`p-${pv.id}`] ?? false}
-              onToggle={() => toggle(`p-${pv.id}`)}
-              villeNom={villes.find((v) => v.id === pv.ville_id)?.nom}
-            />
-          ))}
-        </div>
+        <PdvArbre pdvs={arbreFiltered} empty="Aucun point de vente." />
       )}
 
       {open && (

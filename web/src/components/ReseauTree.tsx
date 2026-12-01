@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { GrosArbreClient, GrosArbrePdv } from "../api";
 
 function litres(n: number) {
@@ -158,6 +159,244 @@ export function ClientForest({
           </article>
         );
       })}
+    </div>
+  );
+}
+
+const ARBRE_PLACEHOLDER = "Filtrer dans l'arborescence (client, PdV, n° série frigo)...";
+
+function contains(value: string | null | undefined, needle: string) {
+  return (value ?? "").toLowerCase().includes(needle);
+}
+
+function filterPdv(pv: GrosArbrePdv, needle: string): GrosArbrePdv | null {
+  if ([pv.code, pv.nom, pv.adresse, pv.ville_nom].some((v) => contains(v, needle))) return pv;
+  const frigos = pv.frigos.filter((f) => contains(f.numero_serie, needle));
+  if (frigos.length === 0) return null;
+  return {
+    ...pv,
+    frigos,
+    nb_frigos: frigos.length,
+    volume_total_litres: frigos.reduce((sum, f) => sum + (f.volume_litres ?? 0), 0),
+  };
+}
+
+function filterClient(client: GrosArbreClient, needle: string): GrosArbreClient | null {
+  if ([client.code, client.raison_sociale, client.responsable, client.telephone].some((v) => contains(v, needle))) {
+    return client;
+  }
+  const points = client.points_vente
+    .map((pv) => filterPdv(pv, needle))
+    .filter((pv): pv is GrosArbrePdv => pv !== null);
+  if (points.length === 0) return null;
+  return {
+    ...client,
+    points_vente: points,
+    nb_pdv: points.length,
+    nb_frigos: points.reduce((sum, pv) => sum + pv.nb_frigos, 0),
+    volume_total_litres: points.reduce((sum, pv) => sum + pv.volume_total_litres, 0),
+  };
+}
+
+function ArbreToolbar({
+  query,
+  onQuery,
+  onExpand,
+  onCollapse,
+}: {
+  query: string;
+  onQuery: (value: string) => void;
+  onExpand: () => void;
+  onCollapse: () => void;
+}) {
+  return (
+    <div className="arbre-tools">
+      <label className="arbre-search">
+        <svg viewBox="0 0 24 24" aria-hidden>
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="M16 16l5 5" />
+        </svg>
+        <input
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          placeholder={ARBRE_PLACEHOLDER}
+          aria-label={ARBRE_PLACEHOLDER}
+        />
+      </label>
+      <button type="button" className="btn-ghost" onClick={onExpand}>
+        Tout déplier
+      </button>
+      <button type="button" className="btn-ghost" onClick={onCollapse}>
+        Tout réduire
+      </button>
+    </div>
+  );
+}
+
+export type ArbreGroup = {
+  id: string;
+  banner?: { kicker: string; title: string };
+  clients: GrosArbreClient[];
+};
+
+/** Vue arbre clients : recherche, tout déplier, tout réduire. */
+export function ClientArbres({
+  groups,
+  empty = "Aucun client.",
+}: {
+  groups: ArbreGroup[];
+  empty?: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const hadQuery = useRef(false);
+  const needle = query.trim().toLowerCase();
+
+  const shown = useMemo(
+    () =>
+      groups
+        .map((group) => {
+          if (!needle) return group;
+          const bannerHit =
+            contains(group.banner?.kicker, needle) || contains(group.banner?.title, needle);
+          if (bannerHit) return group;
+          return {
+            ...group,
+            clients: group.clients
+              .map((client) => filterClient(client, needle))
+              .filter((client): client is GrosArbreClient => client !== null),
+          };
+        })
+        .filter((group) => group.clients.length > 0 || (!needle && groups.length > 0)),
+    [groups, needle],
+  );
+
+  useEffect(() => {
+    const active = needle.length > 0;
+    if (active && !hadQuery.current) {
+      setExpanded((prev) => {
+        const next = { ...prev };
+        for (const group of shown) {
+          for (const client of group.clients) {
+            next[`c-${client.id}`] = true;
+            for (const pv of client.points_vente) next[`p-${pv.id}`] = true;
+          }
+        }
+        return next;
+      });
+    }
+    hadQuery.current = active;
+  }, [needle, shown]);
+
+  function paint(open: boolean) {
+    const next: Record<string, boolean> = {};
+    for (const group of groups) {
+      for (const client of group.clients) {
+        next[`c-${client.id}`] = open;
+        for (const pv of client.points_vente) next[`p-${pv.id}`] = open;
+      }
+    }
+    setExpanded(next);
+  }
+
+  function toggle(key: string, fallback: boolean) {
+    setExpanded((prev) => ({ ...prev, [key]: !(key in prev ? prev[key] : fallback) }));
+  }
+
+  const visible = needle ? shown.filter((group) => group.clients.length > 0) : shown;
+
+  return (
+    <div className="arbre">
+      <ArbreToolbar
+        query={query}
+        onQuery={setQuery}
+        onExpand={() => paint(true)}
+        onCollapse={() => paint(false)}
+      />
+      {groups.length === 0 && <p className="empty-hint padded">{empty}</p>}
+      {groups.length > 0 && visible.length === 0 && (
+        <p className="empty-hint padded">Aucun résultat dans l'arborescence.</p>
+      )}
+      {visible.map((group) => (
+        <ClientForest
+          key={group.id}
+          banner={group.banner}
+          clients={group.clients}
+          expanded={expanded}
+          onToggle={(key) => {
+            const client = group.clients.find((c) => key === `c-${c.id}`);
+            const index = client ? group.clients.indexOf(client) : -1;
+            toggle(key, key.startsWith("c-") ? index === 0 : false);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Vue arbre des points de vente : même barre de recherche et de dépliage. */
+export function PdvArbre({
+  pdvs,
+  empty = "Aucun point de vente.",
+}: {
+  pdvs: GrosArbrePdv[];
+  empty?: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const hadQuery = useRef(false);
+  const needle = query.trim().toLowerCase();
+  const shown = useMemo(
+    () =>
+      needle
+        ? pdvs.map((pv) => filterPdv(pv, needle)).filter((pv): pv is GrosArbrePdv => pv !== null)
+        : pdvs,
+    [pdvs, needle],
+  );
+
+  useEffect(() => {
+    const active = needle.length > 0;
+    if (active && !hadQuery.current) {
+      setExpanded((prev) => {
+        const next = { ...prev };
+        for (const pv of shown) next[`p-${pv.id}`] = true;
+        return next;
+      });
+    }
+    hadQuery.current = active;
+  }, [needle, shown]);
+
+  function paint(open: boolean) {
+    const next: Record<string, boolean> = {};
+    for (const pv of pdvs) next[`p-${pv.id}`] = open;
+    setExpanded(next);
+  }
+
+  return (
+    <div className="arbre">
+      <ArbreToolbar
+        query={query}
+        onQuery={setQuery}
+        onExpand={() => paint(true)}
+        onCollapse={() => paint(false)}
+      />
+      {pdvs.length === 0 && <p className="empty-hint padded">{empty}</p>}
+      {pdvs.length > 0 && shown.length === 0 && (
+        <p className="empty-hint padded">Aucun résultat dans l'arborescence.</p>
+      )}
+      <div className="forest">
+        {shown.map((pv) => (
+          <PdvBranch
+            key={pv.id}
+            pv={pv}
+            villeNom={pv.ville_nom}
+            open={expanded[`p-${pv.id}`] ?? false}
+            onToggle={() =>
+              setExpanded((prev) => ({ ...prev, [`p-${pv.id}`]: !(prev[`p-${pv.id}`] ?? false) }))
+            }
+          />
+        ))}
+      </div>
     </div>
   );
 }

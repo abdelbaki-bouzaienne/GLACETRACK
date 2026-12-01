@@ -20,7 +20,7 @@ import {
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { exportXls, ViewSwitch } from "../components/listTools";
-import { ClientForest } from "../components/ReseauTree";
+import { ClientArbres } from "../components/ReseauTree";
 import { useSession } from "../session";
 
 const empty = {
@@ -52,7 +52,6 @@ export function ClientsPage() {
   const [delF, setDelF] = useState("");
   const [villeF, setVilleF] = useState("");
   const [view, setView] = useState<ViewMode>("table");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [form, setForm] = useState(empty);
   const [editing, setEditing] = useState<RevendeurDetaille | null>(null);
   const [open, setOpen] = useState(false);
@@ -149,10 +148,6 @@ export function ClientsPage() {
       }),
     [villes, dels, gouvF, delF, zoneF]
   );
-
-  function toggle(key: string) {
-    setExpanded((prev) => ({ ...prev, [key]: !(prev[key] ?? true) }));
-  }
 
   function openCreate() {
     setEditing(null);
@@ -395,11 +390,9 @@ export function ClientsPage() {
           {filtered.length === 0 && <p className="empty-hint padded">Aucun client.</p>}
         </div>
       ) : (
-        <ClientForest
-          banner={clientBanner}
-          clients={arbreFiltered}
-          expanded={expanded}
-          onToggle={toggle}
+        <ClientArbres
+          groups={[{ id: "reseau", banner: clientBanner, clients: arbreFiltered }]}
+          empty="Aucun client."
         />
       )}
 

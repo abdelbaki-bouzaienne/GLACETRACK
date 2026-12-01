@@ -1441,6 +1441,14 @@ code {
     gap: 0.75rem;
   }
 
+  .arbre-tools {
+    flex-wrap: wrap;
+  }
+
+  .arbre-search {
+    flex: 1 1 100%;
+  }
+
   .filter-bar-fields {
     width: 100%;
     flex-direction: column;
@@ -1944,6 +1952,54 @@ code {
   cursor: pointer;
 }
 
+.arbre {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.arbre-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.arbre-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  background: #f7faf8;
+  border: 1px solid rgba(13, 107, 110, 0.14);
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+}
+
+.arbre-search svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: rgba(20, 32, 40, 0.45);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.arbre-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+
+.arbre-tools .btn-ghost {
+  background: #fff;
+  white-space: nowrap;
+}
+
 .forest {
   display: grid;
   gap: 0.75rem;
@@ -2156,6 +2212,7 @@ code {
   .nav-backdrop,
   .filter-sheet,
   .filter-bar,
+  .arbre-tools,
   .page-head .row-actions,
   .btn-primary,
   .btn-quiet,

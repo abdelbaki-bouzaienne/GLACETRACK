@@ -18,7 +18,7 @@ import {
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { exportXls, ViewSwitch } from "../components/listTools";
-import { ClientForest } from "../components/ReseauTree";
+import { ClientArbres } from "../components/ReseauTree";
 import { useSession } from "../session";
 
 const empty = {
@@ -48,7 +48,6 @@ export function RevendeursGrosPage() {
   const [delF, setDelF] = useState("");
   const [villeF, setVilleF] = useState("");
   const [view, setView] = useState<ViewMode>("table");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -133,10 +132,6 @@ export function RevendeursGrosPage() {
       }),
     [villes, dels, gouvF, delF, zoneF]
   );
-
-  function toggle(key: string) {
-    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
-  }
 
   function openCreate() {
     setEditing(null);
@@ -357,20 +352,17 @@ export function RevendeursGrosPage() {
           {filtered.length === 0 && <p className="empty-hint padded">Aucun revendeur gros.</p>}
         </div>
       ) : (
-        <div className="forest">
-          {arbreFiltered.length === 0 && (
-            <p className="empty-hint padded">Aucun revendeur gros.</p>
-          )}
-          {arbreFiltered.map((g) => (
-            <ClientForest
-              key={g.id}
-              banner={{ kicker: "Revendeur gros principal", title: `${g.code} — ${g.raison_sociale}` }}
-              clients={g.clients}
-              expanded={expanded}
-              onToggle={toggle}
-            />
-          ))}
-        </div>
+        <ClientArbres
+          groups={arbreFiltered.map((g) => ({
+            id: g.id,
+            banner: {
+              kicker: "Revendeur gros principal",
+              title: `${g.code} — ${g.raison_sociale}`,
+            },
+            clients: g.clients,
+          }))}
+          empty="Aucun revendeur gros."
+        />
       )}
 
       {open && (
