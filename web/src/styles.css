@@ -804,17 +804,28 @@ code {
   color: var(--bad);
 }
 
-.kpi-strip.kpi-reseau {
-  border-top: 0;
-  margin-top: -0.85rem;
-  padding-top: 0.15rem;
+.societe-board {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1.5rem;
+  padding: 1rem 0 1.15rem;
 }
 
-@media (min-width: 1101px) {
-  .kpi-strip.kpi-reseau {
-    grid-template-columns:
-      minmax(0, 0.85fr) minmax(0, 0.7fr) minmax(0, 0.95fr) minmax(0, 1.15fr) minmax(0, 1.7fr);
-  }
+.societe-board .kpi-strip {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.societe-board .societe-counts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.societe-board .societe-parc {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
 }
 
 .kpi-value-unit {
@@ -1906,6 +1917,11 @@ code {
   }
 
   .kpi-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .societe-board .societe-counts,
+  .societe-board .societe-parc {
     grid-template-columns: 1fr;
   }
 

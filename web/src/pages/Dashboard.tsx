@@ -360,7 +360,7 @@ export function DashboardPage() {
         </section>
       )}
 
-      {(estResponsable || estDetaille) && (
+      {estDetaille && (
         <section className="kpi-strip" aria-label="Indicateurs parc">
           <div className="kpi">
             <span className="kpi-label">Points de vente</span>
@@ -386,42 +386,46 @@ export function DashboardPage() {
       )}
 
       {estResponsable && (
-        <section className="kpi-strip kpi-reseau" aria-label="Statistiques réseau">
-          <div className="kpi">
-            <span className="kpi-label">Revendeurs gros</span>
-            <strong className="kpi-value">{grosList ? grosList.length : "—"}</strong>
+        <section className="societe-board" aria-label="Statistiques réseau">
+          <div className="kpi-strip societe-counts">
+            <div className="kpi">
+              <span className="kpi-label">Revendeurs gros</span>
+              <strong className="kpi-value">{grosList ? grosList.length : "—"}</strong>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Clients</span>
+              <strong className="kpi-value">{grosList ? clients.length : "—"}</strong>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Points de vente</span>
+              <strong className="kpi-value">{pdvRegistre ? pdvRegistre.length : "—"}</strong>
+            </div>
           </div>
-          <div className="kpi">
-            <span className="kpi-label">Clients</span>
-            <strong className="kpi-value">{grosList ? clients.length : "—"}</strong>
-          </div>
-          <div className="kpi">
-            <span className="kpi-label">Points de vente</span>
-            <strong className="kpi-value">{pdvRegistre ? pdvRegistre.length : "—"}</strong>
-          </div>
-          <div className="kpi">
-            <span className="kpi-label">Frigos</span>
-            <strong className="kpi-value">{pdvs ? kpis.total : "—"}</strong>
-            {pdvs && (
-              <p className="kpi-split">
-                <span className="ok">{kpis.f} OK</span>
-                <span className="warn">{kpis.m} maintenance</span>
-                <span className="bad">{kpis.p} en panne</span>
-              </p>
-            )}
-          </div>
-          <div className="kpi">
-            <span className="kpi-label">Volume</span>
-            <strong className="kpi-value kpi-value-unit">
-              {pdvs ? `${volumes.total.toLocaleString("fr-TN")} L` : "—"}
-            </strong>
-            {pdvs && (
-              <p className="kpi-split">
-                <span className="ok">{volumes.ok.toLocaleString("fr-TN")} L OK</span>
-                <span className="warn">{volumes.maint.toLocaleString("fr-TN")} L maintenance</span>
-                <span className="bad">{volumes.panne.toLocaleString("fr-TN")} L en panne</span>
-              </p>
-            )}
+          <div className="kpi-strip societe-parc">
+            <div className="kpi">
+              <span className="kpi-label">Frigos</span>
+              <strong className="kpi-value">{pdvs ? kpis.total : "—"}</strong>
+              {pdvs && (
+                <p className="kpi-split">
+                  <span className="ok">{kpis.f} fonctionnel{kpis.f > 1 ? "s" : ""}</span>
+                  <span className="warn">{kpis.m} maintenance</span>
+                  <span className="bad">{kpis.p} en panne</span>
+                </p>
+              )}
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Volume</span>
+              <strong className="kpi-value kpi-value-unit">
+                {pdvs ? `${volumes.total.toLocaleString("fr-TN")} L` : "—"}
+              </strong>
+              {pdvs && (
+                <p className="kpi-split">
+                  <span className="ok">{volumes.ok.toLocaleString("fr-TN")} L fonctionnels</span>
+                  <span className="warn">{volumes.maint.toLocaleString("fr-TN")} L maintenance</span>
+                  <span className="bad">{volumes.panne.toLocaleString("fr-TN")} L en panne</span>
+                </p>
+              )}
+            </div>
           </div>
         </section>
       )}

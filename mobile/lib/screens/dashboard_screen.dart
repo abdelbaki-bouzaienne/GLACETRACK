@@ -168,7 +168,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
               ],
-              if (u != null && (u.estSociete || u.estDetaille))
+              if (u != null &&
+                  (u.estDetaille || (u.estSociete && !u.estResponsableSociete)))
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -191,13 +192,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _Chip(
                       label: 'Frigos',
                       value: '${kpis.total}',
-                      sub: '${kpis.fonctionnel} OK · ${kpis.maintenance} maint. · ${kpis.panne} panne',
+                      sub:
+                          '${kpis.fonctionnel} fonctionnel${kpis.fonctionnel > 1 ? 's' : ''} · ${kpis.maintenance} maintenance · ${kpis.panne} en panne',
                     ),
                     _Chip(
                       label: 'Volume',
                       value: '${formatLitres(volumes.total)} L',
                       sub:
-                          '${formatLitres(volumes.ok)} L OK · ${formatLitres(volumes.maintenance)} L maint. · ${formatLitres(volumes.panne)} L panne',
+                          '${formatLitres(volumes.ok)} L fonctionnels · ${formatLitres(volumes.maintenance)} L maintenance · ${formatLitres(volumes.panne)} L en panne',
                     ),
                   ],
                 ),
