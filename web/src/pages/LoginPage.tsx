@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { login } from "../api";
 import { BrandLogo } from "../components/BrandLogo";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { useSession } from "../session";
 
 export function LoginPage() {
@@ -30,6 +31,7 @@ export function LoginPage() {
   return (
     <div className="login-shell">
       <form className="login-card glass" onSubmit={onSubmit}>
+        <ThemeToggle className="login-theme" />
         <BrandLogo className="login-logo" />
         <p>
           Tableau de bord et gestion du parc — navigation filtrée selon votre rôle métier.

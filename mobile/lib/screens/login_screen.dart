@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/client.dart';
 import '../db/local_store.dart';
 import '../sync/sync_engine.dart';
+import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
 import 'shell_screen.dart';
 
@@ -59,7 +60,8 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 36),
+              const Align(alignment: Alignment.centerRight, child: ThemeModeButton()),
+              const SizedBox(height: 12),
               const BrandLogo(height: 108),
               const SizedBox(height: 20),
               const Text(

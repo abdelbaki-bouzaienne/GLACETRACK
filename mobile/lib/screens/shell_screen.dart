@@ -7,6 +7,7 @@ import '../api/client.dart';
 import '../db/local_store.dart';
 import '../models/session_user.dart';
 import '../sync/sync_engine.dart';
+import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
 import '../pilotage/indicateurs.dart';
 import 'affectations_screen.dart';
@@ -592,6 +593,7 @@ class _ShellScreenState extends State<ShellScreen> {
           ],
         ),
         actions: [
+          const ThemeModeButton(),
           if (_pending + _pendingPhotos > 0)
             Center(
               child: Padding(
@@ -658,7 +660,7 @@ class _ShellScreenState extends State<ShellScreen> {
                     for (var i = 0; i < tabs.length; i++)
                       ListTile(
                         leading: Icon(tabs[i].icon),
-                        iconColor: const Color(0xFF0D6B6E),
+                        iconColor: scheme.primary,
                         title: Text(tabs[i].label),
                         selected: i == safeIndex,
                         onTap: () => _go(i),
@@ -667,7 +669,7 @@ class _ShellScreenState extends State<ShellScreen> {
                     for (final extra in extras)
                       ListTile(
                         leading: Icon(extra.icon),
-                        iconColor: const Color(0xFF0D6B6E),
+                        iconColor: scheme.primary,
                         title: Text(extra.label),
                         trailing: extra.label == 'Réclamations' && _reclamationsOuvertes > 0
                             ? CircleAvatar(
@@ -683,7 +685,7 @@ class _ShellScreenState extends State<ShellScreen> {
                       ),
                     const Divider(),
                     ListTile(
-                      leading: const Icon(Icons.cloud_sync_outlined),
+                      leading: Icon(Icons.cloud_sync_outlined, color: scheme.primary),
                       title: const Text('Synchronisation'),
                       subtitle: Text(
                         _pending + _pendingPhotos == 0

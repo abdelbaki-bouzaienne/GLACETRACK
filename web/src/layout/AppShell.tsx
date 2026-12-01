@@ -11,6 +11,7 @@ import {
 } from "../auth";
 import { BrandLogo } from "../components/BrandLogo";
 import { NavIcon } from "../components/NavIcon";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { useSession } from "../session";
 
 function NavLinks({
@@ -124,6 +125,7 @@ export function AppShell() {
         <div className="mobile-topbar-brand">
           <BrandLogo className="topbar-logo" />
         </div>
+        <ThemeToggle />
         <button type="button" className="btn-ghost mobile-logout" onClick={logout}>
           Sortir
         </button>
@@ -158,9 +160,12 @@ export function AppShell() {
             <span>{user ? profilLabel(user.profil) : ""}</span>
             <span className="scope-hint">{scopeHint(profil)}</span>
           </div>
-          <button type="button" className="btn-ghost" onClick={logout}>
-            Déconnexion
-          </button>
+          <div className="sidebar-actions">
+            <ThemeToggle />
+            <button type="button" className="btn-ghost" onClick={logout}>
+              Déconnexion
+            </button>
+          </div>
         </div>
       </aside>
       <main className="main-pane">
