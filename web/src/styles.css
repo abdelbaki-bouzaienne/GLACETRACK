@@ -438,9 +438,26 @@ code {
 }
 
 .sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
   padding: 0.35rem 0.55rem 1.1rem;
   border-bottom: 1px solid var(--line);
   margin-bottom: 0.85rem;
+}
+
+.brand-mark {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.7rem;
+  flex: none;
+}
+
+.login-mark {
+  width: 4.75rem;
+  height: 4.75rem;
+  border-radius: 1.2rem;
+  display: block;
 }
 
 .sidebar-brand .brand {
@@ -1261,7 +1278,9 @@ code {
   .mobile-topbar-brand {
     flex: 1;
     min-width: 0;
-    display: grid;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
     line-height: 1.15;
   }
 

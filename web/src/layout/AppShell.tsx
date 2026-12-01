@@ -121,8 +121,11 @@ export function AppShell() {
           <span className="sr-only">{navOpen ? "Fermer le menu" : "Ouvrir le menu"}</span>
         </button>
         <div className="mobile-topbar-brand">
-          <span className="eyebrow">Réseau glacier</span>
-          <strong className="brand">GLACETRACK</strong>
+          <img className="brand-mark" src="/icon-192.png" alt="" />
+          <span>
+            <span className="eyebrow">Réseau glacier</span>
+            <strong className="brand">GLACETRACK</strong>
+          </span>
         </div>
         <button type="button" className="btn-ghost mobile-logout" onClick={logout}>
           Sortir
@@ -138,8 +141,11 @@ export function AppShell() {
 
       <aside id="app-sidebar" className="sidebar glass">
         <div className="sidebar-brand">
-          <p className="eyebrow">Réseau glacier</p>
-          <h1 className="brand">GLACETRACK</h1>
+          <img className="brand-mark" src="/icon-192.png" alt="" />
+          <div>
+            <p className="eyebrow">Réseau glacier</p>
+            <h1 className="brand">GLACETRACK</h1>
+          </div>
         </div>
         <nav className="sidebar-nav" aria-label="Navigation principale">
           {nav.map((entry) =>
