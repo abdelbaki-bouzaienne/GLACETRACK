@@ -48,13 +48,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final recs = u.estGros || u.estSociete || u.estDetaille;
     final inter = u.estTechnicien || u.estSociete;
     final audits = u.estAuditeur || u.estGros || u.estSociete;
+    final societe = u.estResponsableSociete;
     final results = await Future.wait([
       parc ? _safe(widget.api.cartePointsVente()) : Future.value(<Map<String, dynamic>>[]),
-      gros ? _safe(widget.api.listClients()) : Future.value(<Map<String, dynamic>>[]),
+      gros || societe ? _safe(widget.api.listClients()) : Future.value(<Map<String, dynamic>>[]),
       gros ? _safe(widget.api.listContrats()) : Future.value(<Map<String, dynamic>>[]),
       recs ? _safe(widget.api.listReclamations()) : Future.value(<Map<String, dynamic>>[]),
       inter ? _safe(widget.api.listInterventions()) : Future.value(<Map<String, dynamic>>[]),
       audits ? _safe(widget.api.listAudits()) : Future.value(<Map<String, dynamic>>[]),
+      societe ? _safe(widget.api.listRevendeursGros()) : Future.value(<Map<String, dynamic>>[]),
+      societe ? _safe(widget.api.listPointsVente()) : Future.value(<Map<String, dynamic>>[]),
     ]);
     return _DashData(
       pdvs: results[0],
@@ -63,6 +66,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       reclamations: results[3],
       interventions: results[4],
       audits: results[5],
+      gros: results[6],
+      points: results[7],
     );
   }
 
@@ -90,6 +95,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
         final data = snap.data ?? _DashData.empty();
         final kpis = parcFromCarte(data.pdvs);
+        final volumes = volumeFromCarte(data.pdvs);
         final today = todayIso();
         final board = grosBoard(
           clients: data.clients,
@@ -174,6 +180,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _Chip(label: 'En panne', value: '${kpis.panne}', tone: _Tone.bad),
                   ],
                 ),
+              if (u?.estResponsableSociete == true)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _Chip(label: 'Revendeurs gros', value: '${data.gros.length}'),
+                    _Chip(label: 'Clients', value: '${data.clients.length}'),
+                    _Chip(label: 'Points de vente', value: '${data.points.length}'),
+                    _Chip(
+                      label: 'Frigos',
+                      value: '${kpis.total}',
+                      sub: '${kpis.fonctionnel} OK · ${kpis.maintenance} maint. · ${kpis.panne} panne',
+                    ),
+                    _Chip(
+                      label: 'Volume',
+                      value: '${formatLitres(volumes.total)} L',
+                      sub:
+                          '${formatLitres(volumes.ok)} L OK · ${formatLitres(volumes.maintenance)} L maint. · ${formatLitres(volumes.panne)} L panne',
+                    ),
+                  ],
+                ),
               if (u?.estTechnicien == true)
                 Wrap(
                   spacing: 8,
@@ -250,6 +277,8 @@ class _DashData {
     required this.reclamations,
     required this.interventions,
     required this.audits,
+    required this.gros,
+    required this.points,
   });
 
   factory _DashData.empty() => _DashData(
@@ -259,6 +288,8 @@ class _DashData {
         reclamations: const [],
         interventions: const [],
         audits: const [],
+        gros: const [],
+        points: const [],
       );
 
   final List<Map<String, dynamic>> pdvs;
@@ -267,15 +298,23 @@ class _DashData {
   final List<Map<String, dynamic>> reclamations;
   final List<Map<String, dynamic>> interventions;
   final List<Map<String, dynamic>> audits;
+  final List<Map<String, dynamic>> gros;
+  final List<Map<String, dynamic>> points;
 }
 
 enum _Tone { neutral, ok, warn, bad }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.value, this.tone = _Tone.neutral});
+  const _Chip({
+    required this.label,
+    required this.value,
+    this.sub,
+    this.tone = _Tone.neutral,
+  });
 
   final String label;
   final String value;
+  final String? sub;
   final _Tone tone;
 
   @override
@@ -297,6 +336,8 @@ class _Chip extends StatelessWidget {
         children: [
           Text(label, style: Theme.of(context).textTheme.labelSmall),
           Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: color)),
+          if (sub != null)
+            Text(sub!, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );

@@ -804,6 +804,43 @@ code {
   color: var(--bad);
 }
 
+.kpi-strip.kpi-reseau {
+  border-top: 0;
+  margin-top: -0.85rem;
+  padding-top: 0.15rem;
+}
+
+@media (min-width: 1101px) {
+  .kpi-strip.kpi-reseau {
+    grid-template-columns:
+      minmax(0, 0.85fr) minmax(0, 0.7fr) minmax(0, 0.95fr) minmax(0, 1.15fr) minmax(0, 1.7fr);
+  }
+}
+
+.kpi-value-unit {
+  font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+}
+
+.kpi-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.55rem;
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.kpi-split .ok {
+  color: var(--ok);
+}
+.kpi-split .warn {
+  color: var(--warn);
+}
+.kpi-split .bad {
+  color: var(--bad);
+}
+
 .dash-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

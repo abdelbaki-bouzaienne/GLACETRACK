@@ -186,6 +186,20 @@ void main() {
     expect(kpis.total, 6);
     expect(kpis.panne, 2);
     expect(kpis.litres, 600);
+    final volumes = volumeFromCarte([
+      {
+        'refrigerateurs': [
+          {'etat': 'FONCTIONNEL', 'volume_litres': 300},
+          {'etat': 'EN_MAINTENANCE', 'volume_litres': 200},
+          {'etat': 'EN_PANNE', 'volume_litres': 100},
+          {'etat': 'HORS_SERVICE', 'volume_litres': 50},
+        ],
+      },
+    ]);
+    expect(volumes.ok, 300);
+    expect(volumes.maintenance, 200);
+    expect(volumes.panne, 150);
+    expect(volumes.total, 650);
     final board = grosBoard(
       clients: [
         {'actif': true},

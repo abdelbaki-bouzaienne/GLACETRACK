@@ -81,6 +81,40 @@ ParcKpis parcFromCarte(List<Map<String, dynamic>> pdvs) {
   );
 }
 
+class VolumeSplit {
+  const VolumeSplit({
+    required this.ok,
+    required this.maintenance,
+    required this.panne,
+  });
+
+  final int ok;
+  final int maintenance;
+  final int panne;
+  int get total => ok + maintenance + panne;
+}
+
+VolumeSplit volumeFromCarte(List<Map<String, dynamic>> pdvs) {
+  var ok = 0, maint = 0, panne = 0;
+  for (final pdv in pdvs) {
+    final frigos = pdv['refrigerateurs'];
+    if (frigos is! List) continue;
+    for (final raw in frigos) {
+      if (raw is! Map) continue;
+      final litres = asInt(raw['volume_litres']);
+      final etat = raw['etat']?.toString();
+      if (etat == 'FONCTIONNEL') {
+        ok += litres;
+      } else if (etat == 'EN_MAINTENANCE') {
+        maint += litres;
+      } else if (etat == 'EN_PANNE' || etat == 'HORS_SERVICE') {
+        panne += litres;
+      }
+    }
+  }
+  return VolumeSplit(ok: ok, maintenance: maint, panne: panne);
+}
+
 GrosBoard grosBoard({
   required List<Map<String, dynamic>> clients,
   required List<Map<String, dynamic>> pdvs,

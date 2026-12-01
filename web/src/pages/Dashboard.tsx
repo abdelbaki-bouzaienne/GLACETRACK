@@ -5,15 +5,19 @@ import {
   CartePointVente,
   Contrat,
   Intervention,
+  PointVente,
   Reclamation,
   RevendeurDetaille,
+  RevendeurGros,
   Utilisateur,
   fetchAudits,
   fetchCartePointsVente,
   fetchClients,
   fetchContrats,
   fetchInterventions,
+  fetchPointsVente,
   fetchReclamations,
+  fetchRevendeursGros,
   fetchUtilisateurs,
 } from "../api";
 import { profilLabel } from "../auth";
@@ -37,6 +41,8 @@ export function DashboardPage() {
   const [users, setUsers] = useState<Utilisateur[]>([]);
   const [clients, setClients] = useState<RevendeurDetaille[]>([]);
   const [contrats, setContrats] = useState<Contrat[]>([]);
+  const [grosList, setGrosList] = useState<RevendeurGros[] | null>(null);
+  const [pdvRegistre, setPdvRegistre] = useState<PointVente[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -48,7 +54,7 @@ export function DashboardPage() {
           if (!cancelled) setUsers(u);
           return;
         }
-        const [c, r, i, a, cls, cons] = (await Promise.all([
+        const [c, r, i, a, cls, cons, gros, magasins] = (await Promise.all([
           fetchCartePointsVente(token),
           estResponsable || estGros || estDetaille
             ? fetchReclamations(token).catch(() => [])
@@ -59,8 +65,16 @@ export function DashboardPage() {
           estResponsable || estAuditeur || estGros
             ? fetchAudits(token).catch(() => [])
             : Promise.resolve([]),
-          estGros ? fetchClients(token).catch(() => []) : Promise.resolve([]),
+          estGros || estResponsable
+            ? fetchClients(token).catch(() => [])
+            : Promise.resolve([]),
           estGros ? fetchContrats(token).catch(() => []) : Promise.resolve([]),
+          estResponsable
+            ? fetchRevendeursGros(token).catch(() => [])
+            : Promise.resolve([]),
+          estResponsable
+            ? fetchPointsVente(token).catch(() => [])
+            : Promise.resolve([]),
         ])) as [
           CartePointVente[],
           Reclamation[],
@@ -68,6 +82,8 @@ export function DashboardPage() {
           Audit[],
           RevendeurDetaille[],
           Contrat[],
+          RevendeurGros[],
+          PointVente[],
         ];
         if (!cancelled) {
           setPdvs(c);
@@ -76,6 +92,8 @@ export function DashboardPage() {
           setAudits(a);
           setClients(cls);
           setContrats(cons);
+          setGrosList(estResponsable ? gros : null);
+          setPdvRegistre(estResponsable ? magasins : null);
         }
       } catch (e) {
         if (!cancelled) {
@@ -109,6 +127,21 @@ export function DashboardPage() {
         0,
       ),
     };
+  }, [pdvs]);
+
+  const volumes = useMemo(() => {
+    let ok = 0;
+    let maint = 0;
+    let panne = 0;
+    for (const pv of pdvs ?? []) {
+      for (const f of pv.refrigerateurs) {
+        const v = f.volume_litres ?? 0;
+        if (f.etat === "FONCTIONNEL") ok += v;
+        else if (f.etat === "EN_MAINTENANCE") maint += v;
+        else if (f.etat === "EN_PANNE" || f.etat === "HORS_SERVICE") panne += v;
+      }
+    }
+    return { ok, maint, panne, total: ok + maint + panne };
   }, [pdvs]);
 
   const grosBoard = useMemo(() => {
@@ -348,6 +381,47 @@ export function DashboardPage() {
           <div className="kpi bad">
             <span className="kpi-label">En panne</span>
             <strong className="kpi-value">{pdvs ? kpis.p : "—"}</strong>
+          </div>
+        </section>
+      )}
+
+      {estResponsable && (
+        <section className="kpi-strip kpi-reseau" aria-label="Statistiques réseau">
+          <div className="kpi">
+            <span className="kpi-label">Revendeurs gros</span>
+            <strong className="kpi-value">{grosList ? grosList.length : "—"}</strong>
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">Clients</span>
+            <strong className="kpi-value">{grosList ? clients.length : "—"}</strong>
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">Points de vente</span>
+            <strong className="kpi-value">{pdvRegistre ? pdvRegistre.length : "—"}</strong>
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">Frigos</span>
+            <strong className="kpi-value">{pdvs ? kpis.total : "—"}</strong>
+            {pdvs && (
+              <p className="kpi-split">
+                <span className="ok">{kpis.f} OK</span>
+                <span className="warn">{kpis.m} maintenance</span>
+                <span className="bad">{kpis.p} en panne</span>
+              </p>
+            )}
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">Volume</span>
+            <strong className="kpi-value kpi-value-unit">
+              {pdvs ? `${volumes.total.toLocaleString("fr-TN")} L` : "—"}
+            </strong>
+            {pdvs && (
+              <p className="kpi-split">
+                <span className="ok">{volumes.ok.toLocaleString("fr-TN")} L OK</span>
+                <span className="warn">{volumes.maint.toLocaleString("fr-TN")} L maintenance</span>
+                <span className="bad">{volumes.panne.toLocaleString("fr-TN")} L en panne</span>
+              </p>
+            )}
           </div>
         </section>
       )}
