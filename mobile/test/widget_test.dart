@@ -37,8 +37,29 @@ void main() {
       nomComplet: 'Resp Tunis',
     );
     expect(gros.estGros, isTrue);
+    expect(gros.canWriteReseau, isTrue);
+    expect(gros.canWriteParc, isTrue);
+    expect(gros.canWriteContrat, isTrue);
     expect(gros.roleLabel, 'Revendeur gros');
     expect(gros.displayName, 'Resp Tunis');
+
+    final societe = SessionUser(
+      id: '5',
+      identifiant: 'resp.societe',
+      profil: 'RESPONSABLE_SOCIETE',
+    );
+    expect(societe.canWriteReseau, isFalse);
+    expect(societe.canWriteParc, isTrue);
+    expect(societe.canWriteSociete, isTrue);
+
+    final detaille = SessionUser(
+      id: '6',
+      identifiant: 'client',
+      profil: 'RESPONSABLE_REVENDEUR_DETAILLE',
+    );
+    expect(detaille.canCreateReclamation, isTrue);
+    expect(detaille.canWriteReseau, isFalse);
+    expect(detaille.canSignContrat, isTrue);
   });
 
   test('types de point de vente', () {

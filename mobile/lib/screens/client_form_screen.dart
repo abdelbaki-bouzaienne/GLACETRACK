@@ -1,0 +1,171 @@
+import 'package:flutter/material.dart';
+
+import '../api/client.dart';
+import '../gestion/fields.dart';
+
+class ClientFormScreen extends StatefulWidget {
+  const ClientFormScreen({super.key, required this.api, this.existing});
+
+  final ApiClient api;
+  final Map<String, dynamic>? existing;
+
+  @override
+  State<ClientFormScreen> createState() => _ClientFormScreenState();
+}
+
+class _ClientFormScreenState extends State<ClientFormScreen> {
+  late final TextEditingController _code;
+  late final TextEditingController _raison;
+  late final TextEditingController _responsable;
+  late final TextEditingController _adresse;
+  late final TextEditingController _telephone;
+  late final TextEditingController _email;
+  late bool _actif;
+  bool _busy = false;
+  String? _error;
+
+  bool get _editing => widget.existing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _code = TextEditingController(text: e?['code']?.toString() ?? '');
+    _raison = TextEditingController(text: e?['raison_sociale']?.toString() ?? '');
+    _responsable = TextEditingController(text: e?['responsable']?.toString() ?? '');
+    _adresse = TextEditingController(text: e?['adresse']?.toString() ?? '');
+    _telephone = TextEditingController(text: e?['telephone']?.toString() ?? '');
+    _email = TextEditingController(text: e?['email']?.toString() ?? '');
+    _actif = e?['actif'] != false;
+  }
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _raison.dispose();
+    _responsable.dispose();
+    _adresse.dispose();
+    _telephone.dispose();
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_raison.text.trim().isEmpty || (!_editing && _code.text.trim().isEmpty)) {
+      setState(() => _error = 'Code et raison sociale sont obligatoires');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_editing) {
+        await widget.api.patchClient(widget.existing!['id'].toString(), {
+          'raison_sociale': _raison.text.trim(),
+          'responsable': blankToNull(_responsable.text),
+          'adresse': blankToNull(_adresse.text),
+          'telephone': blankToNull(_telephone.text),
+          'email': blankToNull(_email.text),
+          'actif': _actif,
+        });
+      } else {
+        await widget.api.createClient({
+          'code': _code.text.trim(),
+          'raison_sociale': _raison.text.trim(),
+          'responsable': blankToNull(_responsable.text),
+          'adresse': blankToNull(_adresse.text),
+          'telephone': blankToNull(_telephone.text),
+          'email': blankToNull(_email.text),
+        });
+      }
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _delete() async {
+    final ok = await confirmAction(
+      context,
+      'Désactiver le client ${_raison.text.trim()} ?',
+    );
+    if (!ok) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.deleteClient(widget.existing!['id'].toString());
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(_editing ? 'Modifier le client' : 'Nouveau client')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_error != null) ...[
+            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            const SizedBox(height: 12),
+          ],
+          if (!_editing)
+            TextField(
+              controller: _code,
+              decoration: const InputDecoration(labelText: 'Code', border: OutlineInputBorder()),
+            ),
+          if (!_editing) const SizedBox(height: 12),
+          TextField(
+            controller: _raison,
+            decoration: const InputDecoration(
+              labelText: 'Raison sociale',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _responsable,
+            decoration: const InputDecoration(labelText: 'Responsable', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _adresse,
+            decoration: const InputDecoration(labelText: 'Adresse', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _telephone,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(labelText: 'Téléphone', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+          ),
+          if (_editing)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Actif'),
+              value: _actif,
+              onChanged: (v) => setState(() => _actif = v),
+            ),
+          const SizedBox(height: 16),
+          SaveBar(
+            busy: _busy,
+            label: _editing ? 'Enregistrer' : 'Créer',
+            onSave: _save,
+            onDelete: _editing ? _delete : null,
+          ),
+        ],
+      ),
+    );
+  }
+}

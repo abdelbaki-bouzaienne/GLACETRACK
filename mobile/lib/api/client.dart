@@ -144,4 +144,131 @@ class ApiClient {
       _getList('/api/reclamations');
 
   Future<List<Map<String, dynamic>>> listContrats() => _getList('/api/contrats');
+
+  Future<List<Map<String, dynamic>>> listVilles() => _getList('/api/villes');
+
+  Future<List<Map<String, dynamic>>> listModeles() =>
+      _getList('/api/modeles-refrigerateur');
+
+  Future<List<Map<String, dynamic>>> listRevendeursGros() =>
+      _getList('/api/revendeurs-gros');
+
+  Future<List<Map<String, dynamic>>> listUtilisateurs() =>
+      _getList('/api/utilisateurs');
+
+  Future<List<Map<String, dynamic>>> listModelesAudit() =>
+      _getList('/api/modeles-audit');
+
+  Future<Map<String, dynamic>> createClient(Map<String, dynamic> body) =>
+      _send('POST', '/api/revendeurs-detailles', body);
+
+  Future<Map<String, dynamic>> patchClient(String id, Map<String, dynamic> body) =>
+      _send('PATCH', '/api/revendeurs-detailles/$id', body);
+
+  Future<void> deleteClient(String id) => _send('DELETE', '/api/revendeurs-detailles/$id');
+
+  Future<Map<String, dynamic>> createPointVente(Map<String, dynamic> body) =>
+      _send('POST', '/api/points-vente', body);
+
+  Future<Map<String, dynamic>> patchPointVente(String id, Map<String, dynamic> body) =>
+      _send('PATCH', '/api/points-vente/$id', body);
+
+  Future<void> deletePointVente(String id) => _send('DELETE', '/api/points-vente/$id');
+
+  Future<Map<String, dynamic>> createRefrigerateur(Map<String, dynamic> body) =>
+      _send('POST', '/api/refrigerateurs', body);
+
+  Future<Map<String, dynamic>> patchRefrigerateur(String id, Map<String, dynamic> body) =>
+      _send('PATCH', '/api/refrigerateurs/$id', body);
+
+  Future<void> deleteRefrigerateur(String id) => _send('DELETE', '/api/refrigerateurs/$id');
+
+  Future<Map<String, dynamic>> createAffectation(Map<String, dynamic> body) =>
+      _send('POST', '/api/affectations', body);
+
+  Future<Map<String, dynamic>> confirmerAffectation(String id) =>
+      _send('POST', '/api/affectations/$id/confirmer');
+
+  Future<Map<String, dynamic>> executerAffectation(String id) =>
+      _send('POST', '/api/affectations/$id/executer');
+
+  Future<Map<String, dynamic>> cloturerAffectation(String id, Map<String, dynamic> body) =>
+      _send('POST', '/api/affectations/$id/cloturer', body);
+
+  Future<void> deleteAffectation(String id) => _send('DELETE', '/api/affectations/$id');
+
+  Future<Map<String, dynamic>> createReclamation(Map<String, dynamic> body) =>
+      _send('POST', '/api/reclamations', body);
+
+  Future<Map<String, dynamic>> validerReclamation(String id, {String? motif}) =>
+      _send('POST', '/api/reclamations/$id/valider', {'motif': motif});
+
+  Future<Map<String, dynamic>> cloturerReclamation(String id) =>
+      _send('POST', '/api/reclamations/$id/cloturer');
+
+  Future<Map<String, dynamic>> confirmerReparation(String id) =>
+      _send('POST', '/api/reclamations/$id/confirmer-reparation');
+
+  Future<Map<String, dynamic>> createContrat(Map<String, dynamic> body) =>
+      _send('POST', '/api/contrats', body);
+
+  Future<Map<String, dynamic>> patchContrat(String id, Map<String, dynamic> body) =>
+      _send('PATCH', '/api/contrats/$id', body);
+
+  Future<void> deleteContrat(String id) => _send('DELETE', '/api/contrats/$id');
+
+  Future<Map<String, dynamic>> signerContrat(String id, Map<String, dynamic> body) =>
+      _send('POST', '/api/contrats/$id/signatures', body);
+
+  Future<Map<String, dynamic>> createAudit(Map<String, dynamic> body) =>
+      _send('POST', '/api/audits', body);
+
+  Future<void> deleteAudit(String id) => _send('DELETE', '/api/audits/$id');
+
+  Future<List<Map<String, dynamic>>> listAudits() => _getList('/api/audits');
+
+  Future<List<Map<String, dynamic>>> listInterventions() =>
+      _getList('/api/interventions');
+
+  Future<Map<String, dynamic>> createIntervention(Map<String, dynamic> body) =>
+      _send('POST', '/api/interventions', body);
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final uri = Uri.parse('$baseUrl$path');
+    final encoded = body == null ? null : jsonEncode(body);
+    final http.Response r;
+    switch (method) {
+      case 'POST':
+        r = await http.post(uri, headers: _headers, body: encoded);
+      case 'PATCH':
+        r = await http.patch(uri, headers: _headers, body: encoded);
+      case 'DELETE':
+        r = await http.delete(uri, headers: _headers);
+      default:
+        throw Exception('Méthode $method non gérée');
+    }
+    if (r.statusCode >= 400) {
+      throw Exception(_apiMessage(r));
+    }
+    if (r.body.isEmpty) return {};
+    final data = jsonDecode(r.body);
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return {};
+  }
+
+  String _apiMessage(http.Response r) {
+    try {
+      final data = jsonDecode(r.body);
+      if (data is Map && data['detail'] != null) {
+        return data['detail'].toString();
+      }
+    } catch (_) {}
+    final text = r.body.trim();
+    if (text.isEmpty) return 'Erreur ${r.statusCode}';
+    return text.length > 280 ? text.substring(0, 280) : text;
+  }
 }

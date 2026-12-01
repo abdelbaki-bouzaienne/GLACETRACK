@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Liste simple branchée sur l'API (même données que les écrans web).
+/// Liste branchée sur l'API, avec création et ouverture si le rôle peut écrire.
 class ApiListScreen extends StatefulWidget {
   const ApiListScreen({
     super.key,
@@ -8,12 +8,18 @@ class ApiListScreen extends StatefulWidget {
     required this.titleOf,
     required this.subtitleOf,
     this.icon = Icons.list_alt,
+    this.onOpen,
+    this.onAdd,
+    this.addLabel = 'Ajouter',
   });
 
   final Future<List<Map<String, dynamic>>> Function() load;
   final String Function(Map<String, dynamic> row) titleOf;
   final String Function(Map<String, dynamic> row) subtitleOf;
   final IconData icon;
+  final Future<void> Function(Map<String, dynamic> row)? onOpen;
+  final Future<void> Function()? onAdd;
+  final String addLabel;
 
   @override
   State<ApiListScreen> createState() => _ApiListScreenState();
@@ -21,12 +27,15 @@ class ApiListScreen extends StatefulWidget {
 
 class _ApiListScreenState extends State<ApiListScreen> {
   late Future<List<Map<String, dynamic>>> _future;
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
     _future = widget.load();
   }
+
+  void _reload() => setState(() => _future = widget.load());
 
   @override
   Widget build(BuildContext context) {
@@ -45,42 +54,88 @@ class _ApiListScreenState extends State<ApiListScreen> {
                 children: [
                   const Icon(Icons.cloud_off, size: 40),
                   const SizedBox(height: 12),
-                  Text(
-                    '${snap.error}',
-                    textAlign: TextAlign.center,
-                  ),
+                  Text('${snap.error}', textAlign: TextAlign.center),
                   const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () => setState(() => _future = widget.load()),
-                    child: const Text('Réessayer'),
-                  ),
+                  FilledButton(onPressed: _reload, child: const Text('Réessayer')),
                 ],
               ),
             ),
           );
         }
         final rows = snap.data ?? [];
-        if (rows.isEmpty) {
-          return const Center(child: Text('Aucun élément pour ce compte.'));
-        }
-        return RefreshIndicator(
-          onRefresh: () async {
-            setState(() => _future = widget.load());
-            await _future;
-          },
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: rows.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
-            itemBuilder: (context, i) {
-              final row = rows[i];
-              return ListTile(
-                leading: Icon(widget.icon),
-                title: Text(widget.titleOf(row)),
-                subtitle: Text(widget.subtitleOf(row)),
-              );
-            },
-          ),
+        final q = _query.trim().toLowerCase();
+        final shown = q.isEmpty
+            ? rows
+            : rows.where((r) {
+                final text = '${widget.titleOf(r)} ${widget.subtitleOf(r)}'.toLowerCase();
+                return text.contains(q);
+              }).toList();
+        return Stack(
+          children: [
+            Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: TextField(
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Rechercher',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (v) => setState(() => _query = v),
+                  ),
+                ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () async => _reload(),
+                    child: shown.isEmpty
+                        ? ListView(
+                            children: const [
+                              SizedBox(height: 48),
+                              Center(child: Text('Aucun élément pour ce compte.')),
+                            ],
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(0, 8, 0, 88),
+                            itemCount: shown.length,
+                            separatorBuilder: (_, __) => const Divider(height: 1),
+                            itemBuilder: (context, i) {
+                              final row = shown[i];
+                              return ListTile(
+                                leading: Icon(widget.icon),
+                                title: Text(widget.titleOf(row)),
+                                subtitle: Text(widget.subtitleOf(row)),
+                                trailing: widget.onOpen == null
+                                    ? null
+                                    : const Icon(Icons.chevron_right),
+                                onTap: widget.onOpen == null
+                                    ? null
+                                    : () async {
+                                        await widget.onOpen!(row);
+                                        if (mounted) _reload();
+                                      },
+                              );
+                            },
+                          ),
+                  ),
+                ),
+              ],
+            ),
+            if (widget.onAdd != null)
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: FloatingActionButton.extended(
+                  onPressed: () async {
+                    await widget.onAdd!();
+                    if (mounted) _reload();
+                  },
+                  icon: const Icon(Icons.add),
+                  label: Text(widget.addLabel),
+                ),
+              ),
+          ],
         );
       },
     );

@@ -192,6 +192,13 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
                 label: 'Photo après',
                 icon: Icons.photo_camera,
               ),
+              PhotoQueueButton(
+                sync: widget.sync,
+                categorie: 'PLAQUE',
+                linkField: 'intervention_id',
+                linkId: widget.interventionId,
+                label: 'Plaque / pièce',
+              ),
             ],
           ),
           const SizedBox(height: 16),

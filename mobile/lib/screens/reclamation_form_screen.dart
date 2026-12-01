@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api/client.dart';
 import '../db/local_store.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/photo_queue_button.dart';
@@ -9,10 +10,12 @@ class ReclamationFormScreen extends StatefulWidget {
     super.key,
     required this.store,
     required this.sync,
+    this.api,
   });
 
   final LocalStore store;
   final SyncEngine sync;
+  final ApiClient? api;
 
   @override
   State<ReclamationFormScreen> createState() => _ReclamationFormScreenState();
@@ -33,8 +36,30 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
   }
 
   Future<void> _load() async {
+    if (widget.api != null) {
+      try {
+        final affs = await widget.api!.listAffectations();
+        final pdvs = await widget.api!.listPointsVente();
+        final frigos = await widget.api!.listRefrigerateurs();
+        final pdvNom = {for (final p in pdvs) p['id'].toString(): p['nom']?.toString() ?? ''};
+        final serie = {
+          for (final f in frigos) f['id'].toString(): f['numero_serie']?.toString() ?? '',
+        };
+        setState(() {
+          _affs = [
+            for (final a in affs)
+              {
+                ...a,
+                '_label':
+                    '${serie[a['refrigerateur_id'].toString()] ?? 'Frigo'} · ${pdvNom[a['point_vente_id'].toString()] ?? 'PdV'}',
+              },
+          ];
+          if (_affs.isNotEmpty) _affId = _affs.first['id'].toString();
+        });
+        return;
+      } catch (_) {}
+    }
     final affs = await widget.store.listAffectations();
-    // Préférer affectations actives si le champ est présent
     final actives = affs
         .where((a) {
           final s = (a['statut'] as String?)?.toUpperCase();
@@ -54,16 +79,40 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
     }
     setState(() => _busy = true);
     try {
+      if (widget.api != null) {
+        final created = await widget.api!.createReclamation({
+          'reference': 'PAN-${DateTime.now().millisecondsSinceEpoch}',
+          'affectation_id': _affId,
+          'description': _desc.text.trim(),
+          'priorite': 'NORMALE',
+        });
+        setState(() {
+          _createdId = created['id'].toString();
+          _status = 'Panne enregistrée — ajoutez les photos';
+        });
+        return;
+      }
       final id = await widget.sync.queueReclamation(
         affectationId: _affId!,
         description: _desc.text.trim(),
       );
       setState(() {
         _createdId = id;
-        _status = 'Réclamation créée en file offline — ajoutez des photos';
+        _status = 'Réclamation en file — elle partira à la synchronisation';
       });
     } catch (e) {
-      setState(() => _status = '$e');
+      try {
+        final id = await widget.sync.queueReclamation(
+          affectationId: _affId!,
+          description: _desc.text.trim(),
+        );
+        setState(() {
+          _createdId = id;
+          _status = 'Hors ligne — panne en file. Ajoutez les photos.';
+        });
+      } catch (_) {
+        setState(() => _status = '$e');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -95,7 +144,9 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
                       (a) => DropdownMenuItem(
                         value: a['id'] as String,
                         child: Text(
-                          '${(a['refrigerateur_id'] as String?)?.substring(0, 8) ?? '?'} @ PV ${(a['point_vente_id'] as String?)?.substring(0, 8) ?? '?'}',
+                          a['_label']?.toString() ??
+                              (a['refrigerateur_id'] as String?)?.substring(0, 8) ??
+                              '?',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -121,7 +172,7 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
           if (_createdId == null)
             FilledButton(
               onPressed: _busy ? null : _submit,
-              child: const Text('Enregistrer hors-ligne'),
+              child: Text(widget.api == null ? 'Enregistrer hors-ligne' : 'Enregistrer'),
             )
           else ...[
             PhotoQueueButton(
@@ -129,7 +180,15 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
               categorie: 'REPARATION',
               linkField: 'reclamation_id',
               linkId: _createdId!,
-              label: 'Photo de la panne',
+              label: 'Photo panne',
+            ),
+            const SizedBox(height: 8),
+            PhotoQueueButton(
+              sync: widget.sync,
+              categorie: 'REFRIGERATEUR',
+              linkField: 'reclamation_id',
+              linkId: _createdId!,
+              label: 'Vue frigo',
             ),
             const SizedBox(height: 8),
             OutlinedButton(

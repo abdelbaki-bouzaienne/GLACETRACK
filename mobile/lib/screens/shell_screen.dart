@@ -7,13 +7,20 @@ import '../api/client.dart';
 import '../db/local_store.dart';
 import '../models/session_user.dart';
 import '../sync/sync_engine.dart';
+import 'affectations_screen.dart';
 import 'api_list_screen.dart';
 import 'audit_detail_screen.dart';
+import 'audits_gestion_screen.dart';
 import 'carte_screen.dart';
+import 'client_form_screen.dart';
+import 'contrats_screen.dart';
+import 'frigo_form_screen.dart';
 import 'intervention_detail_screen.dart';
+import 'interventions_gestion_screen.dart';
 import 'login_screen.dart';
+import 'pdv_form_screen.dart';
 import 'qr_lookup_screen.dart';
-import 'reclamation_form_screen.dart';
+import 'reclamations_screen.dart';
 
 class ShellScreen extends StatefulWidget {
   const ShellScreen({
@@ -67,7 +74,7 @@ class _ShellScreenState extends State<ShellScreen> {
         carte,
         _TabSpec('PDV', Icons.place_outlined, _buildPdv),
         frigos,
-        _TabSpec('Pannes', Icons.report_problem_outlined, _buildReclamations),
+        _TabSpec('Pannes', Icons.report_problem_outlined, _buildReclamationsLive),
         _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
       ];
     }
@@ -152,9 +159,29 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget _buildClients() {
+    final write = _user?.canWriteReseau == true;
     return ApiListScreen(
       icon: Icons.storefront_outlined,
       load: widget.api.listClients,
+      addLabel: 'Client',
+      onAdd: write
+          ? () async {
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => ClientFormScreen(api: widget.api),
+                ),
+              );
+            }
+          : null,
+      onOpen: write
+          ? (r) async {
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => ClientFormScreen(api: widget.api, existing: r),
+                ),
+              );
+            }
+          : null,
       titleOf: (r) => r['raison_sociale']?.toString() ?? '',
       subtitleOf: (r) =>
           '${r['code'] ?? ''} · ${r['nb_pdv'] ?? 0} PDV · ${r['nb_frigos'] ?? 0} frigos',
@@ -162,9 +189,33 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget _buildPdv() {
+    final write = _user?.canWriteReseau == true;
     return ApiListScreen(
       icon: Icons.place_outlined,
       load: widget.api.listPointsVente,
+      addLabel: 'Point de vente',
+      onAdd: write
+          ? () async {
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => PdvFormScreen(api: widget.api, sync: widget.sync),
+                ),
+              );
+            }
+          : null,
+      onOpen: write
+          ? (r) async {
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => PdvFormScreen(
+                    api: widget.api,
+                    sync: widget.sync,
+                    existing: r,
+                  ),
+                ),
+              );
+            }
+          : null,
       titleOf: (r) => r['nom']?.toString() ?? '',
       subtitleOf: (r) {
         final adresse = r['adresse']?.toString() ?? '';
@@ -175,51 +226,21 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget _buildAffectations() {
-    return ApiListScreen(
-      icon: Icons.link,
-      load: () async {
-        final aff = await widget.api.listAffectations();
-        final pvs = await widget.api.listPointsVente();
-        final frigos = await widget.api.listRefrigerateurs();
-        final pvNom = {
-          for (final p in pvs) p['id'].toString(): p['nom']?.toString() ?? '',
-        };
-        final serie = {
-          for (final f in frigos)
-            f['id'].toString(): f['numero_serie']?.toString() ?? '',
-        };
-        return [
-          for (final a in aff)
-            {
-              ...a,
-              '_frigo': serie[a['refrigerateur_id'].toString()] ?? 'Frigo',
-              '_pdv': pvNom[a['point_vente_id'].toString()] ?? 'Point de vente',
-            },
-        ];
-      },
-      titleOf: (r) => r['_frigo']?.toString() ?? '',
-      subtitleOf: (r) =>
-          '${r['_pdv']} · depuis ${r['periode_debut'] ?? '—'}',
-    );
+    final u = _user;
+    if (u == null) return const SizedBox.shrink();
+    return AffectationsScreen(api: widget.api, user: u);
   }
 
   Widget _buildReclamationsLive() {
-    return ApiListScreen(
-      icon: Icons.report_problem_outlined,
-      load: widget.api.listReclamations,
-      titleOf: (r) => r['reference']?.toString() ?? '',
-      subtitleOf: (r) => '${r['statut'] ?? ''} · ${r['priorite'] ?? ''}',
-    );
+    final u = _user;
+    if (u == null) return const SizedBox.shrink();
+    return ReclamationsScreen(api: widget.api, sync: widget.sync, user: u);
   }
 
   Widget _buildContratsLive() {
-    return ApiListScreen(
-      icon: Icons.description_outlined,
-      load: widget.api.listContrats,
-      titleOf: (r) => r['reference']?.toString() ?? '',
-      subtitleOf: (r) =>
-          '${typeContratLabel(r['type_contrat']?.toString())} · ${r['statut'] ?? ''} · ${r['date_signature'] ?? '—'} → ${r['date_fin'] ?? '—'}',
-    );
+    final u = _user;
+    if (u == null) return const SizedBox.shrink();
+    return ContratsScreen(api: widget.api, sync: widget.sync, user: u);
   }
 
   Widget _buildSyncHome() {
@@ -271,6 +292,40 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget _buildFrigos() {
+    final u = _user;
+    if (u != null && u.canWriteParc) {
+      return ApiListScreen(
+        icon: Icons.kitchen_outlined,
+        load: widget.api.listRefrigerateurs,
+        addLabel: 'Frigo',
+        onAdd: () async {
+          await Navigator.of(context).push<bool>(
+            MaterialPageRoute(
+              builder: (_) => FrigoFormScreen(
+                api: widget.api,
+                sync: widget.sync,
+                user: u,
+              ),
+            ),
+          );
+        },
+        onOpen: (r) async {
+          await Navigator.of(context).push<bool>(
+            MaterialPageRoute(
+              builder: (_) => FrigoFormScreen(
+                api: widget.api,
+                sync: widget.sync,
+                user: u,
+                existing: r,
+              ),
+            ),
+          );
+        },
+        titleOf: (r) => r['numero_serie']?.toString() ?? '',
+        subtitleOf: (r) =>
+            '${r['marque'] ?? ''} ${r['modele'] ?? ''} · ${r['etat'] ?? ''} · ${r['volume_litres'] ?? '—'} L',
+      );
+    }
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: widget.store.listRefrigerateurs(),
       builder: (context, snap) {
@@ -320,6 +375,9 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget _buildInterventions() {
+    if (_user?.canWriteSociete == true) {
+      return InterventionsGestionScreen(api: widget.api);
+    }
     final uid = _user?.estTechnicien == true ? _user!.id : null;
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: widget.store.listInterventions(technicienId: uid),
@@ -360,6 +418,9 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget _buildAudits() {
+    if (_user?.canPlanAudit == true && _user?.estAuditeur != true) {
+      return AuditsGestionScreen(api: widget.api);
+    }
     final uid = _user?.estAuditeur == true ? _user!.id : null;
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: widget.store.listAudits(auditeurId: uid),
@@ -392,54 +453,6 @@ class _ShellScreenState extends State<ShellScreen> {
               },
             );
           },
-        );
-      },
-    );
-  }
-
-  Widget _buildReclamations() {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: widget.store.listReclamations(),
-      builder: (context, snap) {
-        final rows = snap.data ?? [];
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: FilledButton.icon(
-                onPressed: () async {
-                  final ok = await Navigator.of(context).push<bool>(
-                    MaterialPageRoute(
-                      builder: (_) => ReclamationFormScreen(
-                        store: widget.store,
-                        sync: widget.sync,
-                      ),
-                    ),
-                  );
-                  if (ok == true) {
-                    setState(() {});
-                    await _refreshPending();
-                  }
-                },
-                icon: const Icon(Icons.add),
-                label: const Text('Déclarer une panne'),
-              ),
-            ),
-            Expanded(
-              child: rows.isEmpty
-                  ? const Center(child: Text('Aucune réclamation locale'))
-                  : ListView.builder(
-                      itemCount: rows.length,
-                      itemBuilder: (context, i) {
-                        final r = rows[i];
-                        return ListTile(
-                          title: Text(r['reference'] as String? ?? ''),
-                          subtitle: Text(r['statut'] as String? ?? ''),
-                        );
-                      },
-                    ),
-            ),
-          ],
         );
       },
     );
