@@ -181,7 +181,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _Chip(label: 'En panne', value: '${kpis.panne}', tone: _Tone.bad),
                   ],
                 ),
-              if (u?.estResponsableSociete == true)
+              if (u?.estResponsableSociete == true) ...[
+                _ParcTotal(
+                  frigos: kpis.total,
+                  litres: volumes.total,
+                  fonctionnel: kpis.fonctionnel,
+                  litresOk: volumes.ok,
+                  maintenance: kpis.maintenance,
+                  litresMaint: volumes.maintenance,
+                  panne: kpis.panne,
+                  litresPanne: volumes.panne,
+                ),
+                const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -189,20 +200,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _Chip(label: 'Revendeurs gros', value: '${data.gros.length}'),
                     _Chip(label: 'Clients', value: '${data.clients.length}'),
                     _Chip(label: 'Points de vente', value: '${data.points.length}'),
-                    _Chip(
-                      label: 'Frigos',
-                      value: '${kpis.total}',
-                      sub:
-                          '${kpis.fonctionnel} fonctionnel${kpis.fonctionnel > 1 ? 's' : ''} · ${kpis.maintenance} maintenance · ${kpis.panne} en panne',
-                    ),
-                    _Chip(
-                      label: 'Volume',
-                      value: '${formatLitres(volumes.total)} L',
-                      sub:
-                          '${formatLitres(volumes.ok)} L fonctionnels · ${formatLitres(volumes.maintenance)} L maintenance · ${formatLitres(volumes.panne)} L en panne',
-                    ),
                   ],
                 ),
+              ],
               if (u?.estTechnicien == true)
                 Wrap(
                   spacing: 8,
@@ -306,17 +306,106 @@ class _DashData {
 
 enum _Tone { neutral, ok, warn, bad }
 
+class _ParcTotal extends StatelessWidget {
+  const _ParcTotal({
+    required this.frigos,
+    required this.litres,
+    required this.fonctionnel,
+    required this.litresOk,
+    required this.maintenance,
+    required this.litresMaint,
+    required this.panne,
+    required this.litresPanne,
+  });
+
+  final int frigos;
+  final int litres;
+  final int fonctionnel;
+  final int litresOk;
+  final int maintenance;
+  final int litresMaint;
+  final int panne;
+  final int litresPanne;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          '$frigos',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, height: 1),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'PARC TOTAL FRIGOS',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.6),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${formatLitres(litres)} L',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _EtatCarte(count: fonctionnel, label: 'Fonctionnel', litres: litresOk, color: const Color(0xFF067647)),
+            const SizedBox(width: 8),
+            _EtatCarte(count: maintenance, label: 'Maintenance', litres: litresMaint, color: const Color(0xFFB54708)),
+            const SizedBox(width: 8),
+            _EtatCarte(count: panne, label: 'Panne', litres: litresPanne, color: const Color(0xFFB42318)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _EtatCarte extends StatelessWidget {
+  const _EtatCarte({
+    required this.count,
+    required this.label,
+    required this.litres,
+    required this.color,
+  });
+
+  final int count;
+  final String label;
+  final int litres;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Text('$count', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
+            Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            Text('${formatLitres(litres)} L', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Chip extends StatelessWidget {
   const _Chip({
     required this.label,
     required this.value,
-    this.sub,
     this.tone = _Tone.neutral,
   });
 
   final String label;
   final String value;
-  final String? sub;
   final _Tone tone;
 
   @override
@@ -338,8 +427,6 @@ class _Chip extends StatelessWidget {
         children: [
           Text(label, style: Theme.of(context).textTheme.labelSmall),
           Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: color)),
-          if (sub != null)
-            Text(sub!, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );

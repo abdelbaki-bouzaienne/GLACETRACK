@@ -819,36 +819,95 @@ code {
 
 .societe-board .societe-counts {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.societe-board .societe-parc {
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
-  margin-top: 1rem;
+  margin-top: 1.15rem;
   padding-top: 1rem;
   border-top: 1px solid var(--line);
 }
 
-.kpi-value-unit {
-  font-size: clamp(1.35rem, 2.2vw, 1.85rem);
-}
-
-.kpi-split {
+.parc-total {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.55rem;
-  margin: 0.2rem 0 0;
-  font-size: 0.75rem;
-  font-weight: 650;
-  line-height: 1.35;
+  flex-direction: column;
+  align-items: center;
+  width: fit-content;
+  margin: 0 auto 1rem;
+  text-align: center;
 }
 
-.kpi-split .ok {
+.parc-total-n {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: clamp(2.4rem, 4vw, 3.1rem);
+  line-height: 1;
+  font-weight: 650;
+}
+
+.parc-total-label {
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+.parc-total-vol {
+  margin-top: 0.2rem;
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.parc-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  max-width: 36rem;
+  margin: 0 auto;
+}
+
+.parc-card {
+  text-align: center;
+  border-radius: 12px;
+  padding: 0.85rem 0.45rem 0.7rem;
+}
+
+.parc-card strong {
+  display: block;
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.85rem;
+  line-height: 1;
+  font-weight: 650;
+}
+
+.parc-card > span {
+  display: block;
+  margin-top: 0.28rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.parc-card-vol {
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.parc-card.ok {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+.parc-card.ok strong,
+.parc-card.ok .parc-card-vol {
   color: var(--ok);
 }
-.kpi-split .warn {
+.parc-card.warn {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+}
+.parc-card.warn strong,
+.parc-card.warn .parc-card-vol {
   color: var(--warn);
 }
-.kpi-split .bad {
+.parc-card.bad {
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+}
+.parc-card.bad strong,
+.parc-card.bad .parc-card-vol {
   color: var(--bad);
 }
 
@@ -1920,8 +1979,7 @@ code {
     grid-template-columns: 1fr;
   }
 
-  .societe-board .societe-counts,
-  .societe-board .societe-parc {
+  .societe-board .societe-counts {
     grid-template-columns: 1fr;
   }
 

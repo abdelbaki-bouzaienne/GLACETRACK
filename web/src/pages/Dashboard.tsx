@@ -387,6 +387,36 @@ export function DashboardPage() {
 
       {estResponsable && (
         <section className="societe-board" aria-label="Statistiques réseau">
+          <div className="parc-total">
+            <strong className="parc-total-n">{pdvs ? kpis.total : "—"}</strong>
+            <span className="parc-total-label">Parc total frigos</span>
+            <span className="parc-total-vol">
+              {pdvs ? `${volumes.total.toLocaleString("fr-TN")} L` : "—"}
+            </span>
+          </div>
+          <div className="parc-details">
+            <article className="parc-card ok">
+              <strong>{pdvs ? kpis.f : "—"}</strong>
+              <span>Fonctionnel</span>
+              <span className="parc-card-vol">
+                {pdvs ? `${volumes.ok.toLocaleString("fr-TN")} L` : "—"}
+              </span>
+            </article>
+            <article className="parc-card warn">
+              <strong>{pdvs ? kpis.m : "—"}</strong>
+              <span>Maintenance</span>
+              <span className="parc-card-vol">
+                {pdvs ? `${volumes.maint.toLocaleString("fr-TN")} L` : "—"}
+              </span>
+            </article>
+            <article className="parc-card bad">
+              <strong>{pdvs ? kpis.p : "—"}</strong>
+              <span>Panne</span>
+              <span className="parc-card-vol">
+                {pdvs ? `${volumes.panne.toLocaleString("fr-TN")} L` : "—"}
+              </span>
+            </article>
+          </div>
           <div className="kpi-strip societe-counts">
             <div className="kpi">
               <span className="kpi-label">Revendeurs gros</span>
@@ -399,32 +429,6 @@ export function DashboardPage() {
             <div className="kpi">
               <span className="kpi-label">Points de vente</span>
               <strong className="kpi-value">{pdvRegistre ? pdvRegistre.length : "—"}</strong>
-            </div>
-          </div>
-          <div className="kpi-strip societe-parc">
-            <div className="kpi">
-              <span className="kpi-label">Frigos</span>
-              <strong className="kpi-value">{pdvs ? kpis.total : "—"}</strong>
-              {pdvs && (
-                <p className="kpi-split">
-                  <span className="ok">{kpis.f} fonctionnel{kpis.f > 1 ? "s" : ""}</span>
-                  <span className="warn">{kpis.m} maintenance</span>
-                  <span className="bad">{kpis.p} en panne</span>
-                </p>
-              )}
-            </div>
-            <div className="kpi">
-              <span className="kpi-label">Volume</span>
-              <strong className="kpi-value kpi-value-unit">
-                {pdvs ? `${volumes.total.toLocaleString("fr-TN")} L` : "—"}
-              </strong>
-              {pdvs && (
-                <p className="kpi-split">
-                  <span className="ok">{volumes.ok.toLocaleString("fr-TN")} L fonctionnels</span>
-                  <span className="warn">{volumes.maint.toLocaleString("fr-TN")} L maintenance</span>
-                  <span className="bad">{volumes.panne.toLocaleString("fr-TN")} L en panne</span>
-                </p>
-              )}
             </div>
           </div>
         </section>
