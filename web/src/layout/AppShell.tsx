@@ -9,6 +9,7 @@ import {
   scopeHint,
   type NavItem,
 } from "../auth";
+import { NavIcon } from "../components/NavIcon";
 import { useSession } from "../session";
 
 function NavLinks({
@@ -38,11 +39,20 @@ function NavLinks({
                 .join(" ")
             }
           >
-            <span>{item.label}</span>
-            {count > 0 && (
-              <span className="nav-badge" aria-label={`${count} à traiter`}>
-                {count}
-              </span>
+            {({ isActive }) => (
+              <>
+                <span className="nav-link-main">
+                  <NavIcon name={item.icon} />
+                  <span>{item.label}</span>
+                </span>
+                {count > 0 ? (
+                  <span className="nav-badge" aria-label={`${count} à traiter`}>
+                    {count}
+                  </span>
+                ) : isActive ? (
+                  <span className="nav-active-dot" aria-hidden />
+                ) : null}
+              </>
             )}
           </NavLink>
         );

@@ -460,13 +460,31 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.65rem 0.85rem;
+  padding: 0.55rem 0.75rem;
   border-radius: 12px;
-  color: rgba(20, 32, 40, 0.78);
+  color: rgba(20, 32, 40, 0.82);
   text-decoration: none;
   font-weight: 600;
   font-size: 0.95rem;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.nav-link-main {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.nav-ico {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: var(--sea);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .nav-link:hover {
@@ -475,22 +493,30 @@ code {
 }
 
 .nav-badge {
-  min-width: 1.25rem;
-  height: 1.25rem;
+  min-width: 1.35rem;
+  height: 1.35rem;
   padding: 0 0.35rem;
-  border-radius: 999px;
-  background: #d12323;
-  color: #fff;
-  font-size: 0.72rem;
-  font-weight: 750;
-  line-height: 1.25rem;
+  border-radius: 8px;
+  background: rgba(13, 107, 110, 0.1);
+  color: var(--sea-dark);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.35rem;
   text-align: center;
 }
 
+.nav-active-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--sea);
+  flex: none;
+}
+
 .nav-link.active {
-  background: rgba(13, 107, 110, 0.16);
-  color: var(--sea-dark);
-  box-shadow: inset 3px 0 0 var(--sea);
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(13, 107, 110, 0.08);
 }
 
 .statut-sum {

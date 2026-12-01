@@ -64,13 +64,17 @@ class _ShellScreenState extends State<ShellScreen> {
 
   List<_TabSpec> get _tabs {
     final u = _user;
-    final carte = _TabSpec('Carte', Icons.map_outlined, _buildCarte);
+    final carte = _TabSpec('Carte', Icons.place_outlined, _buildCarte);
     final frigos = _TabSpec('Frigos', Icons.kitchen_outlined, _buildFrigos);
-    final interventions = _TabSpec(
-        'Interventions', Icons.build_circle_outlined, _buildInterventions);
+    final interventions =
+        _TabSpec('Interventions', Icons.build_outlined, _buildInterventions);
     final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
     final qr = _TabSpec('QR', Icons.qr_code_scanner, _buildQrShortcut);
-    final accueil = _TabSpec('Accueil', Icons.dashboard_outlined, _buildDashboard);
+    final accueil = _TabSpec('Accueil', Icons.grid_view_outlined, _buildDashboard);
+    final clients = _TabSpec('Clients', Icons.person_outline, _buildClients);
+    final pdv = _TabSpec('PDV', Icons.storefront_outlined, _buildPdv);
+    final pannes =
+        _TabSpec('Pannes', Icons.error_outline, _buildReclamationsLive);
     if (u == null) return [carte];
     if (u.estTechnicien) return [accueil, carte, interventions, frigos, qr];
     if (u.estAuditeur) return [accueil, carte, audits, qr];
@@ -78,20 +82,13 @@ class _ShellScreenState extends State<ShellScreen> {
       return [
         accueil,
         carte,
-        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
+        pdv,
         frigos,
-        _TabSpec(
-            'Pannes', Icons.report_problem_outlined, _buildReclamationsLive),
+        pannes,
       ];
     }
     if (u.estGros) {
-      return [
-        accueil,
-        carte,
-        _TabSpec('Clients', Icons.storefront_outlined, _buildClients),
-        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
-        frigos,
-      ];
+      return [accueil, carte, clients, pdv, frigos];
     }
     return [accueil, carte, frigos, interventions, audits];
   }
@@ -100,25 +97,20 @@ class _ShellScreenState extends State<ShellScreen> {
   List<_TabSpec> get _menuExtras {
     final u = _user;
     final affectations =
-        _TabSpec('Affectations', Icons.link, _buildAffectations);
-    final reclamations = _TabSpec(
-        'Réclamations', Icons.report_problem_outlined, _buildReclamationsLive);
+        _TabSpec('Affectations', Icons.swap_horiz, _buildAffectations);
+    final reclamations =
+        _TabSpec('Réclamations', Icons.error_outline, _buildReclamationsLive);
     final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
     final arbre = _TabSpec('Arbre', Icons.account_tree_outlined, _buildArbre);
     final contrats =
         _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive);
+    final clients = _TabSpec('Clients', Icons.person_outline, _buildClients);
+    final pdv = _TabSpec('PDV', Icons.storefront_outlined, _buildPdv);
     if (u != null && u.estGros) {
       return [arbre, affectations, reclamations, audits, contrats];
     }
     if (u != null && u.estSociete) {
-      return [
-        arbre,
-        _TabSpec('Clients', Icons.storefront_outlined, _buildClients),
-        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
-        affectations,
-        reclamations,
-        contrats,
-      ];
+      return [arbre, clients, pdv, affectations, reclamations, contrats];
     }
     if (u != null && u.estDetaille) return [contrats];
     return [];
@@ -184,8 +176,9 @@ class _ShellScreenState extends State<ShellScreen> {
         final i = _tabs.indexWhere((t) => t.label == 'Carte');
         if (i >= 0) setState(() => _index = i);
       },
-      onOpenArbre: u != null && (u.estGros || u.estSociete)
-          ? () => _pushExtra(_TabSpec('Arbre', Icons.account_tree_outlined, _buildArbre))
+          onOpenArbre: u != null && (u.estGros || u.estSociete)
+          ? () => _pushExtra(
+              _TabSpec('Arbre', Icons.account_tree_outlined, _buildArbre))
           : null,
     );
   }
@@ -642,6 +635,7 @@ class _ShellScreenState extends State<ShellScreen> {
                     for (var i = 0; i < tabs.length; i++)
                       ListTile(
                         leading: Icon(tabs[i].icon),
+                        iconColor: const Color(0xFF0D6B6E),
                         title: Text(tabs[i].label),
                         selected: i == safeIndex,
                         onTap: () => _go(i),
@@ -650,6 +644,7 @@ class _ShellScreenState extends State<ShellScreen> {
                     for (final extra in extras)
                       ListTile(
                         leading: Icon(extra.icon),
+                        iconColor: const Color(0xFF0D6B6E),
                         title: Text(extra.label),
                         trailing: extra.label == 'Réclamations' && _reclamationsOuvertes > 0
                             ? CircleAvatar(
