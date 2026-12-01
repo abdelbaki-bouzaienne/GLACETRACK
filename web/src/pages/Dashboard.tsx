@@ -397,44 +397,56 @@ export function DashboardPage() {
 
       {estResponsable && (
         <section className="societe-board" aria-label="Statistiques réseau">
-          <div className="parc-total">
-            <strong className="parc-total-n">
-              {parc ? parc.total.n : pdvs ? kpis.total : "—"}
-            </strong>
-            <span className="parc-total-label">Parc total frigos</span>
-            <span className="parc-total-vol">
-              {parc
-                ? litresLabel(parc.total.litres)
-                : pdvs
-                  ? litresLabel(volumes.total)
-                  : "—"}
-            </span>
-          </div>
-          {parc && parc.nonAffectes.n > 0 ? (
-            <>
-              <ParcGroupe
-                titre={`Affectés · ${parc.affectes.n} · ${litresLabel(parc.affectes.litres)}`}
-                cartes={[
-                  ["ok", parc.fonctionnel, "Fonctionnel"],
-                  ["warn", parc.maintenance, "Maintenance"],
-                  ["bad", parc.panne, "Panne"],
-                ]}
-              />
-              <ParcGroupe
-                titre={`Non affectés · ${parc.nonAffectes.n} · ${litresLabel(parc.nonAffectes.litres)}`}
-                cartes={cartesStock(parc)}
-              />
-            </>
-          ) : (
-            <ParcGroupe
-              cartes={[
-                ["ok", parc ? parc.fonctionnel : { n: kpis.f, litres: volumes.ok }, "Fonctionnel"],
-                ["warn", parc ? parc.maintenance : { n: kpis.m, litres: volumes.maint }, "Maintenance"],
-                ["bad", parc ? parc.panne : { n: kpis.p, litres: volumes.panne }, "Panne"],
-              ]}
-              pret={Boolean(parc || pdvs)}
+          <div className="parc-bloc">
+            <ParcEntete
+              n={parc ? parc.affectes.n : pdvs ? kpis.total : null}
+              titre="Parc total affecté"
+              litres={parc ? parc.affectes.litres : pdvs ? volumes.total : null}
             />
-          )}
+            <div className="parc-details">
+              <ParcCarte
+                tone="ok"
+                bucket={parc ? parc.fonctionnel : { n: kpis.f, litres: volumes.ok }}
+                label="Fonctionnel"
+                pret={Boolean(parc || pdvs)}
+              />
+              <ParcCarte
+                tone="warn"
+                bucket={parc ? parc.maintenance : { n: kpis.m, litres: volumes.maint }}
+                label="Maintenance"
+                lien="/interventions"
+                pret={Boolean(parc || pdvs)}
+              />
+              <ParcCarte
+                tone="bad"
+                bucket={parc ? parc.panne : { n: kpis.p, litres: volumes.panne }}
+                label="Panne"
+                lien="/reclamations"
+                pret={Boolean(parc || pdvs)}
+              />
+            </div>
+          </div>
+          <div className="parc-bloc">
+            <ParcEntete
+              n={parc ? parc.nonAffectes.n : null}
+              titre="Parc non affecté"
+              litres={parc ? parc.nonAffectes.litres : null}
+            />
+            {parc && parc.nonAffectes.n > 0 && (
+              <div className="parc-details">
+                {cartesStock(parc).map((carte) => (
+                  <ParcCarte
+                    key={carte.label}
+                    tone={carte.tone}
+                    bucket={carte.bucket}
+                    label={carte.label}
+                    lien={carte.lien}
+                    etiquetteDabord
+                  />
+                ))}
+              </div>
+            )}
+          </div>
           <div className="kpi-strip societe-counts">
             <div className="kpi">
               <span className="kpi-label">Revendeurs gros</span>
@@ -719,36 +731,56 @@ function litresLabel(n: number) {
   return `${n.toLocaleString("fr-TN")} L`;
 }
 
-function cartesStock(parc: ParcSplit): [string, Bucket, string][] {
-  const cartes: [string, Bucket, string][] = [];
-  if (parc.nouveau.n) cartes.push(["stock", parc.nouveau, "Nouveau"]);
-  if (parc.stockMaintenance.n) cartes.push(["warn", parc.stockMaintenance, "Maintenance"]);
-  if (parc.stockPanne.n) cartes.push(["bad", parc.stockPanne, "Panne"]);
-  if (parc.horsService.n) cartes.push(["off", parc.horsService, "Hors service"]);
+function cartesStock(parc: ParcSplit): { tone: string; bucket: Bucket; label: string; lien?: string }[] {
+  const cartes: { tone: string; bucket: Bucket; label: string; lien?: string }[] = [];
+  if (parc.nouveau.n) cartes.push({ tone: "stock", bucket: parc.nouveau, label: "Nouveau", lien: "/affectations" });
+  if (parc.stockMaintenance.n) {
+    cartes.push({ tone: "warn", bucket: parc.stockMaintenance, label: "Maintenance", lien: "/interventions" });
+  }
+  if (parc.stockPanne.n) cartes.push({ tone: "bad", bucket: parc.stockPanne, label: "Panne", lien: "/reclamations" });
+  if (parc.horsService.n) cartes.push({ tone: "off", bucket: parc.horsService, label: "Hors service" });
   return cartes;
 }
 
-function ParcGroupe({
-  titre,
-  cartes,
-  pret = true,
-}: {
-  titre?: string;
-  cartes: [string, Bucket, string][];
-  pret?: boolean;
-}) {
+function ParcEntete({ n, titre, litres }: { n: number | null; titre: string; litres: number | null }) {
   return (
-    <div className="parc-group">
-      {titre ? <p className="parc-group-label">{titre}</p> : null}
-      <div className="parc-details">
-        {cartes.map(([tone, bucket, label]) => (
-          <article key={label} className={`parc-card ${tone}`}>
-            <strong>{pret ? bucket.n : "—"}</strong>
-            <span>{label}</span>
-            <span className="parc-card-vol">{pret ? litresLabel(bucket.litres) : "—"}</span>
-          </article>
-        ))}
-      </div>
+    <div className="parc-total">
+      <strong className="parc-total-n">{n == null ? "—" : n}</strong>
+      <span className="parc-total-label">{titre}</span>
+      <span className="parc-total-vol">{litres == null ? "—" : litresLabel(litres)}</span>
     </div>
+  );
+}
+
+function ParcCarte({
+  tone,
+  bucket,
+  label,
+  pret = true,
+  lien,
+  etiquetteDabord = false,
+}: {
+  tone: string;
+  bucket: Bucket;
+  label: string;
+  pret?: boolean;
+  lien?: string;
+  etiquetteDabord?: boolean;
+}) {
+  const etiquette = lien ? (
+    <Link to={lien} className="parc-card-link">
+      {label}
+    </Link>
+  ) : (
+    <span>{label}</span>
+  );
+  const nombre = <strong>{pret ? bucket.n : "—"}</strong>;
+  const volume = <span className="parc-card-vol">{pret ? litresLabel(bucket.litres) : "—"}</span>;
+  return (
+    <article className={`parc-card ${tone}${etiquetteDabord ? " label-first" : ""}`}>
+      {etiquetteDabord ? etiquette : nombre}
+      {etiquetteDabord ? nombre : etiquette}
+      {volume}
+    </article>
   );
 }

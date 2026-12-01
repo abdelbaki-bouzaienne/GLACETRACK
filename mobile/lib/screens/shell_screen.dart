@@ -182,6 +182,22 @@ class _ShellScreenState extends State<ShellScreen> {
           ? () => _pushExtra(
               _TabSpec('Arbre', Icons.account_tree_outlined, _buildArbre))
           : null,
+      onOpenAffectations: u != null && (u.estGros || u.estSociete)
+          ? () => _pushExtra(
+              _TabSpec('Affectations', Icons.swap_horiz, _buildAffectations))
+          : null,
+      onOpenInterventions: u != null && (u.estSociete || u.estTechnicien)
+          ? () {
+              final i = _tabs.indexWhere((t) => t.label == 'Interventions');
+              if (i >= 0) {
+                setState(() => _index = i);
+              }
+            }
+          : null,
+      onOpenReclamations: u != null && (u.estGros || u.estSociete || u.estDetaille)
+          ? () => _pushExtra(
+              _TabSpec('Réclamations', Icons.error_outline, _buildReclamationsLive))
+          : null,
     );
   }
 

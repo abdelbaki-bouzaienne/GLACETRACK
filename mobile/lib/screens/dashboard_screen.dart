@@ -11,12 +11,18 @@ class DashboardScreen extends StatefulWidget {
     required this.user,
     this.onOpenCarte,
     this.onOpenArbre,
+    this.onOpenAffectations,
+    this.onOpenInterventions,
+    this.onOpenReclamations,
   });
 
   final ApiClient api;
   final SessionUser? user;
   final VoidCallback? onOpenCarte;
   final VoidCallback? onOpenArbre;
+  final VoidCallback? onOpenAffectations;
+  final VoidCallback? onOpenInterventions;
+  final VoidCallback? onOpenReclamations;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -193,8 +199,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               if (u?.estResponsableSociete == true) ...[
                 _ParcTotal(
-                  frigos: parc?.total ?? kpis.total,
-                  litres: parc?.litres ?? volumes.total,
                   fonctionnel: parc?.fonctionnel.count ?? kpis.fonctionnel,
                   litresOk: parc?.fonctionnel.litres ?? volumes.ok,
                   maintenance: parc?.maintenance.count ?? kpis.maintenance,
@@ -203,6 +207,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   litresPanne: parc?.panne.litres ?? volumes.panne,
                   affectes: parc?.affectes.count ?? kpis.total,
                   litresAffectes: parc?.affectes.litres ?? volumes.total,
+                  stockConnu: parc != null,
                   nouveau: parc?.nouveau.count ?? 0,
                   litresNouveau: parc?.nouveau.litres ?? 0,
                   horsService: parc?.horsService.count ?? 0,
@@ -211,6 +216,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   litresStockMaint: parc?.stockMaintenance.litres ?? 0,
                   stockPanne: parc?.stockPanne.count ?? 0,
                   litresStockPanne: parc?.stockPanne.litres ?? 0,
+                  onNouveau: widget.onOpenAffectations,
+                  onMaintenance: widget.onOpenInterventions,
+                  onPanne: widget.onOpenReclamations,
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -330,8 +338,6 @@ enum _Tone { neutral, ok, warn, bad }
 
 class _ParcTotal extends StatelessWidget {
   const _ParcTotal({
-    required this.frigos,
-    required this.litres,
     required this.fonctionnel,
     required this.litresOk,
     required this.maintenance,
@@ -340,6 +346,7 @@ class _ParcTotal extends StatelessWidget {
     required this.litresPanne,
     required this.affectes,
     required this.litresAffectes,
+    required this.stockConnu,
     required this.nouveau,
     required this.litresNouveau,
     required this.horsService,
@@ -348,10 +355,11 @@ class _ParcTotal extends StatelessWidget {
     required this.litresStockMaint,
     required this.stockPanne,
     required this.litresStockPanne,
+    this.onNouveau,
+    this.onMaintenance,
+    this.onPanne,
   });
 
-  final int frigos;
-  final int litres;
   final int fonctionnel;
   final int litresOk;
   final int maintenance;
@@ -360,6 +368,7 @@ class _ParcTotal extends StatelessWidget {
   final int litresPanne;
   final int affectes;
   final int litresAffectes;
+  final bool stockConnu;
   final int nouveau;
   final int litresNouveau;
   final int horsService;
@@ -368,64 +377,89 @@ class _ParcTotal extends StatelessWidget {
   final int litresStockMaint;
   final int stockPanne;
   final int litresStockPanne;
-
-  int get _stock => nouveau + horsService + stockMaintenance + stockPanne;
+  final VoidCallback? onNouveau;
+  final VoidCallback? onMaintenance;
+  final VoidCallback? onPanne;
 
   @override
   Widget build(BuildContext context) {
-    final terrain = Row(
-      children: [
-        _EtatCarte(count: fonctionnel, label: 'Fonctionnel', litres: litresOk, color: const Color(0xFF067647)),
-        const SizedBox(width: 8),
-        _EtatCarte(count: maintenance, label: 'Maintenance', litres: litresMaint, color: const Color(0xFFB54708)),
-        const SizedBox(width: 8),
-        _EtatCarte(count: panne, label: 'Panne', litres: litresPanne, color: const Color(0xFFB42318)),
-      ],
-    );
+    final stockCount = nouveau + horsService + stockMaintenance + stockPanne;
+    final stockLitres = litresNouveau + litresHors + litresStockMaint + litresStockPanne;
     final stock = <Widget>[
       if (nouveau > 0)
-        _EtatCarte(count: nouveau, label: 'Nouveau', litres: litresNouveau, color: const Color(0xFF0D6B6E)),
+        _EtatCarte(
+          count: nouveau,
+          label: 'Nouveau',
+          litres: litresNouveau,
+          color: const Color(0xFF0D6B6E),
+          labelFirst: true,
+          onLabel: onNouveau,
+        ),
       if (stockMaintenance > 0)
-        _EtatCarte(count: stockMaintenance, label: 'Maintenance', litres: litresStockMaint, color: const Color(0xFFB54708)),
+        _EtatCarte(
+          count: stockMaintenance,
+          label: 'Maintenance',
+          litres: litresStockMaint,
+          color: const Color(0xFFB54708),
+          labelFirst: true,
+          onLabel: onMaintenance,
+        ),
       if (stockPanne > 0)
-        _EtatCarte(count: stockPanne, label: 'Panne', litres: litresStockPanne, color: const Color(0xFFB42318)),
+        _EtatCarte(
+          count: stockPanne,
+          label: 'Panne',
+          litres: litresStockPanne,
+          color: const Color(0xFFB42318),
+          labelFirst: true,
+          onLabel: onPanne,
+        ),
       if (horsService > 0)
-        _EtatCarte(count: horsService, label: 'Hors service', litres: litresHors, color: const Color(0xFF667085)),
+        _EtatCarte(
+          count: horsService,
+          label: 'Hors service',
+          litres: litresHors,
+          color: const Color(0xFF667085),
+          labelFirst: true,
+        ),
     ];
     return Column(
       children: [
-        Text(
-          '$frigos',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, height: 1),
+        _Entete(count: affectes, titre: 'PARC TOTAL AFFECTÉ', litres: litresAffectes),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            _EtatCarte(count: fonctionnel, label: 'Fonctionnel', litres: litresOk, color: const Color(0xFF067647)),
+            const SizedBox(width: 8),
+            _EtatCarte(
+              count: maintenance,
+              label: 'Maintenance',
+              litres: litresMaint,
+              color: const Color(0xFFB54708),
+              onLabel: onMaintenance,
+            ),
+            const SizedBox(width: 8),
+            _EtatCarte(
+              count: panne,
+              label: 'Panne',
+              litres: litresPanne,
+              color: const Color(0xFFB42318),
+              onLabel: onPanne,
+            ),
+          ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          'PARC TOTAL FRIGOS',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.6),
+        const SizedBox(height: 18),
+        _Entete(
+          count: stockConnu ? stockCount : null,
+          titre: 'PARC NON AFFECTÉ',
+          litres: stockConnu ? stockLitres : null,
         ),
-        const SizedBox(height: 2),
-        Text(
-          '${formatLitres(litres)} L',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        if (_stock > 0) ...[
-          _Groupe(count: affectes, label: 'affectés', litres: litresAffectes),
-          const SizedBox(height: 6),
-        ],
-        terrain,
-        if (_stock > 0) ...[
-          const SizedBox(height: 12),
-          _Groupe(count: _stock, label: 'non affectés', litres: litres - litresAffectes),
-          const SizedBox(height: 6),
+        if (stock.isNotEmpty) ...[
+          const SizedBox(height: 8),
           Row(
             children: [
               for (var i = 0; i < stock.length; i++) ...[
                 if (i > 0) const SizedBox(width: 8),
-                Expanded(child: stock[i]),
+                stock[i],
               ],
             ],
           ),
@@ -435,19 +469,35 @@ class _ParcTotal extends StatelessWidget {
   }
 }
 
-class _Groupe extends StatelessWidget {
-  const _Groupe({required this.count, required this.label, required this.litres});
+class _Entete extends StatelessWidget {
+  const _Entete({required this.count, required this.titre, required this.litres});
 
-  final int count;
-  final String label;
-  final int litres;
+  final int? count;
+  final String titre;
+  final int? litres;
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      '$count $label · ${formatLitres(litres)} L'.toUpperCase(),
-      textAlign: TextAlign.center,
-      style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.4),
+    return Column(
+      children: [
+        Text(
+          count == null ? '—' : '$count',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, height: 1),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          titre,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.6),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          litres == null ? '—' : '${formatLitres(litres!)} L',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+      ],
     );
   }
 }
@@ -458,15 +508,30 @@ class _EtatCarte extends StatelessWidget {
     required this.label,
     required this.litres,
     required this.color,
+    this.labelFirst = false,
+    this.onLabel,
   });
 
   final int count;
   final String label;
   final int litres;
   final Color color;
+  final bool labelFirst;
+  final VoidCallback? onLabel;
 
   @override
   Widget build(BuildContext context) {
+    final etiquette = Text(
+      label,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        decoration: onLabel == null ? null : TextDecoration.underline,
+      ),
+    );
+    final nombre = Text('$count', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color));
+    final volume = Text('${formatLitres(litres)} L', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color));
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
@@ -476,9 +541,10 @@ class _EtatCarte extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Text('$count', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
-            Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            Text('${formatLitres(litres)} L', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color)),
+            if (labelFirst) onLabel == null ? etiquette : GestureDetector(onTap: onLabel, child: etiquette),
+            nombre,
+            if (!labelFirst) onLabel == null ? etiquette : GestureDetector(onTap: onLabel, child: etiquette),
+            volume,
           ],
         ),
       ),

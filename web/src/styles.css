@@ -824,12 +824,16 @@ code {
   border-top: 1px solid var(--line);
 }
 
+.parc-bloc + .parc-bloc {
+  margin-top: 1.45rem;
+}
+
 .parc-total {
   display: flex;
   flex-direction: column;
   align-items: center;
   width: fit-content;
-  margin: 0 auto 1rem;
+  margin: 0 auto 0.85rem;
   text-align: center;
 }
 
@@ -853,20 +857,6 @@ code {
   margin-top: 0.2rem;
   font-size: 1.15rem;
   font-weight: 650;
-}
-
-.parc-group + .parc-group {
-  margin-top: 1rem;
-}
-
-.parc-group-label {
-  margin: 0 0 0.55rem;
-  text-align: center;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--ink) 62%, transparent);
 }
 
 .parc-details {
@@ -894,11 +884,31 @@ code {
   font-weight: 650;
 }
 
-.parc-card > span {
+.parc-card > span,
+.parc-card > a {
   display: block;
   margin-top: 0.28rem;
   font-size: 0.92rem;
   font-weight: 600;
+}
+
+.parc-card.label-first > span:first-child,
+.parc-card.label-first > a:first-child {
+  margin-top: 0;
+}
+
+.parc-card.label-first strong {
+  margin-top: 0.15rem;
+}
+
+.parc-card-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.parc-card-link:hover {
+  text-decoration-thickness: 2px;
 }
 
 .parc-card-vol {
