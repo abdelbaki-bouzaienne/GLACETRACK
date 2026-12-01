@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import maplibregl, { GeoJSONSource, LngLatBounds, Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { CartePointVente } from "./api";
@@ -29,6 +30,35 @@ function formatMin(s: number): string {
   const m = Math.round(s / 60);
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+function etatRank(etat: string): number {
+  if (etat === "EN_PANNE") return 0;
+  if (etat === "HORS_SERVICE") return 1;
+  if (etat === "EN_MAINTENANCE") return 2;
+  return 3;
+}
+
+function etatCourt(etat: string): string {
+  if (etat === "FONCTIONNEL") return "OK";
+  if (etat === "EN_MAINTENANCE") return "Maint.";
+  if (etat === "EN_PANNE") return "Panne";
+  if (etat === "HORS_SERVICE") return "HS";
+  return etat;
+}
+
+function frigoDansFiltre(etat: string, filtre: string): boolean {
+  if (filtre === "EN_PANNE") return etat === "EN_PANNE" || etat === "HORS_SERVICE";
+  return etat === filtre;
+}
+
+function correspondanceExacte(pv: CartePointVente, q: string): boolean {
+  if (pv.code.toLowerCase() === q || pv.nom.toLowerCase() === q) return true;
+  return pv.refrigerateurs.some((f) => f.numero_serie.toLowerCase() === q);
+}
+
+function telHref(raw: string): string {
+  return `tel:${raw.replace(/[^\d+]/g, "")}`;
 }
 
 function litresParEtats(
@@ -62,6 +92,21 @@ function toFeatureCollection(items: CartePointVente[]): GeoJSON.FeatureCollectio
   };
 }
 
+function TypeMark({ code }: { code: string }) {
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const };
+  return (
+    <svg className="type-mark" viewBox="0 0 16 16" aria-hidden>
+      {code === "SUPERETTE" && <rect x="2.5" y="4" width="11" height="8" rx="1.5" {...common} />}
+      {code === "SUPERMARCHE" && <path d="M2 6h12M3 6l1.5 7h7L13 6M6 6V4h4v2" {...common} />}
+      {code === "GRANDE_SURFACE" && <path d="M1.5 6h13v5h-13zM5 6V4h6v2" {...common} />}
+      {code === "AUTRE" && <path d="M8 3v10M3 8h10" {...common} />}
+      {(code === "EPICERIE" || !["SUPERETTE", "SUPERMARCHE", "GRANDE_SURFACE", "AUTRE"].includes(code)) && (
+        <path d="M4 7h8l-1 6H5L4 7zm1-2.2a3 3 0 0 1 6 0" {...common} />
+      )}
+    </svg>
+  );
+}
+
 export function ParcMap({ pointsVente, versId }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -72,6 +117,9 @@ export function ParcMap({ pointsVente, versId }: Props) {
   const [routeInfo, setRouteInfo] = useState<string | null>(null);
   const [routeError, setRouteError] = useState<string | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
+  const [frigoFiltre, setFrigoFiltre] = useState<string | null>(null);
+  const [basemap, setBasemap] = useState<"plan" | "satellite">("plan");
+  const [gpsError, setGpsError] = useState<string | null>(null);
   const versLance = useRef<string | null>(null);
 
   const filtered = useMemo(
@@ -122,13 +170,24 @@ export function ParcMap({ pointsVente, versId }: Props) {
             attribution: "© OpenStreetMap",
             maxzoom: 19,
           },
+          satellite: {
+            type: "raster",
+            tiles: [
+              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+            ],
+            tileSize: 256,
+            attribution: "© Esri",
+            maxzoom: 19,
+          },
         },
-        layers: [{ id: "osm", type: "raster", source: "osm" }],
+        layers: [
+          { id: "satellite", type: "raster", source: "satellite", layout: { visibility: "none" } },
+          { id: "osm", type: "raster", source: "osm" },
+        ],
       },
       center: [10.3, 36.65],
       zoom: 8.2,
     });
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "top-right");
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 120 }), "bottom-left");
 
     map.on("load", () => {
@@ -288,12 +347,26 @@ export function ParcMap({ pointsVente, versId }: Props) {
     if (!source) return;
     source.setData(toFeatureCollection(filtered));
 
+    const q = filters.q.trim().toLowerCase();
+    const precis =
+      q.length >= 3 ? filtered.filter((pv) => correspondanceExacte(pv, q)) : [];
+    if (precis.length === 1) {
+      const pv = precis[0];
+      setSelectedId(pv.point_vente_id);
+      map.flyTo({
+        center: [pv.lon, pv.lat],
+        zoom: Math.max(map.getZoom(), 14),
+        duration: 700,
+      });
+      return;
+    }
+
     if (filtered.length) {
       const bounds = new LngLatBounds();
       filtered.forEach((p) => bounds.extend([p.lon, p.lat]));
       map.fitBounds(bounds, { padding: 70, maxZoom: 12, duration: 700 });
     }
-  }, [filtered, ready]);
+  }, [filtered, ready, filters.q]);
 
   // Sélection : feature-state (le marqueur reste à sa position GPS)
   useEffect(() => {
@@ -310,6 +383,21 @@ export function ParcMap({ pointsVente, versId }: Props) {
       }
     }
   }, [selectedId, pointsVente, ready, filtered]);
+
+  useEffect(() => {
+    setFrigoFiltre(null);
+  }, [selectedId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    map.setLayoutProperty("osm", "visibility", basemap === "plan" ? "visible" : "none");
+    map.setLayoutProperty(
+      "satellite",
+      "visibility",
+      basemap === "satellite" ? "visible" : "none"
+    );
+  }, [basemap, ready]);
 
   useEffect(() => {
     if (!ready || !versId || versLance.current === versId) return;
@@ -395,6 +483,25 @@ export function ParcMap({ pointsVente, versId }: Props) {
     }
   }
 
+  function fitNetwork() {
+    const map = mapRef.current;
+    if (!map || !filtered.length) return;
+    const bounds = new LngLatBounds();
+    filtered.forEach((p) => bounds.extend([p.lon, p.lat]));
+    map.fitBounds(bounds, { padding: 70, maxZoom: 12, duration: 700 });
+  }
+
+  async function showMyPosition() {
+    setGpsError(null);
+    try {
+      const pos = await getDevicePosition();
+      setUserPosOnMap(pos);
+      mapRef.current?.flyTo({ center: [pos.lon, pos.lat], zoom: 14, duration: 700 });
+    } catch (err) {
+      setGpsError(err instanceof Error ? err.message : "Position indisponible");
+    }
+  }
+
   function setFilter<K extends keyof MapFilters>(key: K, value: MapFilters[K]) {
     setFilters((prev) => {
       const next = { ...prev, [key]: value };
@@ -445,6 +552,11 @@ export function ParcMap({ pointsVente, versId }: Props) {
           <option value="EN_MAINTENANCE">Avec frigo en maintenance</option>
           <option value="EN_PANNE">Avec frigo en panne</option>
         </select>
+        {(filters.zoneId || filters.villeId || filters.revendeurId || filters.etat || filters.q) && (
+          <button type="button" className="btn-ghost btn-clear" onClick={() => setFilters(EMPTY_FILTERS)}>
+            × Effacer
+          </button>
+        )}
         {(routeInfo || routeError) && (
           <button type="button" className="btn-route active" onClick={clearRoute}>
             Effacer itinéraire
@@ -460,6 +572,37 @@ export function ParcMap({ pointsVente, versId }: Props) {
 
       <div className="map-body">
         <div ref={containerRef} className="map-canvas" />
+        <div className="map-tools">
+          <button type="button" onClick={() => mapRef.current?.zoomIn()} aria-label="Zoom avant">
+            +
+          </button>
+          <button type="button" onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom arrière">
+            −
+          </button>
+          <button type="button" onClick={fitNetwork}>
+            Recentrer
+          </button>
+          <button type="button" onClick={() => void showMyPosition()}>
+            Ma position
+          </button>
+          <div className="basemap-switch" role="group" aria-label="Fond de carte">
+            <button
+              type="button"
+              className={basemap === "plan" ? "active" : ""}
+              onClick={() => setBasemap("plan")}
+            >
+              Plan
+            </button>
+            <button
+              type="button"
+              className={basemap === "satellite" ? "active" : ""}
+              onClick={() => setBasemap("satellite")}
+            >
+              Satellite
+            </button>
+          </div>
+          {gpsError && <p className="map-tool-error">{gpsError}</p>}
+        </div>
 
         <aside className={`detail-panel ${selected ? "open" : ""}`}>
           {selected ? (
@@ -485,61 +628,81 @@ export function ParcMap({ pointsVente, versId }: Props) {
                 ) : null}
               </p>
               <div className="counters">
-                <div className="counter ok">
-                  <strong>{selected.nb_fonctionnel}</strong>
-                  <span>Fonctionnel</span>
-                  <span className="counter-litres">
-                    {litresParEtats(selected.refrigerateurs, ["FONCTIONNEL"]).toLocaleString(
-                      "fr-TN"
-                    )}{" "}
-                    L
-                  </span>
-                </div>
-                <div className="counter warn">
-                  <strong>{selected.nb_maintenance}</strong>
-                  <span>Maintenance</span>
-                  <span className="counter-litres">
-                    {litresParEtats(selected.refrigerateurs, ["EN_MAINTENANCE"]).toLocaleString(
-                      "fr-TN"
-                    )}{" "}
-                    L
-                  </span>
-                </div>
-                <div className="counter bad">
-                  <strong>{selected.nb_panne}</strong>
-                  <span>Panne</span>
-                  <span className="counter-litres">
-                    {litresParEtats(selected.refrigerateurs, [
-                      "EN_PANNE",
-                      "HORS_SERVICE",
-                    ]).toLocaleString("fr-TN")}{" "}
-                    L
-                  </span>
-                </div>
-              </div>
-              <h3>Frigos ({selected.nb_total})</h3>
-              <ul className="frigo-list">
-                {selected.refrigerateurs.map((f) => (
-                  <li key={f.refrigerateur_id}>
-                    <div>
-                      <strong>{f.numero_serie}</strong>
-                      <div className="muted">
-                        {f.marque} {f.modele}
-                        {f.volume_litres ? ` · ${f.volume_litres} L` : ""}
-                      </div>
-                    </div>
-                    <span className={`badge etat-${f.etat}`}>{etatLabel(f.etat)}</span>
-                  </li>
+                {(
+                  [
+                    ["FONCTIONNEL", "ok", selected.nb_fonctionnel, "Fonctionnel", ["FONCTIONNEL"]],
+                    ["EN_MAINTENANCE", "warn", selected.nb_maintenance, "Maintenance", ["EN_MAINTENANCE"]],
+                    ["EN_PANNE", "bad", selected.nb_panne, "Panne", ["EN_PANNE", "HORS_SERVICE"]],
+                  ] as const
+                ).map(([code, tone, count, label, etats]) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className={`counter ${tone}${frigoFiltre === code ? " active" : ""}`}
+                    aria-pressed={frigoFiltre === code}
+                    onClick={() => setFrigoFiltre((cur) => (cur === code ? null : code))}
+                  >
+                    <strong>{count}</strong>
+                    <span>{label}</span>
+                    <span className="counter-litres">
+                      {litresParEtats(selected.refrigerateurs, [...etats]).toLocaleString("fr-TN")} L
+                    </span>
+                  </button>
                 ))}
+              </div>
+              <h3>
+                Frigos (
+                {frigoFiltre
+                  ? selected.refrigerateurs.filter((f) => frigoDansFiltre(f.etat, frigoFiltre)).length
+                  : selected.nb_total}
+                {frigoFiltre ? ` / ${selected.nb_total}` : ""})
+              </h3>
+              <ul className="frigo-list">
+                {[...selected.refrigerateurs]
+                  .filter((f) => !frigoFiltre || frigoDansFiltre(f.etat, frigoFiltre))
+                  .sort((a, b) => etatRank(a.etat) - etatRank(b.etat) || a.numero_serie.localeCompare(b.numero_serie))
+                  .map((f) => (
+                    <li key={f.refrigerateur_id}>
+                      <div>
+                        <strong>{f.numero_serie}</strong>
+                        <div className="muted">
+                          {f.marque} {f.modele}
+                          {f.volume_litres ? ` · ${f.volume_litres} L` : ""}
+                        </div>
+                      </div>
+                      <span className="frigo-etat" title={etatLabel(f.etat)}>
+                        <i className={`etat-dot etat-${f.etat}`} />
+                        {etatCourt(f.etat)}
+                      </span>
+                    </li>
+                  ))}
               </ul>
               <div className="route-actions">
                 <button
                   type="button"
+                  className="btn-primary"
                   disabled={routeBusy}
                   onClick={() => void itineraryToSelected(selected)}
                 >
                   {routeBusy ? "Localisation / calcul…" : "Itinéraire depuis ma position"}
                 </button>
+                <div className="route-secondary">
+                  {selected.telephone ? (
+                    <a className="btn-ghost" href={telHref(selected.telephone)}>
+                      Appeler {selected.responsable ? selected.responsable : "le responsable"}
+                    </a>
+                  ) : (
+                    <button type="button" className="btn-ghost" disabled>
+                      Appeler le responsable
+                    </button>
+                  )}
+                  <Link
+                    className="btn-ghost"
+                    to={`/reclamations?point_vente=${selected.point_vente_id}`}
+                  >
+                    Créer une réclamation
+                  </Link>
+                </div>
                 <p className="route-hint">
                   Départ = GPS de cet appareil · Arrivée = ce point de vente (OSRM).
                 </p>
@@ -572,14 +735,18 @@ export function ParcMap({ pointsVente, versId }: Props) {
         </aside>
 
         <div className="legend">
-          <strong>Points de vente</strong>
+          <strong>État du parc</strong>
+          <span><i className="dot ok" /> Fonctionnel</span>
+          <span><i className="dot warn" /> Maintenance</span>
+          <span><i className="dot bad" /> Panne</span>
+          <strong className="legend-sub">Type de magasin</strong>
           {PDV_PIN_TYPES.map((t) => (
             <span key={t.code}>
-              <i className="dot" style={{ background: t.color }} /> {t.label}
+              <TypeMark code={t.code} /> {t.label}
             </span>
           ))}
-          <span className="legend-note">
-            Point rouge = panne · orange = maintenance. Le regroupement au zoom arrière compte les points.
+          <span className="legend-note" title="Au zoom arrière, les points proches se regroupent et le cercle indique leur nombre.">
+            Couleur = état. Forme = type de magasin.
           </span>
         </div>
       </div>

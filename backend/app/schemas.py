@@ -791,6 +791,7 @@ class CarteFrigoOut(BaseModel):
     marque: str | None = None
     modele: str | None = None
     volume_litres: int | None = None
+    affectation_id: UUID | None = None
 
 
 class CartePointOut(BaseModel):
@@ -823,6 +824,8 @@ class CartePointVenteOut(BaseModel):
     nom: str
     type_point_vente: str | None = None
     adresse: str | None = None
+    telephone: str | None = None
+    responsable: str | None = None
     lon: float
     lat: float
     zone_id: UUID | None = None

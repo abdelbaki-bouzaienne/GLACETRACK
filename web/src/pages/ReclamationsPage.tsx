@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Affectation,
   HistoriqueReparation,
@@ -95,6 +96,9 @@ export function ReclamationsPage() {
     description: "",
     priorite: "NORMALE",
   });
+  const [params] = useSearchParams();
+  const prefillPdv = params.get("point_vente");
+  const prefilled = useRef(false);
 
   async function reload() {
     const [r, a, f, p, i, z, g, v] = await Promise.all([
@@ -120,6 +124,24 @@ export function ReclamationsPage() {
   useEffect(() => {
     reload().catch((e) => setError(e instanceof Error ? e.message : "Erreur"));
   }, [token]);
+
+  useEffect(() => {
+    if (prefilled.current || !prefillPdv || !canCreate || affs.length === 0) return;
+    const aff = affs.find((a) => a.point_vente_id === prefillPdv);
+    if (!aff) return;
+    const pv = pdvs.find((p) => p.id === prefillPdv);
+    prefilled.current = true;
+    setPdvF(prefillPdv);
+    setForm({
+      reference: `R-CARTE-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`,
+      affectation_id: aff.id,
+      description: pv
+        ? `Signalement depuis la carte — ${pv.nom} (${pv.code}).`
+        : "Signalement depuis la carte.",
+      priorite: "HAUTE",
+    });
+    setOpen(true);
+  }, [prefillPdv, canCreate, affs, pdvs]);
 
   const affLabel = (id: string) => {
     const aff = affs.find((x) => x.id === id);
