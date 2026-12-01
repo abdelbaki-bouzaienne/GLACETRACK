@@ -224,7 +224,7 @@ export function UtilisateursPage() {
                 <td>{profilLabel(r.profil)}</td>
                 <td>{r.actif === false ? "Non" : "Oui"}</td>
                 <td className="row-actions">
-                  <button type="button" className="btn-link ico-edit" onClick={() => openEdit(r)}>
+                  <button type="button" className="btn-link" onClick={() => openEdit(r)}>
                     Modifier
                   </button>
                   <button

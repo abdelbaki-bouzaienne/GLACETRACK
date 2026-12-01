@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../widgets/entity_mark.dart';
-
 /// Liste branchée sur l'API, avec création et ouverture si le rôle peut écrire.
 class ApiListScreen extends StatefulWidget {
   const ApiListScreen({
@@ -9,7 +7,7 @@ class ApiListScreen extends StatefulWidget {
     required this.load,
     required this.titleOf,
     required this.subtitleOf,
-    this.mark = 'dash',
+    this.icon = Icons.list_alt,
     this.onOpen,
     this.onAdd,
     this.addLabel = 'Ajouter',
@@ -18,7 +16,7 @@ class ApiListScreen extends StatefulWidget {
   final Future<List<Map<String, dynamic>>> Function() load;
   final String Function(Map<String, dynamic> row) titleOf;
   final String Function(Map<String, dynamic> row) subtitleOf;
-  final String mark;
+  final IconData icon;
   final Future<void> Function(Map<String, dynamic> row)? onOpen;
   final Future<void> Function()? onAdd;
   final String addLabel;
@@ -82,7 +80,7 @@ class _ApiListScreenState extends State<ApiListScreen> {
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                   child: TextField(
                     decoration: const InputDecoration(
-                      prefixIcon: const Icon(Icons.search, color: Color(0xFF3D4A5C)),
+                      prefixIcon: Icon(Icons.search),
                       hintText: 'Rechercher',
                       border: OutlineInputBorder(),
                       isDense: true,
@@ -109,7 +107,7 @@ class _ApiListScreenState extends State<ApiListScreen> {
                             itemBuilder: (context, i) {
                               final row = shown[i];
                               return ListTile(
-                                leading: EntityMark(name: widget.mark, size: 40),
+                                leading: Icon(widget.icon),
                                 title: Text(widget.titleOf(row)),
                                 subtitle: Text(widget.subtitleOf(row)),
                                 trailing: widget.onOpen == null

@@ -165,7 +165,7 @@ export function TechniciensPage() {
                 <td>{r.telephone || "—"}</td>
                 <td>{r.actif === false ? "Inactif" : "Actif"}</td>
                 <td className="row-actions">
-                  <button type="button" className="btn-link ico-edit" onClick={() => openEdit(r)}>
+                  <button type="button" className="btn-link" onClick={() => openEdit(r)}>
                     Modifier
                   </button>
                   <button

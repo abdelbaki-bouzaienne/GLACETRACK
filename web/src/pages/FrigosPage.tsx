@@ -392,7 +392,7 @@ export function FrigosPage() {
                   </button>
                   {canWriteParc && (
                     <>
-                      <button type="button" className="btn-link ico-edit" onClick={() => openEdit(r)}>
+                      <button type="button" className="btn-link" onClick={() => openEdit(r)}>
                         Modifier
                       </button>
                       <button

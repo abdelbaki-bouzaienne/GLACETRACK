@@ -26,9 +26,8 @@ type FieldProps = {
 };
 
 export function FilterField({ label, children }: FieldProps) {
-  const search = /recherch/i.test(label);
   return (
-    <label className={search ? "filter-field is-search" : "filter-field"}>
+    <label className="filter-field">
       <span>{label}</span>
       {children}
     </label>

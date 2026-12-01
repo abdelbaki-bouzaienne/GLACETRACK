@@ -425,7 +425,7 @@ export function PointsVentePage() {
                   <td>{r.actif ? "Actif" : "Inactif"}</td>
                   {canWriteReseau && (
                     <td className="row-actions">
-                      <button type="button" className="btn-link ico-edit" onClick={() => openEdit(r)}>
+                      <button type="button" className="btn-link" onClick={() => openEdit(r)}>
                         Modifier
                       </button>
                       <button type="button" className="btn-link danger" onClick={() => onDelete(r)}>

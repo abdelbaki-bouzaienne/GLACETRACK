@@ -7,7 +7,6 @@ import {
   scopeHint,
   type NavItem,
 } from "../auth";
-import { BrandMark, EntityIcon } from "../icons";
 import { useSession } from "../session";
 
 function NavLinks({
@@ -28,13 +27,16 @@ function NavLinks({
           end={item.end}
           onClick={onNavigate}
           className={({ isActive }) =>
-            ["nav-link", nested ? "nav-link-nested" : "", isActive ? "active" : ""]
+            [
+              "nav-link",
+              nested ? "nav-link-nested" : "",
+              isActive ? "active" : "",
+            ]
               .filter(Boolean)
               .join(" ")
           }
         >
-          <EntityIcon name={item.icon} />
-          <span>{item.label}</span>
+          {item.label}
         </NavLink>
       ))}
     </>
@@ -81,7 +83,8 @@ export function AppShell() {
           <span className="sr-only">{navOpen ? "Fermer le menu" : "Ouvrir le menu"}</span>
         </button>
         <div className="mobile-topbar-brand">
-          <BrandMark />
+          <span className="eyebrow">Réseau glacier</span>
+          <strong className="brand">GLACETRACK</strong>
         </div>
         <button type="button" className="btn-ghost mobile-logout" onClick={logout}>
           Sortir
@@ -97,8 +100,8 @@ export function AppShell() {
 
       <aside id="app-sidebar" className="sidebar glass">
         <div className="sidebar-brand">
-          <h1 className="sr-only">GLACETRACK</h1>
-          <BrandMark />
+          <p className="eyebrow">Réseau glacier</p>
+          <h1 className="brand">GLACETRACK</h1>
         </div>
         <nav className="sidebar-nav" aria-label="Navigation principale">
           {nav.map((entry) =>

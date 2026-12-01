@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client.dart';
 import '../db/local_store.dart';
 import '../sync/sync_engine.dart';
-import '../widgets/entity_mark.dart';
 import 'shell_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -61,24 +59,16 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 48),
-              SvgPicture.asset('assets/board/brand.svg', height: 52),
-              const SizedBox(height: 12),
               Text(
                 'GLACETRACK',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: EntityMark.blue,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF0A4F59),
                     ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               const Text(
-                'SUIVRE · GÉRER · OPTIMISER',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                  color: EntityMark.blue,
-                ),
+                'Terrain offline — technicien, auditeur, détaillant',
               ),
               const SizedBox(height: 32),
               TextField(
