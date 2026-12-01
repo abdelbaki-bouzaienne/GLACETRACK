@@ -62,7 +62,7 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               const Align(alignment: Alignment.centerRight, child: ThemeModeButton()),
               const SizedBox(height: 12),
-              const BrandLogo(height: 108),
+              const BrandLogo(variant: BrandLogoVariant.hero),
               const SizedBox(height: 20),
               const Text(
                 'Terrain offline — technicien, auditeur, détaillant',

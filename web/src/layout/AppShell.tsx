@@ -123,7 +123,7 @@ export function AppShell() {
           <span className="sr-only">{navOpen ? "Fermer le menu" : "Ouvrir le menu"}</span>
         </button>
         <div className="mobile-topbar-brand">
-          <BrandLogo className="topbar-logo" />
+          <BrandLogo className="topbar-logo" variant="bar" />
         </div>
         <ThemeToggle />
         <button type="button" className="btn-ghost mobile-logout" onClick={logout}>

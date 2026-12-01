@@ -32,7 +32,7 @@ export function LoginPage() {
     <div className="login-shell">
       <form className="login-card glass" onSubmit={onSubmit}>
         <ThemeToggle className="login-theme" />
-        <BrandLogo className="login-logo" />
+        <BrandLogo className="login-logo" variant="hero" />
         <p>
           Tableau de bord et gestion du parc — navigation filtrée selon votre rôle métier.
         </p>

@@ -16,6 +16,8 @@
   --glass-strong: rgba(255, 252, 248, 0.72);
   --line: rgba(20, 32, 40, 0.1);
   --shadow: 0 20px 50px rgba(20, 32, 40, 0.1);
+  --glace: #08494c;
+  --track: #127e78;
   --surface: #fff;
   --surface-soft: #f7faf8;
   --alert-wash: #f4f6e8;
@@ -455,23 +457,137 @@ code {
   margin-bottom: 0.85rem;
 }
 
-.login-logo {
-  display: block;
-  width: min(100%, 22rem);
-  height: auto;
-  margin: 0 auto 1.15rem;
+.brand-lockup {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.7rem;
+  row-gap: 0.28rem;
+  min-width: 0;
+  color: var(--ink);
 }
 
-.sidebar-logo {
-  display: block;
-  width: 100%;
-  height: auto;
+.brand-lockup .brand-slogan {
+  grid-column: 1 / -1;
+  justify-content: center;
 }
 
+.brand-mark {
+  width: 3.35rem;
+  height: 3.35rem;
+  flex: none;
+  border-radius: 0.75rem;
+  object-fit: cover;
+}
+
+.brand-words {
+  min-width: 0;
+  display: grid;
+  gap: 0.12rem;
+}
+
+.brand-kicker,
+.brand-name,
+.brand-slogan {
+  margin: 0;
+}
+
+.brand-kicker {
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sea);
+  line-height: 1.15;
+}
+
+.brand-name {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 700;
+  font-size: 1.32rem;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+}
+
+.brand-glace {
+  color: var(--glace);
+}
+
+.brand-track {
+  color: var(--track);
+}
+
+.brand-slogan {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 650;
+  line-height: 1.2;
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+  white-space: nowrap;
+}
+
+.brand-slogan-rule {
+  width: 0.85rem;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.55;
+  flex: none;
+}
+
+.brand-lockup-hero {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  text-align: center;
+  row-gap: 0.55rem;
+  margin: 0 auto 1.25rem;
+}
+
+.brand-lockup-hero .brand-mark {
+  width: 5.4rem;
+  height: 5.4rem;
+  border-radius: 1.15rem;
+}
+
+.brand-lockup-hero .brand-kicker {
+  font-size: 0.92rem;
+}
+
+.brand-lockup-hero .brand-name {
+  font-size: 2.35rem;
+}
+
+.brand-lockup-hero .brand-slogan {
+  justify-content: center;
+  font-size: 1rem;
+}
+
+.brand-lockup-hero .brand-slogan-rule {
+  width: 1.4rem;
+}
+
+.brand-lockup-bar .brand-mark {
+  width: 2.7rem;
+  height: 2.7rem;
+}
+
+.brand-lockup-bar .brand-kicker {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+}
+
+.brand-lockup-bar .brand-name {
+  font-size: 1.15rem;
+}
+
+.brand-lockup-bar .brand-slogan {
+  font-size: 0.72rem;
+}
+
+.login-logo,
+.sidebar-logo,
 .topbar-logo {
-  display: block;
-  height: 2.65rem;
-  width: auto;
   max-width: 100%;
 }
 
@@ -2519,6 +2635,8 @@ code {
   --glass-strong: rgba(14, 22, 24, 0.92);
   --line: rgba(231, 243, 242, 0.14);
   --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  --glace: #f4ffff;
+  --track: #5dcec8;
   --surface: #1c282b;
   --surface-soft: #162023;
   --alert-wash: #2a3320;

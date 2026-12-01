@@ -622,7 +622,7 @@ class _ShellScreenState extends State<ShellScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const BrandLogo(height: 72),
+                    const BrandLogo(),
                     const SizedBox(height: 16),
                     CircleAvatar(
                       radius: 24,
