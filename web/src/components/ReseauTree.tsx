@@ -8,6 +8,35 @@ function Caret({ open }: { open: boolean }) {
   return <span className="forest-caret">{open ? "▾" : "▸"}</span>;
 }
 
+const ETAT_ORDRE = ["FONCTIONNEL", "EN_PANNE", "EN_MAINTENANCE", "HORS_SERVICE"];
+
+function etatLabel(etat: string, n: number): string {
+  if (etat === "FONCTIONNEL") return n > 1 ? "fonctionnels" : "fonctionnel";
+  if (etat === "EN_PANNE") return "en panne";
+  if (etat === "EN_MAINTENANCE") return "en maintenance";
+  if (etat === "HORS_SERVICE") return "hors service";
+  return etat.toLowerCase().replaceAll("_", " ");
+}
+
+function parEtat(frigos: GrosArbrePdv["frigos"]) {
+  const buckets = new Map<string, { n: number; litres: number; items: GrosArbrePdv["frigos"] }>();
+  for (const f of frigos) {
+    const key = f.etat || "AUTRE";
+    const bucket = buckets.get(key) ?? { n: 0, litres: 0, items: [] };
+    bucket.n += 1;
+    bucket.litres += f.volume_litres ?? 0;
+    bucket.items.push(f);
+    buckets.set(key, bucket);
+  }
+  return [...buckets.entries()]
+    .sort((a, b) => {
+      const ia = ETAT_ORDRE.indexOf(a[0]);
+      const ib = ETAT_ORDRE.indexOf(b[0]);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    })
+    .map(([etat, bucket]) => ({ etat, ...bucket }));
+}
+
 export function PdvBranch({
   pv,
   open,
@@ -33,19 +62,26 @@ export function PdvBranch({
         Détails PdV →
       </button>
       {open && (
-        <ul className="forest-frigos">
-          {pv.frigos.length === 0 && <li className="muted">Aucun frigo affecté</li>}
-          {pv.frigos.map((f) => (
-            <li key={f.id}>
-              <span className="mono">{f.numero_serie}</span>
-              <span className="muted">
-                {" "}
-                · {f.etat}
-                {f.volume_litres != null ? ` · ${f.volume_litres} L` : ""}
-              </span>
-            </li>
+        <div className="forest-frigos">
+          {pv.frigos.length === 0 && <p className="muted">Aucun frigo affecté</p>}
+          {parEtat(pv.frigos).map((g) => (
+            <section key={g.etat} className="frigo-etat">
+              <p className={`etat-sum etat-${g.etat}`}>
+                {g.n} {etatLabel(g.etat, g.n)} · {litres(g.litres)} L
+              </p>
+              <ul>
+                {g.items.map((f) => (
+                  <li key={f.id}>
+                    <span className="mono">{f.numero_serie}</span>
+                    {f.volume_litres != null && (
+                      <span className="muted"> · {f.volume_litres} L</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );
