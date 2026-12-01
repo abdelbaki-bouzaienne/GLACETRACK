@@ -7,6 +7,7 @@ import '../api/client.dart';
 import '../db/local_store.dart';
 import '../models/session_user.dart';
 import '../sync/sync_engine.dart';
+import '../widgets/brand_logo.dart';
 import '../pilotage/indicateurs.dart';
 import 'affectations_screen.dart';
 import 'api_list_screen.dart';
@@ -619,6 +620,8 @@ class _ShellScreenState extends State<ShellScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const BrandLogo(height: 72),
+                    const SizedBox(height: 16),
                     CircleAvatar(
                       radius: 24,
                       backgroundColor: scheme.primary,

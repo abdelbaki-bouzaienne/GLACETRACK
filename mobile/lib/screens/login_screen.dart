@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/client.dart';
 import '../db/local_store.dart';
 import '../sync/sync_engine.dart';
+import '../widgets/brand_logo.dart';
 import 'shell_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -58,15 +59,9 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 48),
-              Text(
-                'GLACETRACK',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF0A4F59),
-                    ),
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 36),
+              const BrandLogo(height: 108),
+              const SizedBox(height: 20),
               const Text(
                 'Terrain offline — technicien, auditeur, détaillant',
               ),

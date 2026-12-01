@@ -446,18 +446,24 @@ code {
   margin-bottom: 0.85rem;
 }
 
-.brand-mark {
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 0.55rem;
-  flex: none;
+.login-logo {
+  display: block;
+  width: min(100%, 22rem);
+  height: auto;
+  margin: 0 auto 1.15rem;
 }
 
-.login-mark {
-  width: 4.75rem;
-  height: 4.75rem;
-  border-radius: 1.05rem;
+.sidebar-logo {
   display: block;
+  width: 100%;
+  height: auto;
+}
+
+.topbar-logo {
+  display: block;
+  height: 2.65rem;
+  width: auto;
+  max-width: 100%;
 }
 
 .sidebar-brand .brand {
