@@ -59,6 +59,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       societe ? _safe(widget.api.listRevendeursGros()) : Future.value(<Map<String, dynamic>>[]),
       societe ? _safe(widget.api.listPointsVente()) : Future.value(<Map<String, dynamic>>[]),
     ]);
+    List<Map<String, dynamic>>? frigos;
+    if (societe) {
+      try {
+        frigos = await widget.api.listRefrigerateurs();
+      } catch (_) {
+        frigos = null;
+      }
+    }
     return _DashData(
       pdvs: results[0],
       clients: results[1],
@@ -68,6 +76,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       audits: results[5],
       gros: results[6],
       points: results[7],
+      frigos: frigos,
     );
   }
 
@@ -96,6 +105,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final data = snap.data ?? _DashData.empty();
         final kpis = parcFromCarte(data.pdvs);
         final volumes = volumeFromCarte(data.pdvs);
+        final parc = data.frigos == null ? null : parcFromFrigos(data.frigos!);
         final today = todayIso();
         final board = grosBoard(
           clients: data.clients,
@@ -183,14 +193,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               if (u?.estResponsableSociete == true) ...[
                 _ParcTotal(
-                  frigos: kpis.total,
-                  litres: volumes.total,
-                  fonctionnel: kpis.fonctionnel,
-                  litresOk: volumes.ok,
-                  maintenance: kpis.maintenance,
-                  litresMaint: volumes.maintenance,
-                  panne: kpis.panne,
-                  litresPanne: volumes.panne,
+                  frigos: parc?.total ?? kpis.total,
+                  litres: parc?.litres ?? volumes.total,
+                  fonctionnel: parc?.fonctionnel.count ?? kpis.fonctionnel,
+                  litresOk: parc?.fonctionnel.litres ?? volumes.ok,
+                  maintenance: parc?.maintenance.count ?? kpis.maintenance,
+                  litresMaint: parc?.maintenance.litres ?? volumes.maintenance,
+                  panne: parc?.panne.count ?? kpis.panne,
+                  litresPanne: parc?.panne.litres ?? volumes.panne,
+                  affectes: parc?.affectes.count ?? kpis.total,
+                  litresAffectes: parc?.affectes.litres ?? volumes.total,
+                  nouveau: parc?.nouveau.count ?? 0,
+                  litresNouveau: parc?.nouveau.litres ?? 0,
+                  horsService: parc?.horsService.count ?? 0,
+                  litresHors: parc?.horsService.litres ?? 0,
+                  stockMaintenance: parc?.stockMaintenance.count ?? 0,
+                  litresStockMaint: parc?.stockMaintenance.litres ?? 0,
+                  stockPanne: parc?.stockPanne.count ?? 0,
+                  litresStockPanne: parc?.stockPanne.litres ?? 0,
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -281,6 +301,7 @@ class _DashData {
     required this.audits,
     required this.gros,
     required this.points,
+    this.frigos,
   });
 
   factory _DashData.empty() => _DashData(
@@ -302,6 +323,7 @@ class _DashData {
   final List<Map<String, dynamic>> audits;
   final List<Map<String, dynamic>> gros;
   final List<Map<String, dynamic>> points;
+  final List<Map<String, dynamic>>? frigos;
 }
 
 enum _Tone { neutral, ok, warn, bad }
@@ -316,6 +338,16 @@ class _ParcTotal extends StatelessWidget {
     required this.litresMaint,
     required this.panne,
     required this.litresPanne,
+    required this.affectes,
+    required this.litresAffectes,
+    required this.nouveau,
+    required this.litresNouveau,
+    required this.horsService,
+    required this.litresHors,
+    required this.stockMaintenance,
+    required this.litresStockMaint,
+    required this.stockPanne,
+    required this.litresStockPanne,
   });
 
   final int frigos;
@@ -326,9 +358,40 @@ class _ParcTotal extends StatelessWidget {
   final int litresMaint;
   final int panne;
   final int litresPanne;
+  final int affectes;
+  final int litresAffectes;
+  final int nouveau;
+  final int litresNouveau;
+  final int horsService;
+  final int litresHors;
+  final int stockMaintenance;
+  final int litresStockMaint;
+  final int stockPanne;
+  final int litresStockPanne;
+
+  int get _stock => nouveau + horsService + stockMaintenance + stockPanne;
 
   @override
   Widget build(BuildContext context) {
+    final terrain = Row(
+      children: [
+        _EtatCarte(count: fonctionnel, label: 'Fonctionnel', litres: litresOk, color: const Color(0xFF067647)),
+        const SizedBox(width: 8),
+        _EtatCarte(count: maintenance, label: 'Maintenance', litres: litresMaint, color: const Color(0xFFB54708)),
+        const SizedBox(width: 8),
+        _EtatCarte(count: panne, label: 'Panne', litres: litresPanne, color: const Color(0xFFB42318)),
+      ],
+    );
+    final stock = <Widget>[
+      if (nouveau > 0)
+        _EtatCarte(count: nouveau, label: 'Nouveau', litres: litresNouveau, color: const Color(0xFF0D6B6E)),
+      if (stockMaintenance > 0)
+        _EtatCarte(count: stockMaintenance, label: 'Maintenance', litres: litresStockMaint, color: const Color(0xFFB54708)),
+      if (stockPanne > 0)
+        _EtatCarte(count: stockPanne, label: 'Panne', litres: litresStockPanne, color: const Color(0xFFB42318)),
+      if (horsService > 0)
+        _EtatCarte(count: horsService, label: 'Hors service', litres: litresHors, color: const Color(0xFF667085)),
+    ];
     return Column(
       children: [
         Text(
@@ -349,16 +412,42 @@ class _ParcTotal extends StatelessWidget {
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            _EtatCarte(count: fonctionnel, label: 'Fonctionnel', litres: litresOk, color: const Color(0xFF067647)),
-            const SizedBox(width: 8),
-            _EtatCarte(count: maintenance, label: 'Maintenance', litres: litresMaint, color: const Color(0xFFB54708)),
-            const SizedBox(width: 8),
-            _EtatCarte(count: panne, label: 'Panne', litres: litresPanne, color: const Color(0xFFB42318)),
-          ],
-        ),
+        if (_stock > 0) ...[
+          _Groupe(count: affectes, label: 'affectés', litres: litresAffectes),
+          const SizedBox(height: 6),
+        ],
+        terrain,
+        if (_stock > 0) ...[
+          const SizedBox(height: 12),
+          _Groupe(count: _stock, label: 'non affectés', litres: litres - litresAffectes),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (var i = 0; i < stock.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(child: stock[i]),
+              ],
+            ],
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _Groupe extends StatelessWidget {
+  const _Groupe({required this.count, required this.label, required this.litres});
+
+  final int count;
+  final String label;
+  final int litres;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      '$count $label · ${formatLitres(litres)} L'.toUpperCase(),
+      textAlign: TextAlign.center,
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.4),
     );
   }
 }

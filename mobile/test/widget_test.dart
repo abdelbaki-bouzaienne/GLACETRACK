@@ -200,6 +200,24 @@ void main() {
     expect(volumes.maintenance, 200);
     expect(volumes.panne, 150);
     expect(volumes.total, 650);
+    final complet = parcFromFrigos([
+      {'etat': 'FONCTIONNEL', 'volume_litres': 300, 'point_vente_id': 'pv'},
+      {'etat': 'EN_MAINTENANCE', 'volume_litres': 200, 'point_vente_id': 'pv'},
+      {'etat': 'EN_PANNE', 'volume_litres': 100, 'point_vente_id': 'pv'},
+      {'etat': 'HORS_SERVICE', 'volume_litres': 50, 'point_vente_id': 'pv'},
+      {'etat': 'FONCTIONNEL', 'volume_litres': 210, 'point_vente_id': null},
+      {'etat': 'HORS_SERVICE', 'volume_litres': 210},
+    ]);
+    expect(complet.total, 6);
+    expect(complet.litres, 1070);
+    expect(complet.affectes.count, 4);
+    expect(complet.panne.count, 2);
+    expect(complet.panne.litres, 150);
+    expect(complet.nouveau.count, 1);
+    expect(complet.nouveau.litres, 210);
+    expect(complet.horsService.count, 1);
+    expect(complet.nonAffectes.count, 2);
+    expect(complet.nonAffectes.litres, 420);
     final board = grosBoard(
       clients: [
         {'actif': true},

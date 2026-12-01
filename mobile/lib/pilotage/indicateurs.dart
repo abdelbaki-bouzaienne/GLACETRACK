@@ -94,6 +94,94 @@ class VolumeSplit {
   int get total => ok + maintenance + panne;
 }
 
+class Bucket {
+  const Bucket({required this.count, required this.litres});
+
+  final int count;
+  final int litres;
+}
+
+class ParcFrigos {
+  const ParcFrigos({
+    required this.fonctionnel,
+    required this.maintenance,
+    required this.panne,
+    required this.nouveau,
+    required this.horsService,
+    required this.stockMaintenance,
+    required this.stockPanne,
+  });
+
+  final Bucket fonctionnel;
+  final Bucket maintenance;
+  final Bucket panne;
+  final Bucket nouveau;
+  final Bucket horsService;
+  final Bucket stockMaintenance;
+  final Bucket stockPanne;
+
+  Bucket get affectes => Bucket(
+        count: fonctionnel.count + maintenance.count + panne.count,
+        litres: fonctionnel.litres + maintenance.litres + panne.litres,
+      );
+
+  Bucket get nonAffectes => Bucket(
+        count: nouveau.count + horsService.count + stockMaintenance.count + stockPanne.count,
+        litres: nouveau.litres + horsService.litres + stockMaintenance.litres + stockPanne.litres,
+      );
+
+  int get total => affectes.count + nonAffectes.count;
+  int get litres => affectes.litres + nonAffectes.litres;
+}
+
+bool _assigne(Map<String, dynamic> frigo) {
+  final id = frigo['point_vente_id'];
+  return id != null && id.toString().isNotEmpty;
+}
+
+/// Même découpage que le dashboard web : le terrain d'un côté, le stock de l'autre.
+ParcFrigos parcFromFrigos(List<Map<String, dynamic>> frigos) {
+  var f = 0, fl = 0, m = 0, ml = 0, p = 0, pl = 0;
+  var n = 0, nl = 0, h = 0, hl = 0, sm = 0, sml = 0, sp = 0, spl = 0;
+  for (final raw in frigos) {
+    final litres = asInt(raw['volume_litres']);
+    final etat = raw['etat']?.toString();
+    if (_assigne(raw)) {
+      if (etat == 'FONCTIONNEL') {
+        f++;
+        fl += litres;
+      } else if (etat == 'EN_MAINTENANCE') {
+        m++;
+        ml += litres;
+      } else {
+        p++;
+        pl += litres;
+      }
+    } else if (etat == 'FONCTIONNEL') {
+      n++;
+      nl += litres;
+    } else if (etat == 'HORS_SERVICE') {
+      h++;
+      hl += litres;
+    } else if (etat == 'EN_MAINTENANCE') {
+      sm++;
+      sml += litres;
+    } else {
+      sp++;
+      spl += litres;
+    }
+  }
+  return ParcFrigos(
+    fonctionnel: Bucket(count: f, litres: fl),
+    maintenance: Bucket(count: m, litres: ml),
+    panne: Bucket(count: p, litres: pl),
+    nouveau: Bucket(count: n, litres: nl),
+    horsService: Bucket(count: h, litres: hl),
+    stockMaintenance: Bucket(count: sm, litres: sml),
+    stockPanne: Bucket(count: sp, litres: spl),
+  );
+}
+
 VolumeSplit volumeFromCarte(List<Map<String, dynamic>> pdvs) {
   var ok = 0, maint = 0, panne = 0;
   for (final pdv in pdvs) {

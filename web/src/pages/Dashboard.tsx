@@ -7,6 +7,7 @@ import {
   Intervention,
   PointVente,
   Reclamation,
+  Refrigerateur,
   RevendeurDetaille,
   RevendeurGros,
   Utilisateur,
@@ -17,6 +18,7 @@ import {
   fetchInterventions,
   fetchPointsVente,
   fetchReclamations,
+  fetchRefrigerateurs,
   fetchRevendeursGros,
   fetchUtilisateurs,
 } from "../api";
@@ -43,6 +45,7 @@ export function DashboardPage() {
   const [contrats, setContrats] = useState<Contrat[]>([]);
   const [grosList, setGrosList] = useState<RevendeurGros[] | null>(null);
   const [pdvRegistre, setPdvRegistre] = useState<PointVente[] | null>(null);
+  const [frigos, setFrigos] = useState<Refrigerateur[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -54,7 +57,7 @@ export function DashboardPage() {
           if (!cancelled) setUsers(u);
           return;
         }
-        const [c, r, i, a, cls, cons, gros, magasins] = (await Promise.all([
+        const [c, r, i, a, cls, cons, gros, magasins, liste] = (await Promise.all([
           fetchCartePointsVente(token),
           estResponsable || estGros || estDetaille
             ? fetchReclamations(token).catch(() => [])
@@ -75,6 +78,9 @@ export function DashboardPage() {
           estResponsable
             ? fetchPointsVente(token).catch(() => [])
             : Promise.resolve([]),
+          estResponsable
+            ? fetchRefrigerateurs(token).catch(() => null)
+            : Promise.resolve(null),
         ])) as [
           CartePointVente[],
           Reclamation[],
@@ -84,6 +90,7 @@ export function DashboardPage() {
           Contrat[],
           RevendeurGros[],
           PointVente[],
+          Refrigerateur[] | null,
         ];
         if (!cancelled) {
           setPdvs(c);
@@ -94,6 +101,7 @@ export function DashboardPage() {
           setContrats(cons);
           setGrosList(estResponsable ? gros : null);
           setPdvRegistre(estResponsable ? magasins : null);
+          setFrigos(liste);
         }
       } catch (e) {
         if (!cancelled) {
@@ -143,6 +151,8 @@ export function DashboardPage() {
     }
     return { ok, maint, panne, total: ok + maint + panne };
   }, [pdvs]);
+
+  const parc = useMemo(() => (frigos ? splitParc(frigos) : null), [frigos]);
 
   const grosBoard = useMemo(() => {
     const actifs = clients.filter((c) => c.actif !== false).length;
@@ -388,35 +398,43 @@ export function DashboardPage() {
       {estResponsable && (
         <section className="societe-board" aria-label="Statistiques réseau">
           <div className="parc-total">
-            <strong className="parc-total-n">{pdvs ? kpis.total : "—"}</strong>
+            <strong className="parc-total-n">
+              {parc ? parc.total.n : pdvs ? kpis.total : "—"}
+            </strong>
             <span className="parc-total-label">Parc total frigos</span>
             <span className="parc-total-vol">
-              {pdvs ? `${volumes.total.toLocaleString("fr-TN")} L` : "—"}
+              {parc
+                ? litresLabel(parc.total.litres)
+                : pdvs
+                  ? litresLabel(volumes.total)
+                  : "—"}
             </span>
           </div>
-          <div className="parc-details">
-            <article className="parc-card ok">
-              <strong>{pdvs ? kpis.f : "—"}</strong>
-              <span>Fonctionnel</span>
-              <span className="parc-card-vol">
-                {pdvs ? `${volumes.ok.toLocaleString("fr-TN")} L` : "—"}
-              </span>
-            </article>
-            <article className="parc-card warn">
-              <strong>{pdvs ? kpis.m : "—"}</strong>
-              <span>Maintenance</span>
-              <span className="parc-card-vol">
-                {pdvs ? `${volumes.maint.toLocaleString("fr-TN")} L` : "—"}
-              </span>
-            </article>
-            <article className="parc-card bad">
-              <strong>{pdvs ? kpis.p : "—"}</strong>
-              <span>Panne</span>
-              <span className="parc-card-vol">
-                {pdvs ? `${volumes.panne.toLocaleString("fr-TN")} L` : "—"}
-              </span>
-            </article>
-          </div>
+          {parc && parc.nonAffectes.n > 0 ? (
+            <>
+              <ParcGroupe
+                titre={`Affectés · ${parc.affectes.n} · ${litresLabel(parc.affectes.litres)}`}
+                cartes={[
+                  ["ok", parc.fonctionnel, "Fonctionnel"],
+                  ["warn", parc.maintenance, "Maintenance"],
+                  ["bad", parc.panne, "Panne"],
+                ]}
+              />
+              <ParcGroupe
+                titre={`Non affectés · ${parc.nonAffectes.n} · ${litresLabel(parc.nonAffectes.litres)}`}
+                cartes={cartesStock(parc)}
+              />
+            </>
+          ) : (
+            <ParcGroupe
+              cartes={[
+                ["ok", parc ? parc.fonctionnel : { n: kpis.f, litres: volumes.ok }, "Fonctionnel"],
+                ["warn", parc ? parc.maintenance : { n: kpis.m, litres: volumes.maint }, "Maintenance"],
+                ["bad", parc ? parc.panne : { n: kpis.p, litres: volumes.panne }, "Panne"],
+              ]}
+              pret={Boolean(parc || pdvs)}
+            />
+          )}
           <div className="kpi-strip societe-counts">
             <div className="kpi">
               <span className="kpi-label">Revendeurs gros</span>
@@ -626,5 +644,111 @@ function KpiIcon({ name }: { name: "people" | "fridge" | "alert" | "shield" }) {
       <path d="M12 3.8 6 6.2v5.2c0 3.4 2.4 5.6 6 7.3 3.6-1.7 6-3.9 6-7.3V6.2L12 3.8z" />
       <path d="M9.2 12.1 11 13.8l3.8-3.8" />
     </svg>
+  );
+}
+
+type Bucket = { n: number; litres: number };
+
+type ParcSplit = {
+  total: Bucket;
+  affectes: Bucket;
+  fonctionnel: Bucket;
+  maintenance: Bucket;
+  panne: Bucket;
+  nonAffectes: Bucket;
+  nouveau: Bucket;
+  horsService: Bucket;
+  stockMaintenance: Bucket;
+  stockPanne: Bucket;
+};
+
+function vide(): Bucket {
+  return { n: 0, litres: 0 };
+}
+
+function plus(b: Bucket, litres: number) {
+  b.n += 1;
+  b.litres += litres;
+}
+
+function somme(...buckets: Bucket[]): Bucket {
+  return buckets.reduce(
+    (acc, b) => ({ n: acc.n + b.n, litres: acc.litres + b.litres }),
+    vide(),
+  );
+}
+
+/** Frigos au point de vente d'un côté, stock de l'autre. Un fonctionnel sans point de vente est un nouveau. */
+function splitParc(rows: Refrigerateur[]): ParcSplit {
+  const fonctionnel = vide();
+  const maintenance = vide();
+  const panne = vide();
+  const nouveau = vide();
+  const horsService = vide();
+  const stockMaintenance = vide();
+  const stockPanne = vide();
+  for (const row of rows) {
+    const litres = row.volume_litres ?? 0;
+    const place = Boolean(row.point_vente_id);
+    if (place) {
+      if (row.etat === "FONCTIONNEL") plus(fonctionnel, litres);
+      else if (row.etat === "EN_MAINTENANCE") plus(maintenance, litres);
+      else plus(panne, litres);
+    } else if (row.etat === "FONCTIONNEL") plus(nouveau, litres);
+    else if (row.etat === "HORS_SERVICE") plus(horsService, litres);
+    else if (row.etat === "EN_MAINTENANCE") plus(stockMaintenance, litres);
+    else plus(stockPanne, litres);
+  }
+  const affectes = somme(fonctionnel, maintenance, panne);
+  const nonAffectes = somme(nouveau, horsService, stockMaintenance, stockPanne);
+  return {
+    fonctionnel,
+    maintenance,
+    panne,
+    nouveau,
+    horsService,
+    stockMaintenance,
+    stockPanne,
+    affectes,
+    nonAffectes,
+    total: somme(affectes, nonAffectes),
+  };
+}
+
+function litresLabel(n: number) {
+  return `${n.toLocaleString("fr-TN")} L`;
+}
+
+function cartesStock(parc: ParcSplit): [string, Bucket, string][] {
+  const cartes: [string, Bucket, string][] = [];
+  if (parc.nouveau.n) cartes.push(["stock", parc.nouveau, "Nouveau"]);
+  if (parc.stockMaintenance.n) cartes.push(["warn", parc.stockMaintenance, "Maintenance"]);
+  if (parc.stockPanne.n) cartes.push(["bad", parc.stockPanne, "Panne"]);
+  if (parc.horsService.n) cartes.push(["off", parc.horsService, "Hors service"]);
+  return cartes;
+}
+
+function ParcGroupe({
+  titre,
+  cartes,
+  pret = true,
+}: {
+  titre?: string;
+  cartes: [string, Bucket, string][];
+  pret?: boolean;
+}) {
+  return (
+    <div className="parc-group">
+      {titre ? <p className="parc-group-label">{titre}</p> : null}
+      <div className="parc-details">
+        {cartes.map(([tone, bucket, label]) => (
+          <article key={label} className={`parc-card ${tone}`}>
+            <strong>{pret ? bucket.n : "—"}</strong>
+            <span>{label}</span>
+            <span className="parc-card-vol">{pret ? litresLabel(bucket.litres) : "—"}</span>
+          </article>
+        ))}
+      </div>
+    </div>
   );
 }
