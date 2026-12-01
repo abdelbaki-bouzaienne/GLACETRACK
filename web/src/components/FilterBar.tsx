@@ -11,6 +11,10 @@ type Props = {
   exportName?: string;
   /** Export des lignes filtrées, y compris en vue arbre. */
   onExport?: () => void;
+  /** Au moins un filtre multicritère est actif. */
+  filtersActive?: boolean;
+  /** Remet tous les filtres à leur valeur par défaut. */
+  onReset?: () => void;
 };
 
 const STEPS: Record<string, string> = {
@@ -52,6 +56,8 @@ export function FilterBar({
   summary,
   exportName = "glacetrack.xls",
   onExport,
+  filtersActive = false,
+  onReset,
 }: Props) {
   const items = Children.toArray(children).filter(isValidElement) as ReactElement<FieldProps>[];
   const search: ReactNode[] = [];
@@ -93,6 +99,10 @@ export function FilterBar({
     (() => {
       exportVisibleTable(exportName);
     });
+  const resetProps = {
+    filtersActive: Boolean(filtersActive && onReset),
+    onReset,
+  };
 
   if (!sheet) {
     return (
@@ -101,9 +111,17 @@ export function FilterBar({
         {resultCount !== undefined && !summary && (
           <span className="filter-bar-count">
             {resultCount} {resultLabel}
+            {resetProps.filtersActive && (
+              <>
+                {" "}
+                <button type="button" className="btn-reset-filters" onClick={onReset}>
+                  Réinitialiser
+                </button>
+              </>
+            )}
           </span>
         )}
-        <SheetActions summary={summary} onExport={exportClick} />
+        <SheetActions summary={summary} onExport={exportClick} {...resetProps} />
       </div>
     );
   }
@@ -118,7 +136,7 @@ export function FilterBar({
       )}
       {steps.length > 0 && <div className="filter-sheet-steps">{steps}</div>}
       {extra.length > 0 && <div className="filter-bar-fields">{extra}</div>}
-      <SheetActions summary={summaryNode} onExport={exportClick} />
+      <SheetActions summary={summaryNode} onExport={exportClick} {...resetProps} />
     </div>
   );
 }

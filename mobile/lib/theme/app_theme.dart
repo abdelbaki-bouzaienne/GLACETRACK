@@ -37,6 +37,10 @@ ThemeData glacetrackTheme(Brightness brightness) {
     seedColor: const Color(0xFF0D6B6E),
     brightness: brightness,
   );
+  final fieldFill = Color.alphaBlend(
+    scheme.onSurface.withValues(alpha: brightness == Brightness.dark ? 0.10 : 0.04),
+    scheme.surface,
+  );
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
@@ -51,6 +55,37 @@ ThemeData glacetrackTheme(Brightness brightness) {
     iconTheme: IconThemeData(color: scheme.primary),
     navigationBarTheme: NavigationBarThemeData(
       indicatorColor: scheme.primaryContainer,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: fieldFill,
+      hintStyle: TextStyle(color: scheme.onSurfaceVariant),
+      labelStyle: TextStyle(color: scheme.onSurfaceVariant),
+      prefixIconColor: scheme.onSurfaceVariant,
+      suffixIconColor: scheme.onSurfaceVariant,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    dropdownMenuTheme: DropdownMenuThemeData(
+      textStyle: TextStyle(color: scheme.onSurface),
+      menuStyle: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: scheme.surfaceContainerHigh,
+      textStyle: TextStyle(color: scheme.onSurface),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.surface,
+      contentTextStyle: TextStyle(color: scheme.onSurface),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: scheme.surface,
+      modalBackgroundColor: scheme.surface,
+    ),
+    listTileTheme: ListTileThemeData(
+      textColor: scheme.onSurface,
+      iconColor: scheme.primary,
     ),
   );
 }

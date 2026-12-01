@@ -274,7 +274,19 @@ export function InterventionsPage() {
       </header>
       {error && <div className="error banner">{error}</div>}
 
-      <FilterBar resultCount={filtered.length} resultLabel="interventions">
+      <FilterBar
+        resultCount={filtered.length}
+        resultLabel="interventions"
+        filtersActive={Boolean(q || statutF || typeF || techF || duF || auF)}
+        onReset={() => {
+          setQ("");
+          setStatutF("");
+          setTypeF("");
+          setTechF("");
+          setDuF("");
+          setAuF("");
+        }}
+      >
         <FilterField label="Recherche">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type, PdV…" />
         </FilterField>

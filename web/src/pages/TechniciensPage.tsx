@@ -135,7 +135,12 @@ export function TechniciensPage() {
         </button>
       </header>
       {error && <div className="error banner">{error}</div>}
-      <FilterBar resultCount={filtered.length} resultLabel="techniciens">
+      <FilterBar
+        resultCount={filtered.length}
+        resultLabel="techniciens"
+        filtersActive={Boolean(q)}
+        onReset={() => setQ("")}
+      >
         <FilterField label="Recherche">
           <input
             value={q}

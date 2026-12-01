@@ -227,6 +227,11 @@ function ArbreToolbar({
           aria-label={ARBRE_PLACEHOLDER}
         />
       </label>
+      {query.trim() && (
+        <button type="button" className="btn-reset-filters" onClick={() => onQuery("")}>
+          Réinitialiser
+        </button>
+      )}
       <button type="button" className="btn-ghost" onClick={onExpand}>
         Tout déplier
       </button>

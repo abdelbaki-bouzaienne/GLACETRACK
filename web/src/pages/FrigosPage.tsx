@@ -255,7 +255,24 @@ export function FrigosPage() {
       </header>
       {error && <div className="error banner">{error}</div>}
 
-      <FilterBar resultCount={filtered.length} resultLabel="conservateurs">
+      <FilterBar
+        resultCount={filtered.length}
+        resultLabel="conservateurs"
+        filtersActive={Boolean(
+          q || zoneF || grosF || gouvF || delF || villeF || modeleF || etatF || affecteF,
+        )}
+        onReset={() => {
+          setQ("");
+          setZoneF("");
+          setGrosF("");
+          setGouvF("");
+          setDelF("");
+          setVilleF("");
+          setModeleF("");
+          setEtatF("");
+          setAffecteF("");
+        }}
+      >
         <FilterField label="Recherche">
           <input
             value={q}

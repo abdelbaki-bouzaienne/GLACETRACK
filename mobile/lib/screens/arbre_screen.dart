@@ -22,6 +22,7 @@ class ArbreScreen extends StatefulWidget {
 
 class _ArbreScreenState extends State<ArbreScreen> {
   late Future<List<Map<String, dynamic>>> _future;
+  final _search = TextEditingController();
   String _query = '';
   final Map<String, bool> _open = {};
 
@@ -31,7 +32,18 @@ class _ArbreScreenState extends State<ArbreScreen> {
     _future = widget.api.listClientsArbre();
   }
 
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   void _reload() => setState(() => _future = widget.api.listClientsArbre());
+
+  void _resetSearch() {
+    _search.clear();
+    setState(() => _query = '');
+  }
 
   bool _isOpen(String key, bool fallback) => _open[key] ?? fallback;
 
@@ -80,11 +92,23 @@ class _ArbreScreenState extends State<ArbreScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
               child: TextField(
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Filtrer dans l’arborescence (client, PdV, n° série conservateur)...',
+                controller: _search,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText:
+                      'Filtrer dans l’arborescence (client, PdV, n° série conservateur)...',
                   isDense: true,
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: _query.trim().isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Réinitialiser',
+                          onPressed: _resetSearch,
+                          icon: const Icon(Icons.clear),
+                        ),
                 ),
                 onChanged: (value) {
                   setState(() {

@@ -652,16 +652,26 @@ Widget _menu(
 ) {
   return Padding(
     padding: const EdgeInsets.only(top: 8),
-    child: DropdownButtonFormField<String>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label, isDense: true),
-      items: [
-        const DropdownMenuItem(value: '', child: Text('Tous')),
-        for (final o in options)
-          DropdownMenuItem(value: o.id, child: Text(o.label, overflow: TextOverflow.ellipsis)),
-      ],
-      onChanged: (v) => onChanged(v ?? ''),
+    child: Builder(
+      builder: (context) {
+        final scheme = Theme.of(context).colorScheme;
+        return DropdownButtonFormField<String>(
+          initialValue: value,
+          isExpanded: true,
+          dropdownColor: scheme.surfaceContainerHigh,
+          style: TextStyle(color: scheme.onSurface),
+          decoration: InputDecoration(labelText: label, isDense: true),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('Tous')),
+            for (final o in options)
+              DropdownMenuItem(
+                value: o.id,
+                child: Text(o.label, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (v) => onChanged(v ?? ''),
+        );
+      },
     ),
   );
 }

@@ -292,7 +292,17 @@ export function AuditsPage() {
         </section>
       )}
 
-      <FilterBar resultCount={filtered.length} resultLabel="audits">
+      <FilterBar
+        resultCount={filtered.length}
+        resultLabel="audits"
+        filtersActive={Boolean(q || statutF || duF || auF)}
+        onReset={() => {
+          setQ("");
+          setStatutF("");
+          setDuF("");
+          setAuF("");
+        }}
+      >
         <FilterField label="Recherche">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Réf., PdV…" />
         </FilterField>

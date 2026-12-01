@@ -267,6 +267,20 @@ export function PointsVentePage() {
       <FilterBar
         exportName="points-de-vente.xls"
         summary={`${totauxFiltres.n} PdV · ${totauxFiltres.frigos.toLocaleString("fr-TN")} conservateurs · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
+        filtersActive={Boolean(
+          q || typeF || clientF || grosF || actifF || zoneF || gouvF || delF || villeF,
+        )}
+        onReset={() => {
+          setQ("");
+          setTypeF("");
+          setClientF("");
+          setGrosF("");
+          setActifF("");
+          setZoneF("");
+          setGouvF("");
+          setDelF("");
+          setVilleF("");
+        }}
         onExport={() =>
           exportXls(
             "points-de-vente.xls",

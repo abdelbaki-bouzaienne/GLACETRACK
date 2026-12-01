@@ -246,6 +246,16 @@ export function ClientsPage() {
       <FilterBar
         exportName="clients.xls"
         summary={`${totauxFiltres.n} client${totauxFiltres.n > 1 ? "s" : ""} · ${totauxFiltres.pdv.toLocaleString("fr-TN")} PdV · ${totauxFiltres.frigos.toLocaleString("fr-TN")} conservateurs · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
+        filtersActive={Boolean(q || actif || grosF || zoneF || gouvF || delF || villeF)}
+        onReset={() => {
+          setQ("");
+          setActif("");
+          setGrosF("");
+          setZoneF("");
+          setGouvF("");
+          setDelF("");
+          setVilleF("");
+        }}
         onExport={() =>
           exportXls(
             "clients.xls",

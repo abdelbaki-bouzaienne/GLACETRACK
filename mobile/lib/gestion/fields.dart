@@ -143,8 +143,11 @@ class LabeledDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return DropdownButtonFormField<String>(
       initialValue: items.any((e) => e.$1 == value) ? value : items.first.$1,
+      dropdownColor: scheme.surfaceContainerHigh,
+      style: TextStyle(color: scheme.onSurface),
       decoration:
           InputDecoration(labelText: label, border: const OutlineInputBorder()),
       items: [

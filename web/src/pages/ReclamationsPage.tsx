@@ -332,6 +332,20 @@ export function ReclamationsPage() {
 
       <FilterBar
         exportName="reclamations.xls"
+        filtersActive={Boolean(
+          q || statutF || prioF || duF || auF || zoneF || grosF || pdvF || etatF,
+        )}
+        onReset={() => {
+          setQ("");
+          setStatutF("");
+          setPrioF("");
+          setDuF("");
+          setAuF("");
+          setZoneF("");
+          setGrosF("");
+          setPdvF("");
+          setEtatF("");
+        }}
         summary={
           <>
             <span className="statut-OUVERTE">{parStatut.ouverte} ouverte{parStatut.ouverte > 1 ? "s" : ""}</span>

@@ -174,7 +174,16 @@ export function UtilisateursPage() {
       </header>
       {error && <div className="error banner">{error}</div>}
 
-      <FilterBar resultCount={filtered.length} resultLabel="utilisateurs">
+      <FilterBar
+        resultCount={filtered.length}
+        resultLabel="utilisateurs"
+        filtersActive={Boolean(q || profilF || actifF)}
+        onReset={() => {
+          setQ("");
+          setProfilF("");
+          setActifF("");
+        }}
+      >
         <FilterField label="Recherche">
           <input
             value={q}

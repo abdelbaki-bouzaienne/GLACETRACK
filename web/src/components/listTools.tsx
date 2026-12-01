@@ -108,13 +108,24 @@ function ViewIcon({ name }: { name: "table" | "tree" | "agenda" }) {
 export function SheetActions({
   summary,
   onExport,
+  filtersActive = false,
+  onReset,
 }: {
   summary?: ReactNode;
   onExport?: () => void;
+  filtersActive?: boolean;
+  onReset?: () => void;
 }) {
   return (
     <div className="filter-sheet-foot">
-      <p>{summary}</p>
+      <p>
+        {summary}
+        {filtersActive && onReset && (
+          <button type="button" className="btn-reset-filters" onClick={onReset}>
+            Réinitialiser
+          </button>
+        )}
+      </p>
       <div className="filter-sheet-actions">
         <button type="button" className="btn-quiet" onClick={onExport}>
           Exporter XLS

@@ -539,7 +539,7 @@ export function ParcMap({ pointsVente, versId }: Props) {
         </select>
         {(filters.zoneId || filters.villeId || filters.revendeurId || filters.etat || filters.q) && (
           <button type="button" className="btn-ghost btn-clear" onClick={() => setFilters(EMPTY_FILTERS)}>
-            × Effacer
+            Réinitialiser
           </button>
         )}
         {(routeInfo || routeError) && (

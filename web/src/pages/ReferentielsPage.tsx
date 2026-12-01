@@ -375,6 +375,24 @@ export function ReferentielsPage() {
                 : filteredZones.length
         }
         resultLabel={tab}
+        filtersActive={Boolean(
+          q ||
+            gouvF ||
+            delF ||
+            zoneF ||
+            zoneNomF ||
+            zoneDescF ||
+            (tab === "zones" ? zoneActifF !== "1" : zoneActifF),
+        )}
+        onReset={() => {
+          setQ("");
+          setGouvF("");
+          setDelF("");
+          setZoneF("");
+          setZoneNomF("");
+          setZoneDescF("");
+          setZoneActifF(tab === "zones" ? "1" : "");
+        }}
       >
         <FilterField label="Recherche">
           <input

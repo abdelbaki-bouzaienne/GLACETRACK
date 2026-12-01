@@ -228,6 +228,15 @@ export function RevendeursGrosPage() {
       <FilterBar
         exportName="revendeurs-gros.xls"
         summary={`${totauxFiltres.n} revendeur${totauxFiltres.n > 1 ? "s" : ""} · ${totauxFiltres.clients.toLocaleString("fr-TN")} clients · ${totauxFiltres.frigos.toLocaleString("fr-TN")} conservateurs · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
+        filtersActive={Boolean(q || actifF || zoneF || gouvF || delF || villeF)}
+        onReset={() => {
+          setQ("");
+          setActifF("");
+          setZoneF("");
+          setGouvF("");
+          setDelF("");
+          setVilleF("");
+        }}
         onExport={() =>
           exportXls(
             "revendeurs-gros.xls",

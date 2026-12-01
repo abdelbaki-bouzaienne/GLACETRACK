@@ -34,6 +34,7 @@ class ApiListScreen extends StatefulWidget {
 
 class _ApiListScreenState extends State<ApiListScreen> {
   late Future<List<Map<String, dynamic>>> _future;
+  final _search = TextEditingController();
   String _query = '';
 
   @override
@@ -42,7 +43,18 @@ class _ApiListScreenState extends State<ApiListScreen> {
     _future = widget.load();
   }
 
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   void _reload() => setState(() => _future = widget.load());
+
+  void _resetSearch() {
+    _search.clear();
+    setState(() => _query = '');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -86,11 +98,22 @@ class _ApiListScreenState extends State<ApiListScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                   child: TextField(
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
+                    controller: _search,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
                       hintText: 'Rechercher',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                       isDense: true,
+                      suffixIcon: q.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Réinitialiser',
+                              onPressed: _resetSearch,
+                              icon: const Icon(Icons.clear),
+                            ),
                     ),
                     onChanged: (v) => setState(() => _query = v),
                   ),

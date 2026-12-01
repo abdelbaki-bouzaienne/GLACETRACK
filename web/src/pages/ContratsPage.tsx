@@ -311,7 +311,16 @@ export function ContratsPage() {
         )}
       </header>
       {error && <div className="error banner">{error}</div>}
-      <FilterBar resultCount={filtered.length} resultLabel="contrats">
+      <FilterBar
+        resultCount={filtered.length}
+        resultLabel="contrats"
+        filtersActive={Boolean(q || typeF || statutF)}
+        onReset={() => {
+          setQ("");
+          setTypeF("");
+          setStatutF("");
+        }}
+      >
         <FilterField label="Recherche">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Réf., type…" />
         </FilterField>

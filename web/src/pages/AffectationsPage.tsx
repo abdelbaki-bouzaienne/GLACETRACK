@@ -165,7 +165,19 @@ export function AffectationsPage() {
       </header>
       {error && <div className="error banner">{error}</div>}
 
-      <FilterBar resultCount={filtered.length} resultLabel="affectations">
+      <FilterBar
+        resultCount={filtered.length}
+        resultLabel="affectations"
+        filtersActive={Boolean(q || pdvF || duF || auF || livraisonF || !activesOnly)}
+        onReset={() => {
+          setQ("");
+          setPdvF("");
+          setDuF("");
+          setAuF("");
+          setLivraisonF("");
+          setActivesOnly(true);
+        }}
+      >
         <FilterField label="Recherche">
           <input
             value={q}
