@@ -22,6 +22,11 @@
   --map-surface: #fffdf8;
   --map-border: rgba(20, 32, 40, 0.12);
   --map-text: #142028;
+  --type-epicerie: #1d6fe8;
+  --type-superette: #1f9d4a;
+  --type-supermarche: #e86a12;
+  --type-grande: #7a3ff2;
+  --type-autre: #667085;
   --surface-soft: #f7faf8;
   --alert-wash: #f4f6e8;
   --field: rgba(255, 255, 255, 0.85);
@@ -1347,17 +1352,7 @@ code {
   padding: 0.75rem 0.9rem;
   border-radius: 10px;
   font-size: 0.82rem;
-  max-width: min(18rem, calc(100% - 1.5rem));
-}
-
-.legend-sub {
-  margin-top: 0.55rem;
-}
-
-.type-mark {
-  width: 0.95rem;
-  height: 0.95rem;
-  flex: none;
+  max-width: min(22rem, calc(100% - 1.5rem));
 }
 
 .map-tools {
@@ -1448,6 +1443,11 @@ code {
 .dot.bad {
   background: var(--bad);
 }
+.dot.type-EPICERIE { background: var(--type-epicerie); }
+.dot.type-SUPERETTE { background: var(--type-superette); }
+.dot.type-SUPERMARCHE { background: var(--type-supermarche); }
+.dot.type-GRANDE_SURFACE { background: var(--type-grande); }
+.dot.type-AUTRE { background: var(--type-autre); }
 
 @keyframes rise {
   from {
@@ -2752,6 +2752,11 @@ code {
   --map-surface: #0f241e;
   --map-border: #1e3f35;
   --map-text: #e8f3ef;
+  --type-epicerie: #7eb0ff;
+  --type-superette: #5dce86;
+  --type-supermarche: #ffb06a;
+  --type-grande: #c4a3ff;
+  --type-autre: #c5ced8;
   --surface-soft: #162023;
   --alert-wash: #2a3320;
   --field: rgba(255, 255, 255, 0.06);

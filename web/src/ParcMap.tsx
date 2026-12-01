@@ -92,21 +92,6 @@ function toFeatureCollection(items: CartePointVente[]): GeoJSON.FeatureCollectio
   };
 }
 
-function TypeMark({ code }: { code: string }) {
-  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const };
-  return (
-    <svg className="type-mark" viewBox="0 0 16 16" aria-hidden>
-      {code === "SUPERETTE" && <rect x="2.5" y="4" width="11" height="8" rx="1.5" {...common} />}
-      {code === "SUPERMARCHE" && <path d="M2 6h12M3 6l1.5 7h7L13 6M6 6V4h4v2" {...common} />}
-      {code === "GRANDE_SURFACE" && <path d="M1.5 6h13v5h-13zM5 6V4h6v2" {...common} />}
-      {code === "AUTRE" && <path d="M8 3v10M3 8h10" {...common} />}
-      {(code === "EPICERIE" || !["SUPERETTE", "SUPERMARCHE", "GRANDE_SURFACE", "AUTRE"].includes(code)) && (
-        <path d="M4 7h8l-1 6H5L4 7zm1-2.2a3 3 0 0 1 6 0" {...common} />
-      )}
-    </svg>
-  );
-}
-
 export function ParcMap({ pointsVente, versId }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -735,18 +720,14 @@ export function ParcMap({ pointsVente, versId }: Props) {
         </aside>
 
         <div className="legend">
-          <strong>État du parc</strong>
-          <span><i className="dot ok" /> Fonctionnel</span>
-          <span><i className="dot warn" /> Maintenance</span>
-          <span><i className="dot bad" /> Panne</span>
-          <strong className="legend-sub">Type de magasin</strong>
+          <strong>Points de vente</strong>
           {PDV_PIN_TYPES.map((t) => (
             <span key={t.code}>
-              <TypeMark code={t.code} /> {t.label}
+              <i className={`dot type-${t.code}`} /> {t.label}
             </span>
           ))}
-          <span className="legend-note" title="Au zoom arrière, les points proches se regroupent et le cercle indique leur nombre.">
-            Couleur = état. Forme = type de magasin.
+          <span className="legend-note">
+            Point rouge = panne · orange = maintenance. Le regroupement au zoom arrière compte les points.
           </span>
         </div>
       </div>
