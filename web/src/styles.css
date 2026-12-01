@@ -449,15 +449,20 @@ code {
 .brand-mark {
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 0.7rem;
   flex: none;
 }
 
 .login-mark {
   width: 4.75rem;
   height: 4.75rem;
-  border-radius: 1.2rem;
   display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  .brand-mark,
+  .login-mark {
+    filter: brightness(1.45) saturate(1.05);
+  }
 }
 
 .sidebar-brand .brand {
