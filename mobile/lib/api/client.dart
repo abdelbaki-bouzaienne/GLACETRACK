@@ -21,11 +21,13 @@ class ApiClient {
         if (token != null) 'Authorization': 'Bearer $token',
       };
 
-  Future<Map<String, dynamic>> login(String identifiant, String motDePasse) async {
+  Future<Map<String, dynamic>> login(
+      String identifiant, String motDePasse) async {
     final r = await http.post(
       Uri.parse('$baseUrl/api/auth/login'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'identifiant': identifiant, 'mot_de_passe': motDePasse}),
+      body:
+          jsonEncode({'identifiant': identifiant, 'mot_de_passe': motDePasse}),
     );
     if (r.statusCode != 200) {
       throw Exception('Identifiants invalides (${r.statusCode})');
@@ -66,16 +68,19 @@ class ApiClient {
           }
         }
       }
-      throw Exception('Enregistrement appareil échoué (${r.statusCode}): ${r.body}');
+      throw Exception(
+          'Enregistrement appareil échoué (${r.statusCode}): ${r.body}');
     }
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> syncPull({String? since, String? appareilId}) async {
+  Future<Map<String, dynamic>> syncPull(
+      {String? since, String? appareilId}) async {
     final params = <String, String>{};
     if (since != null) params['since'] = since;
     if (appareilId != null) params['appareil_id'] = appareilId;
-    final uri = Uri.parse('$baseUrl/api/sync/pull').replace(queryParameters: params);
+    final uri =
+        Uri.parse('$baseUrl/api/sync/pull').replace(queryParameters: params);
     final r = await http.get(uri, headers: _headers);
     if (r.statusCode != 200) throw Exception('Pull échoué (${r.statusCode})');
     return jsonDecode(r.body) as Map<String, dynamic>;
@@ -87,7 +92,8 @@ class ApiClient {
       headers: _headers,
       body: jsonEncode(body),
     );
-    if (r.statusCode != 200) throw Exception('Push échoué (${r.statusCode}): ${r.body}');
+    if (r.statusCode != 200)
+      throw Exception('Push échoué (${r.statusCode}): ${r.body}');
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
@@ -129,7 +135,8 @@ class ApiClient {
   Future<List<Map<String, dynamic>>> cartePointsVente() =>
       _getList('/api/carte/points-vente');
 
-  Future<List<Map<String, dynamic>>> listPointsVente() => _getList('/api/points-vente');
+  Future<List<Map<String, dynamic>>> listPointsVente() =>
+      _getList('/api/points-vente');
 
   Future<List<Map<String, dynamic>>> listRefrigerateurs() =>
       _getList('/api/refrigerateurs');
@@ -143,7 +150,8 @@ class ApiClient {
   Future<List<Map<String, dynamic>>> listReclamations() =>
       _getList('/api/reclamations');
 
-  Future<List<Map<String, dynamic>>> listContrats() => _getList('/api/contrats');
+  Future<List<Map<String, dynamic>>> listContrats() =>
+      _getList('/api/contrats');
 
   Future<List<Map<String, dynamic>>> listVilles() => _getList('/api/villes');
 
@@ -162,26 +170,32 @@ class ApiClient {
   Future<Map<String, dynamic>> createClient(Map<String, dynamic> body) =>
       _send('POST', '/api/revendeurs-detailles', body);
 
-  Future<Map<String, dynamic>> patchClient(String id, Map<String, dynamic> body) =>
+  Future<Map<String, dynamic>> patchClient(
+          String id, Map<String, dynamic> body) =>
       _send('PATCH', '/api/revendeurs-detailles/$id', body);
 
-  Future<void> deleteClient(String id) => _send('DELETE', '/api/revendeurs-detailles/$id');
+  Future<void> deleteClient(String id) =>
+      _send('DELETE', '/api/revendeurs-detailles/$id');
 
   Future<Map<String, dynamic>> createPointVente(Map<String, dynamic> body) =>
       _send('POST', '/api/points-vente', body);
 
-  Future<Map<String, dynamic>> patchPointVente(String id, Map<String, dynamic> body) =>
+  Future<Map<String, dynamic>> patchPointVente(
+          String id, Map<String, dynamic> body) =>
       _send('PATCH', '/api/points-vente/$id', body);
 
-  Future<void> deletePointVente(String id) => _send('DELETE', '/api/points-vente/$id');
+  Future<void> deletePointVente(String id) =>
+      _send('DELETE', '/api/points-vente/$id');
 
   Future<Map<String, dynamic>> createRefrigerateur(Map<String, dynamic> body) =>
       _send('POST', '/api/refrigerateurs', body);
 
-  Future<Map<String, dynamic>> patchRefrigerateur(String id, Map<String, dynamic> body) =>
+  Future<Map<String, dynamic>> patchRefrigerateur(
+          String id, Map<String, dynamic> body) =>
       _send('PATCH', '/api/refrigerateurs/$id', body);
 
-  Future<void> deleteRefrigerateur(String id) => _send('DELETE', '/api/refrigerateurs/$id');
+  Future<void> deleteRefrigerateur(String id) =>
+      _send('DELETE', '/api/refrigerateurs/$id');
 
   Future<Map<String, dynamic>> createAffectation(Map<String, dynamic> body) =>
       _send('POST', '/api/affectations', body);
@@ -192,10 +206,12 @@ class ApiClient {
   Future<Map<String, dynamic>> executerAffectation(String id) =>
       _send('POST', '/api/affectations/$id/executer');
 
-  Future<Map<String, dynamic>> cloturerAffectation(String id, Map<String, dynamic> body) =>
+  Future<Map<String, dynamic>> cloturerAffectation(
+          String id, Map<String, dynamic> body) =>
       _send('POST', '/api/affectations/$id/cloturer', body);
 
-  Future<void> deleteAffectation(String id) => _send('DELETE', '/api/affectations/$id');
+  Future<void> deleteAffectation(String id) =>
+      _send('DELETE', '/api/affectations/$id');
 
   Future<Map<String, dynamic>> createReclamation(Map<String, dynamic> body) =>
       _send('POST', '/api/reclamations', body);
@@ -212,12 +228,14 @@ class ApiClient {
   Future<Map<String, dynamic>> createContrat(Map<String, dynamic> body) =>
       _send('POST', '/api/contrats', body);
 
-  Future<Map<String, dynamic>> patchContrat(String id, Map<String, dynamic> body) =>
+  Future<Map<String, dynamic>> patchContrat(
+          String id, Map<String, dynamic> body) =>
       _send('PATCH', '/api/contrats/$id', body);
 
   Future<void> deleteContrat(String id) => _send('DELETE', '/api/contrats/$id');
 
-  Future<Map<String, dynamic>> signerContrat(String id, Map<String, dynamic> body) =>
+  Future<Map<String, dynamic>> signerContrat(
+          String id, Map<String, dynamic> body) =>
       _send('POST', '/api/contrats/$id/signatures', body);
 
   Future<Map<String, dynamic>> createAudit(Map<String, dynamic> body) =>

@@ -31,8 +31,10 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     super.initState();
     final e = widget.existing;
     _code = TextEditingController(text: e?['code']?.toString() ?? '');
-    _raison = TextEditingController(text: e?['raison_sociale']?.toString() ?? '');
-    _responsable = TextEditingController(text: e?['responsable']?.toString() ?? '');
+    _raison =
+        TextEditingController(text: e?['raison_sociale']?.toString() ?? '');
+    _responsable =
+        TextEditingController(text: e?['responsable']?.toString() ?? '');
     _adresse = TextEditingController(text: e?['adresse']?.toString() ?? '');
     _telephone = TextEditingController(text: e?['telephone']?.toString() ?? '');
     _email = TextEditingController(text: e?['email']?.toString() ?? '');
@@ -51,7 +53,8 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
   }
 
   Future<void> _save() async {
-    if (_raison.text.trim().isEmpty || (!_editing && _code.text.trim().isEmpty)) {
+    if (_raison.text.trim().isEmpty ||
+        (!_editing && _code.text.trim().isEmpty)) {
       setState(() => _error = 'Code et raison sociale sont obligatoires');
       return;
     }
@@ -107,18 +110,21 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(_editing ? 'Modifier le client' : 'Nouveau client')),
+      appBar: AppBar(
+          title: Text(_editing ? 'Modifier le client' : 'Nouveau client')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           if (_error != null) ...[
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(_error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: 12),
           ],
           if (!_editing)
             TextField(
               controller: _code,
-              decoration: const InputDecoration(labelText: 'Code', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                  labelText: 'Code', border: OutlineInputBorder()),
             ),
           if (!_editing) const SizedBox(height: 12),
           TextField(
@@ -131,24 +137,28 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
           const SizedBox(height: 12),
           TextField(
             controller: _responsable,
-            decoration: const InputDecoration(labelText: 'Responsable', border: OutlineInputBorder()),
+            decoration: const InputDecoration(
+                labelText: 'Responsable', border: OutlineInputBorder()),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _adresse,
-            decoration: const InputDecoration(labelText: 'Adresse', border: OutlineInputBorder()),
+            decoration: const InputDecoration(
+                labelText: 'Adresse', border: OutlineInputBorder()),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _telephone,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'Téléphone', border: OutlineInputBorder()),
+            decoration: const InputDecoration(
+                labelText: 'Téléphone', border: OutlineInputBorder()),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _email,
             keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+            decoration: const InputDecoration(
+                labelText: 'Email', border: OutlineInputBorder()),
           ),
           if (_editing)
             SwitchListTile(

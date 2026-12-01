@@ -72,8 +72,10 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
       setState(() {
         _villes = villes;
         _clients = clients;
-        _villeLabel = _labelOf(villes, _villeId, (v) => '${v['nom']} (${v['code']})');
-        _clientLabel = _labelOf(clients, _clientId, (c) => c['raison_sociale']?.toString() ?? '');
+        _villeLabel =
+            _labelOf(villes, _villeId, (v) => '${v['nom']} (${v['code']})');
+        _clientLabel = _labelOf(
+            clients, _clientId, (c) => c['raison_sociale']?.toString() ?? '');
       });
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -121,7 +123,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
       if (perm == LocationPermission.denied) {
         perm = await Geolocator.requestPermission();
       }
-      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
         setState(() => _error = 'Permission de localisation refusée');
         return;
       }
@@ -141,7 +144,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
       setState(() => _error = 'Le nom est obligatoire');
       return;
     }
-    if (!_editing && (_code.text.trim().isEmpty || _villeId == null || _clientId == null)) {
+    if (!_editing &&
+        (_code.text.trim().isEmpty || _villeId == null || _clientId == null)) {
       setState(() => _error = 'Code, ville et client sont obligatoires');
       return;
     }
@@ -160,7 +164,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
           'version': versionOf(widget.existing!),
         };
         if (position != null) body['position'] = position;
-        await widget.api.patchPointVente(widget.existing!['id'].toString(), body);
+        await widget.api
+            .patchPointVente(widget.existing!['id'].toString(), body);
       } else {
         await widget.api.createPointVente({
           'code': _code.text.trim(),
@@ -182,7 +187,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
   }
 
   Future<void> _delete() async {
-    final ok = await confirmAction(context, 'Désactiver le point de vente ${_nom.text.trim()} ?');
+    final ok = await confirmAction(
+        context, 'Désactiver le point de vente ${_nom.text.trim()} ?');
     if (!ok) return;
     setState(() => _busy = true);
     try {
@@ -199,18 +205,23 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
   Widget build(BuildContext context) {
     final id = widget.existing?['id']?.toString();
     return Scaffold(
-      appBar: AppBar(title: Text(_editing ? 'Modifier le point de vente' : 'Nouveau point de vente')),
+      appBar: AppBar(
+          title: Text(_editing
+              ? 'Modifier le point de vente'
+              : 'Nouveau point de vente')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           if (_error != null) ...[
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(_error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: 12),
           ],
           if (!_editing) ...[
             TextField(
               controller: _code,
-              decoration: const InputDecoration(labelText: 'Code', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                  labelText: 'Code', border: OutlineInputBorder()),
             ),
             const SizedBox(height: 12),
             LabeledDropdown(
@@ -261,17 +272,20 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
           ],
           TextField(
             controller: _nom,
-            decoration: const InputDecoration(labelText: 'Nom', border: OutlineInputBorder()),
+            decoration: const InputDecoration(
+                labelText: 'Nom', border: OutlineInputBorder()),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _adresse,
-            decoration: const InputDecoration(labelText: 'Adresse', border: OutlineInputBorder()),
+            decoration: const InputDecoration(
+                labelText: 'Adresse', border: OutlineInputBorder()),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _telephone,
-            decoration: const InputDecoration(labelText: 'Téléphone', border: OutlineInputBorder()),
+            decoration: const InputDecoration(
+                labelText: 'Téléphone', border: OutlineInputBorder()),
           ),
           const SizedBox(height: 12),
           Row(
@@ -279,16 +293,20 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
               Expanded(
                 child: TextField(
                   controller: _lon,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                  decoration: const InputDecoration(labelText: 'Longitude', border: OutlineInputBorder()),
+                  keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true, signed: true),
+                  decoration: const InputDecoration(
+                      labelText: 'Longitude', border: OutlineInputBorder()),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: TextField(
                   controller: _lat,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                  decoration: const InputDecoration(labelText: 'Latitude', border: OutlineInputBorder()),
+                  keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true, signed: true),
+                  decoration: const InputDecoration(
+                      labelText: 'Latitude', border: OutlineInputBorder()),
                 ),
               ),
             ],

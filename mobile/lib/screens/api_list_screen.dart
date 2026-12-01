@@ -56,7 +56,8 @@ class _ApiListScreenState extends State<ApiListScreen> {
                   const SizedBox(height: 12),
                   Text('${snap.error}', textAlign: TextAlign.center),
                   const SizedBox(height: 12),
-                  FilledButton(onPressed: _reload, child: const Text('Réessayer')),
+                  FilledButton(
+                      onPressed: _reload, child: const Text('Réessayer')),
                 ],
               ),
             ),
@@ -67,7 +68,8 @@ class _ApiListScreenState extends State<ApiListScreen> {
         final shown = q.isEmpty
             ? rows
             : rows.where((r) {
-                final text = '${widget.titleOf(r)} ${widget.subtitleOf(r)}'.toLowerCase();
+                final text = '${widget.titleOf(r)} ${widget.subtitleOf(r)}'
+                    .toLowerCase();
                 return text.contains(q);
               }).toList();
         return Stack(
@@ -93,13 +95,15 @@ class _ApiListScreenState extends State<ApiListScreen> {
                         ? ListView(
                             children: const [
                               SizedBox(height: 48),
-                              Center(child: Text('Aucun élément pour ce compte.')),
+                              Center(
+                                  child: Text('Aucun élément pour ce compte.')),
                             ],
                           )
                         : ListView.separated(
                             padding: const EdgeInsets.fromLTRB(0, 8, 0, 88),
                             itemCount: shown.length,
-                            separatorBuilder: (_, __) => const Divider(height: 1),
+                            separatorBuilder: (_, __) =>
+                                const Divider(height: 1),
                             itemBuilder: (context, i) {
                               final row = shown[i];
                               return ListTile(

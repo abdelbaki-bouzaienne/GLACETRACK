@@ -41,9 +41,12 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
         final affs = await widget.api!.listAffectations();
         final pdvs = await widget.api!.listPointsVente();
         final frigos = await widget.api!.listRefrigerateurs();
-        final pdvNom = {for (final p in pdvs) p['id'].toString(): p['nom']?.toString() ?? ''};
+        final pdvNom = {
+          for (final p in pdvs) p['id'].toString(): p['nom']?.toString() ?? ''
+        };
         final serie = {
-          for (final f in frigos) f['id'].toString(): f['numero_serie']?.toString() ?? '',
+          for (final f in frigos)
+            f['id'].toString(): f['numero_serie']?.toString() ?? '',
         };
         setState(() {
           _affs = [
@@ -60,12 +63,10 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
       } catch (_) {}
     }
     final affs = await widget.store.listAffectations();
-    final actives = affs
-        .where((a) {
-          final s = (a['statut'] as String?)?.toUpperCase();
-          return s == null || s == 'ACTIVE' || s == 'AFFECTE' || s == 'LIVREE';
-        })
-        .toList();
+    final actives = affs.where((a) {
+      final s = (a['statut'] as String?)?.toUpperCase();
+      return s == null || s == 'ACTIVE' || s == 'AFFECTE' || s == 'LIVREE';
+    }).toList();
     setState(() {
       _affs = actives.isEmpty ? affs : actives;
       if (_affs.isNotEmpty) _affId = _affs.first['id'] as String;
@@ -128,7 +129,8 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
           if (_status != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(_status!, style: const TextStyle(fontWeight: FontWeight.w600)),
+              child: Text(_status!,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
           InputDecorator(
             decoration: const InputDecoration(
@@ -145,7 +147,8 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
                         value: a['id'] as String,
                         child: Text(
                           a['_label']?.toString() ??
-                              (a['refrigerateur_id'] as String?)?.substring(0, 8) ??
+                              (a['refrigerateur_id'] as String?)
+                                  ?.substring(0, 8) ??
                               '?',
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -172,7 +175,9 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
           if (_createdId == null)
             FilledButton(
               onPressed: _busy ? null : _submit,
-              child: Text(widget.api == null ? 'Enregistrer hors-ligne' : 'Enregistrer'),
+              child: Text(widget.api == null
+                  ? 'Enregistrer hors-ligne'
+                  : 'Enregistrer'),
             )
           else ...[
             PhotoQueueButton(

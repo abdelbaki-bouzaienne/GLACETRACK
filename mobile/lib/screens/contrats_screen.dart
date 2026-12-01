@@ -146,7 +146,8 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
     super.initState();
     final e = widget.existing;
     _ref = TextEditingController(
-      text: e?['reference']?.toString() ?? 'ENG-${todayIso().replaceAll('-', '')}-001',
+      text: e?['reference']?.toString() ??
+          'ENG-${todayIso().replaceAll('-', '')}-001',
     );
     _debut = TextEditingController(text: _date(e?['date_signature']));
     _fin = TextEditingController(text: _date(e?['date_fin']));
@@ -154,10 +155,12 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
     _type = e?['type_contrat']?.toString() ?? 'EQUIPEMENT';
     _statut = e?['statut']?.toString() ?? 'BROUILLON';
     _clientId = e?['revendeur_detaille_id']?.toString();
-    _grosId = e?['revendeur_gros_id']?.toString() ?? widget.user.revendeurGrosId;
-    _cible = e?['revendeur_gros_id'] != null && e?['revendeur_detaille_id'] == null
-        ? 'gros'
-        : 'detaille';
+    _grosId =
+        e?['revendeur_gros_id']?.toString() ?? widget.user.revendeurGrosId;
+    _cible =
+        e?['revendeur_gros_id'] != null && e?['revendeur_detaille_id'] == null
+            ? 'gros'
+            : 'detaille';
     if (_write) _load();
   }
 
@@ -263,7 +266,8 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
   }
 
   Future<void> _delete() async {
-    final ok = await confirmAction(context, 'Résilier le contrat ${_ref.text.trim()} ?');
+    final ok = await confirmAction(
+        context, 'Résilier le contrat ${_ref.text.trim()} ?');
     if (!ok) return;
     setState(() => _busy = true);
     try {
@@ -285,7 +289,8 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           if (_error != null) ...[
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(_error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: 12),
           ],
           if (!_write)
@@ -293,7 +298,8 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
           if (_write && !_editing)
             TextField(
               controller: _ref,
-              decoration: const InputDecoration(labelText: 'Référence', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                  labelText: 'Référence', border: OutlineInputBorder()),
             ),
           if (_write) ...[
             const SizedBox(height: 12),
@@ -310,7 +316,8 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
                 value: _cible,
                 items: [
                   ('detaille', 'Client détaillant'),
-                  if (widget.user.canWriteSociete || widget.user.revendeurGrosId != null)
+                  if (widget.user.canWriteSociete ||
+                      widget.user.revendeurGrosId != null)
                     ('gros', 'Revendeur gros'),
                 ],
                 onChanged: (v) => setState(() => _cible = v),
@@ -396,7 +403,8 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            FilledButton.tonal(onPressed: _busy ? null : _sign, child: const Text('Signer')),
+            FilledButton.tonal(
+                onPressed: _busy ? null : _sign, child: const Text('Signer')),
             const SizedBox(height: 16),
             PhotoQueueButton(
               sync: widget.sync,

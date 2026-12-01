@@ -25,7 +25,8 @@ class SessionUser {
       profil == 'RESPONSABLE_REVENDEUR_DETAILLE' ||
       profil == 'VENDEUR_DETAILLE';
   bool get estGros =>
-      profil == 'RESPONSABLE_REVENDEUR_GROS' || profil == 'AGENT_REVENDEUR_GROS';
+      profil == 'RESPONSABLE_REVENDEUR_GROS' ||
+      profil == 'AGENT_REVENDEUR_GROS';
   bool get estSociete =>
       profil == 'ADMIN_SOCIETE' || profil == 'RESPONSABLE_SOCIETE';
   bool get estResponsableSociete => profil == 'RESPONSABLE_SOCIETE';

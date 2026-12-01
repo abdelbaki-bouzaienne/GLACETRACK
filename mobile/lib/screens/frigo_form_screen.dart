@@ -45,7 +45,8 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
     final e = widget.existing;
     _serie = TextEditingController(text: e?['numero_serie']?.toString() ?? '');
     final date = e?['date_acquisition']?.toString() ?? '';
-    _date = TextEditingController(text: date.length >= 10 ? date.substring(0, 10) : '');
+    _date = TextEditingController(
+        text: date.length >= 10 ? date.substring(0, 10) : '');
     _etat = e?['etat']?.toString() ?? 'FONCTIONNEL';
     _modeleId = e?['modele_id']?.toString();
     _grosId = e?['revendeur_gros_id']?.toString();
@@ -62,8 +63,10 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
       setState(() {
         _modeles = modeles;
         _gros = gros;
-        _modeleLabel = _find(modeles, _modeleId, (m) => '${m['marque']} ${m['modele']} (${m['volume_litres']} L)');
-        _grosLabel = _find(gros, _grosId, (g) => '${g['code']} — ${g['raison_sociale']}');
+        _modeleLabel = _find(modeles, _modeleId,
+            (m) => '${m['marque']} ${m['modele']} (${m['volume_litres']} L)');
+        _grosLabel = _find(
+            gros, _grosId, (g) => '${g['code']} — ${g['raison_sociale']}');
       });
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -153,12 +156,14 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
   Widget build(BuildContext context) {
     final id = widget.existing?['id']?.toString();
     return Scaffold(
-      appBar: AppBar(title: Text(_editing ? 'Modifier le frigo' : 'Nouveau frigo')),
+      appBar:
+          AppBar(title: Text(_editing ? 'Modifier le frigo' : 'Nouveau frigo')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           if (_error != null) ...[
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(_error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: 12),
           ],
           if (!_editing)
@@ -200,12 +205,14 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
                 context,
                 title: 'Modèle',
                 rows: _modeles,
-                label: (m) => '${m['marque']} ${m['modele']} · ${m['volume_litres']} L',
+                label: (m) =>
+                    '${m['marque']} ${m['modele']} · ${m['volume_litres']} L',
               );
               if (row == null) return;
               setState(() {
                 _modeleId = row['id'].toString();
-                _modeleLabel = '${row['marque']} ${row['modele']} (${row['volume_litres']} L)';
+                _modeleLabel =
+                    '${row['marque']} ${row['modele']} (${row['volume_litres']} L)';
               });
             },
           ),
@@ -225,7 +232,8 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
           ),
           if (!_editing) ...[
             const SizedBox(height: 8),
-            const Text('Le frigo est créé sans point de vente. Affectez-le ensuite.'),
+            const Text(
+                'Le frigo est créé sans point de vente. Affectez-le ensuite.'),
           ],
           const SizedBox(height: 16),
           SaveBar(

@@ -44,7 +44,8 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
 
   Future<void> _create(_AffData data) async {
     final pris = {for (final a in data.aff) a['refrigerateur_id'].toString()};
-    final libres = data.frigos.where((f) => !pris.contains(f['id'].toString())).toList();
+    final libres =
+        data.frigos.where((f) => !pris.contains(f['id'].toString())).toList();
     String? frigoId;
     String? pdvId;
     final date = TextEditingController(text: todayIso());
@@ -61,11 +62,13 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Affecter un frigo', style: Theme.of(ctx).textTheme.titleMedium),
+                  Text('Affecter un frigo',
+                      style: Theme.of(ctx).textTheme.titleMedium),
                   const SizedBox(height: 8),
                   ListTile(
                     title: const Text('Frigo non affecté'),
-                    subtitle: Text(_name(libres, frigoId, (f) => f['numero_serie']?.toString() ?? '')),
+                    subtitle: Text(_name(libres, frigoId,
+                        (f) => f['numero_serie']?.toString() ?? '')),
                     onTap: () async {
                       final row = await pickRow(
                         ctx,
@@ -73,12 +76,14 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
                         rows: libres,
                         label: (f) => '${f['numero_serie']} · ${f['etat']}',
                       );
-                      if (row != null) setSheet(() => frigoId = row['id'].toString());
+                      if (row != null)
+                        setSheet(() => frigoId = row['id'].toString());
                     },
                   ),
                   ListTile(
                     title: const Text('Point de vente'),
-                    subtitle: Text(_name(data.pdvs, pdvId, (p) => '${p['code']} — ${p['nom']}')),
+                    subtitle: Text(_name(
+                        data.pdvs, pdvId, (p) => '${p['code']} — ${p['nom']}')),
                     onTap: () async {
                       final row = await pickRow(
                         ctx,
@@ -86,7 +91,8 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
                         rows: data.pdvs,
                         label: (p) => '${p['code']} — ${p['nom']}',
                       );
-                      if (row != null) setSheet(() => pdvId = row['id'].toString());
+                      if (row != null)
+                        setSheet(() => pdvId = row['id'].toString());
                     },
                   ),
                   TextField(
@@ -153,8 +159,14 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
           return Center(child: Text('${snap.error}'));
         }
         final data = snap.data!;
-        final serie = {for (final f in data.frigos) f['id'].toString(): f['numero_serie']?.toString() ?? ''};
-        final pdv = {for (final p in data.pdvs) p['id'].toString(): '${p['code']} — ${p['nom']}'};
+        final serie = {
+          for (final f in data.frigos)
+            f['id'].toString(): f['numero_serie']?.toString() ?? ''
+        };
+        final pdv = {
+          for (final p in data.pdvs)
+            p['id'].toString(): '${p['code']} — ${p['nom']}'
+        };
         return Stack(
           children: [
             RefreshIndicator(
@@ -174,7 +186,8 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
                   final ouverte = a['periode_fin'] == null;
                   final id = a['id'].toString();
                   return ListTile(
-                    title: Text(serie[a['refrigerateur_id'].toString()] ?? 'Frigo'),
+                    title: Text(
+                        serie[a['refrigerateur_id'].toString()] ?? 'Frigo'),
                     subtitle: Text(
                       '${pdv[a['point_vente_id'].toString()] ?? 'Point de vente'}\n'
                       'depuis ${a['periode_debut'] ?? '—'}'
@@ -186,29 +199,39 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
                         ? PopupMenuButton<String>(
                             onSelected: (action) async {
                               if (action == 'confirmer') {
-                                await _act(() => widget.api.confirmerAffectation(id));
+                                await _act(
+                                    () => widget.api.confirmerAffectation(id));
                               } else if (action == 'executer') {
-                                await _act(() => widget.api.executerAffectation(id));
+                                await _act(
+                                    () => widget.api.executerAffectation(id));
                               } else if (action == 'cloturer') {
-                                await _act(() => widget.api.cloturerAffectation(id, {
-                                      'date_fin': todayIso(),
-                                      'version': versionOf(a),
-                                    }));
+                                await _act(
+                                    () => widget.api.cloturerAffectation(id, {
+                                          'date_fin': todayIso(),
+                                          'version': versionOf(a),
+                                        }));
                               } else if (action == 'supprimer') {
                                 final ok = await confirmAction(
                                   context,
                                   'Supprimer cette affectation ? Si un historique existe, clôturez-la.',
                                 );
-                                if (ok) await _act(() => widget.api.deleteAffectation(id));
+                                if (ok)
+                                  await _act(
+                                      () => widget.api.deleteAffectation(id));
                               }
                             },
                             itemBuilder: (_) => [
                               if (gros && a['confirme_le'] == null)
-                                const PopupMenuItem(value: 'confirmer', child: Text('Confirmer')),
+                                const PopupMenuItem(
+                                    value: 'confirmer',
+                                    child: Text('Confirmer')),
                               if (gros && a['execute_le'] == null)
-                                const PopupMenuItem(value: 'executer', child: Text('Exécuter')),
-                              const PopupMenuItem(value: 'cloturer', child: Text('Clôturer')),
-                              const PopupMenuItem(value: 'supprimer', child: Text('Supprimer')),
+                                const PopupMenuItem(
+                                    value: 'executer', child: Text('Exécuter')),
+                              const PopupMenuItem(
+                                  value: 'cloturer', child: Text('Clôturer')),
+                              const PopupMenuItem(
+                                  value: 'supprimer', child: Text('Supprimer')),
                             ],
                           )
                         : null,

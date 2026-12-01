@@ -32,11 +32,14 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
   void _reload() => setState(() => _future = _load());
 
   Future<void> _plan(_AuditRefs data) async {
-    final auditeurs = data.users.where((u) => u['profil'] == 'AUDITEUR').toList();
+    final auditeurs =
+        data.users.where((u) => u['profil'] == 'AUDITEUR').toList();
     String? pdvId;
-    String? modeleId = data.modeles.isEmpty ? null : data.modeles.first['id'].toString();
+    String? modeleId =
+        data.modeles.isEmpty ? null : data.modeles.first['id'].toString();
     String? auditeurId;
-    final ref = TextEditingController(text: 'AUD-${todayIso().replaceAll('-', '')}-001');
+    final ref = TextEditingController(
+        text: 'AUD-${todayIso().replaceAll('-', '')}-001');
     final date = TextEditingController(text: todayIso());
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -50,15 +53,18 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Planifier un audit', style: Theme.of(ctx).textTheme.titleMedium),
+                  Text('Planifier un audit',
+                      style: Theme.of(ctx).textTheme.titleMedium),
                   const SizedBox(height: 12),
                   TextField(
                     controller: ref,
-                    decoration: const InputDecoration(labelText: 'Référence', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                        labelText: 'Référence', border: OutlineInputBorder()),
                   ),
                   ListTile(
                     title: const Text('Point de vente'),
-                    subtitle: Text(_label(data.pdvs, pdvId, (p) => '${p['code']} — ${p['nom']}')),
+                    subtitle: Text(_label(
+                        data.pdvs, pdvId, (p) => '${p['code']} — ${p['nom']}')),
                     onTap: () async {
                       final row = await pickRow(
                         ctx,
@@ -66,25 +72,41 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
                         rows: data.pdvs,
                         label: (p) => '${p['code']} — ${p['nom']}',
                       );
-                      if (row != null) setSheet(() => pdvId = row['id'].toString());
+                      if (row != null)
+                        setSheet(() => pdvId = row['id'].toString());
                     },
                   ),
                   ListTile(
                     title: const Text('Modèle'),
-                    subtitle: Text(_label(data.modeles, modeleId, (m) => m['nom']?.toString() ?? m['libelle']?.toString() ?? '')),
+                    subtitle: Text(_label(
+                        data.modeles,
+                        modeleId,
+                        (m) =>
+                            m['nom']?.toString() ??
+                            m['libelle']?.toString() ??
+                            '')),
                     onTap: () async {
                       final row = await pickRow(
                         ctx,
                         title: 'Modèle d’audit',
                         rows: data.modeles,
-                        label: (m) => m['nom']?.toString() ?? m['libelle']?.toString() ?? m['id'].toString(),
+                        label: (m) =>
+                            m['nom']?.toString() ??
+                            m['libelle']?.toString() ??
+                            m['id'].toString(),
                       );
-                      if (row != null) setSheet(() => modeleId = row['id'].toString());
+                      if (row != null)
+                        setSheet(() => modeleId = row['id'].toString());
                     },
                   ),
                   ListTile(
                     title: const Text('Auditeur'),
-                    subtitle: Text(_label(auditeurs, auditeurId, (u) => u['nom_complet']?.toString() ?? u['identifiant'].toString())),
+                    subtitle: Text(_label(
+                        auditeurs,
+                        auditeurId,
+                        (u) =>
+                            u['nom_complet']?.toString() ??
+                            u['identifiant'].toString())),
                     onTap: () async {
                       final row = await pickRow(
                         ctx,
@@ -92,7 +114,8 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
                         rows: auditeurs,
                         label: (u) => '${u['nom_complet'] ?? u['identifiant']}',
                       );
-                      if (row != null) setSheet(() => auditeurId = row['id'].toString());
+                      if (row != null)
+                        setSheet(() => auditeurId = row['id'].toString());
                     },
                   ),
                   TextField(
@@ -103,7 +126,9 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Planifier')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Planifier')),
                 ],
               ),
             ),
@@ -127,7 +152,8 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
       _reload();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     }
     ref.dispose();
@@ -159,7 +185,10 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
         }
         if (snap.hasError) return Center(child: Text('${snap.error}'));
         final data = snap.data!;
-        final pdvNom = {for (final p in data.pdvs) p['id'].toString(): '${p['code']} — ${p['nom']}'};
+        final pdvNom = {
+          for (final p in data.pdvs)
+            p['id'].toString(): '${p['code']} — ${p['nom']}'
+        };
         return Stack(
           children: [
             RefreshIndicator(
@@ -172,7 +201,8 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
                   if (data.audits.isEmpty) {
                     return const Padding(
                       padding: EdgeInsets.all(24),
-                      child: Text('Aucun audit. Planifiez-en un pour un point de vente.'),
+                      child: Text(
+                          'Aucun audit. Planifiez-en un pour un point de vente.'),
                     );
                   }
                   final a = data.audits[i];
@@ -187,14 +217,17 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
                         ? IconButton(
                             icon: const Icon(Icons.delete_outline),
                             onPressed: () async {
-                              final ok = await confirmAction(context, 'Supprimer cet audit planifié ?');
+                              final ok = await confirmAction(
+                                  context, 'Supprimer cet audit planifié ?');
                               if (!ok) return;
                               try {
-                                await widget.api.deleteAudit(a['id'].toString());
+                                await widget.api
+                                    .deleteAudit(a['id'].toString());
                                 _reload();
                               } catch (e) {
                                 if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('$e')));
                                 }
                               }
                             },

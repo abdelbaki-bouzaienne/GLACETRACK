@@ -86,8 +86,16 @@ void main() {
         'nb_maint': 0,
         'nb_panne': 2,
         'frigos': [
-          {'numero_serie': 'SN-AHT-1', 'etat': 'EN_PANNE', 'volume_litres': 210},
-          {'numero_serie': 'SN-CAR-2', 'etat': 'FONCTIONNEL', 'volume_litres': 185},
+          {
+            'numero_serie': 'SN-AHT-1',
+            'etat': 'EN_PANNE',
+            'volume_litres': 210
+          },
+          {
+            'numero_serie': 'SN-CAR-2',
+            'etat': 'FONCTIONNEL',
+            'volume_litres': 185
+          },
         ],
       },
       {
@@ -109,9 +117,14 @@ void main() {
       filtrerPoints(points, const CarteFiltres(etat: 'EN_PANNE')),
       hasLength(1),
     );
-    expect(filtrerPoints(points, const CarteFiltres(q: 'sn-car')), hasLength(1));
-    expect(filtrerPoints(points, const CarteFiltres(villeId: 'v2')).single['nom'], 'Superette Marsa');
-    expect(litresParEtats(carteFrigos(points.first['frigos']), const ['EN_PANNE']), 210);
+    expect(
+        filtrerPoints(points, const CarteFiltres(q: 'sn-car')), hasLength(1));
+    expect(
+        filtrerPoints(points, const CarteFiltres(villeId: 'v2')).single['nom'],
+        'Superette Marsa');
+    expect(
+        litresParEtats(carteFrigos(points.first['frigos']), const ['EN_PANNE']),
+        210);
     expect(litresTotal(points), 695);
 
     final route = parseOsrmBody({

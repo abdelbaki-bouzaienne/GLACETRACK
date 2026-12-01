@@ -9,10 +9,12 @@ class InterventionsGestionScreen extends StatefulWidget {
   final ApiClient api;
 
   @override
-  State<InterventionsGestionScreen> createState() => _InterventionsGestionScreenState();
+  State<InterventionsGestionScreen> createState() =>
+      _InterventionsGestionScreenState();
 }
 
-class _InterventionsGestionScreenState extends State<InterventionsGestionScreen> {
+class _InterventionsGestionScreenState
+    extends State<InterventionsGestionScreen> {
   late Future<_InterData> _future;
 
   @override
@@ -69,10 +71,12 @@ class _InterventionsGestionScreenState extends State<InterventionsGestionScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Planifier une intervention', style: Theme.of(ctx).textTheme.titleMedium),
+                  Text('Planifier une intervention',
+                      style: Theme.of(ctx).textTheme.titleMedium),
                   ListTile(
                     title: const Text('Affectation'),
-                    subtitle: Text(affId == null ? 'Choisir…' : _affLabel(data, affId)),
+                    subtitle: Text(
+                        affId == null ? 'Choisir…' : _affLabel(data, affId)),
                     onTap: () async {
                       final row = await pickRow(
                         ctx,
@@ -80,25 +84,32 @@ class _InterventionsGestionScreenState extends State<InterventionsGestionScreen>
                         rows: data.affs,
                         label: (a) => _affLabel(data, a['id'].toString()),
                       );
-                      if (row != null) setSheet(() => affId = row['id'].toString());
+                      if (row != null)
+                        setSheet(() => affId = row['id'].toString());
                     },
                   ),
                   ListTile(
                     title: const Text('Technicien'),
-                    subtitle: Text(techId == null ? 'Choisir…' : _nom(techs, techId)),
+                    subtitle:
+                        Text(techId == null ? 'Choisir…' : _nom(techs, techId)),
                     onTap: () async {
                       final row = await pickRow(
                         ctx,
                         title: 'Technicien',
                         rows: techs,
-                        label: (u) => u['nom_complet']?.toString() ?? u['identifiant'].toString(),
+                        label: (u) =>
+                            u['nom_complet']?.toString() ??
+                            u['identifiant'].toString(),
                       );
-                      if (row != null) setSheet(() => techId = row['id'].toString());
+                      if (row != null)
+                        setSheet(() => techId = row['id'].toString());
                     },
                   ),
                   ListTile(
                     title: const Text('Réclamation (optionnel)'),
-                    subtitle: Text(recId == null ? 'Aucune' : _nom(data.recs, recId, 'reference')),
+                    subtitle: Text(recId == null
+                        ? 'Aucune'
+                        : _nom(data.recs, recId, 'reference')),
                     onTap: () async {
                       final row = await pickRow(
                         ctx,
@@ -106,7 +117,8 @@ class _InterventionsGestionScreenState extends State<InterventionsGestionScreen>
                         rows: data.recs,
                         label: (r) => r['reference']?.toString() ?? '',
                       );
-                      if (row != null) setSheet(() => recId = row['id'].toString());
+                      if (row != null)
+                        setSheet(() => recId = row['id'].toString());
                     },
                   ),
                   LabeledDropdown(
@@ -124,7 +136,9 @@ class _InterventionsGestionScreenState extends State<InterventionsGestionScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Planifier')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Planifier')),
                 ],
               ),
             ),
@@ -147,13 +161,15 @@ class _InterventionsGestionScreenState extends State<InterventionsGestionScreen>
       _reload();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     }
     date.dispose();
   }
 
-  String _nom(List<Map<String, dynamic>> rows, String? id, [String field = 'nom_complet']) {
+  String _nom(List<Map<String, dynamic>> rows, String? id,
+      [String field = 'nom_complet']) {
     for (final r in rows) {
       if (r['id'].toString() == id) {
         return r[field]?.toString() ?? r['identifiant']?.toString() ?? '';
@@ -215,7 +231,8 @@ class _InterventionsGestionScreenState extends State<InterventionsGestionScreen>
 }
 
 class _InterData {
-  _InterData(this.rows, this.users, this.affs, this.frigos, this.pdvs, this.recs);
+  _InterData(
+      this.rows, this.users, this.affs, this.frigos, this.pdvs, this.recs);
   final List<Map<String, dynamic>> rows;
   final List<Map<String, dynamic>> users;
   final List<Map<String, dynamic>> affs;

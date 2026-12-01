@@ -63,7 +63,8 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
                   final r = rows[i];
                   return ListTile(
                     title: Text(r['reference']?.toString() ?? ''),
-                    subtitle: Text('${r['statut'] ?? ''} · ${r['priorite'] ?? ''}'),
+                    subtitle:
+                        Text('${r['statut'] ?? ''} · ${r['priorite'] ?? ''}'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
                       await Navigator.of(context).push(
@@ -129,7 +130,8 @@ class ReclamationDetailScreen extends StatelessWidget {
     final id = row['id'].toString();
     final statut = row['statut']?.toString() ?? '';
     return Scaffold(
-      appBar: AppBar(title: Text(row['reference']?.toString() ?? 'Réclamation')),
+      appBar:
+          AppBar(title: Text(row['reference']?.toString() ?? 'Réclamation')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -168,24 +170,29 @@ class ReclamationDetailScreen extends StatelessWidget {
                   if (context.mounted) Navigator.pop(context);
                 } catch (e) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('$e')));
                   }
                 }
               },
               child: const Text('Valider la panne'),
             ),
-          if (user.canValiderReclamation && statut != 'CLOTUREE' && row['peut_cloturer'] != false) ...[
+          if (user.canValiderReclamation &&
+              statut != 'CLOTUREE' &&
+              row['peut_cloturer'] != false) ...[
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: () async {
-                final ok = await confirmAction(context, 'Clôturer cette réclamation ?');
+                final ok = await confirmAction(
+                    context, 'Clôturer cette réclamation ?');
                 if (!ok) return;
                 try {
                   await api.cloturerReclamation(id);
                   if (context.mounted) Navigator.pop(context);
                 } catch (e) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('$e')));
                   }
                 }
               },
@@ -203,7 +210,8 @@ class ReclamationDetailScreen extends StatelessWidget {
                   if (context.mounted) Navigator.pop(context);
                 } catch (e) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('$e')));
                   }
                 }
               },

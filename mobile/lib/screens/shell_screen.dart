@@ -62,8 +62,8 @@ class _ShellScreenState extends State<ShellScreen> {
     final u = _user;
     final carte = _TabSpec('Carte', Icons.map_outlined, _buildCarte);
     final frigos = _TabSpec('Frigos', Icons.kitchen_outlined, _buildFrigos);
-    final interventions =
-        _TabSpec('Interventions', Icons.build_circle_outlined, _buildInterventions);
+    final interventions = _TabSpec(
+        'Interventions', Icons.build_circle_outlined, _buildInterventions);
     final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
     final qr = _TabSpec('QR', Icons.qr_code_scanner, _buildQrShortcut);
     if (u == null) return [carte];
@@ -74,7 +74,8 @@ class _ShellScreenState extends State<ShellScreen> {
         carte,
         _TabSpec('PDV', Icons.place_outlined, _buildPdv),
         frigos,
-        _TabSpec('Pannes', Icons.report_problem_outlined, _buildReclamationsLive),
+        _TabSpec(
+            'Pannes', Icons.report_problem_outlined, _buildReclamationsLive),
         _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
       ];
     }
@@ -95,8 +96,8 @@ class _ShellScreenState extends State<ShellScreen> {
     final u = _user;
     final affectations =
         _TabSpec('Affectations', Icons.link, _buildAffectations);
-    final reclamations =
-        _TabSpec('Réclamations', Icons.report_problem_outlined, _buildReclamationsLive);
+    final reclamations = _TabSpec(
+        'Réclamations', Icons.report_problem_outlined, _buildReclamationsLive);
     final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
     if (u != null && u.estGros) return [affectations, reclamations, audits];
     if (u != null && u.estSociete) {
@@ -177,7 +178,8 @@ class _ShellScreenState extends State<ShellScreen> {
           ? (r) async {
               await Navigator.of(context).push<bool>(
                 MaterialPageRoute(
-                  builder: (_) => ClientFormScreen(api: widget.api, existing: r),
+                  builder: (_) =>
+                      ClientFormScreen(api: widget.api, existing: r),
                 ),
               );
             }
@@ -198,7 +200,8 @@ class _ShellScreenState extends State<ShellScreen> {
           ? () async {
               await Navigator.of(context).push<bool>(
                 MaterialPageRoute(
-                  builder: (_) => PdvFormScreen(api: widget.api, sync: widget.sync),
+                  builder: (_) =>
+                      PdvFormScreen(api: widget.api, sync: widget.sync),
                 ),
               );
             }
@@ -260,7 +263,8 @@ class _ShellScreenState extends State<ShellScreen> {
         Text('Curseur : ${widget.prefs.getString('sync_cursor') ?? '—'}'),
         if (_syncStatus != null) ...[
           const SizedBox(height: 8),
-          Text(_syncStatus!, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(_syncStatus!,
+              style: const TextStyle(fontWeight: FontWeight.w600)),
         ],
         const SizedBox(height: 16),
         FilledButton.icon(
@@ -351,7 +355,8 @@ class _ShellScreenState extends State<ShellScreen> {
                   ),
                   title: Text(f['numero_serie'] as String? ?? ''),
                   trailing: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: color.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(999),
@@ -515,7 +520,8 @@ class _ShellScreenState extends State<ShellScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('GLACETRACK', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            const Text('GLACETRACK',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             Text(
               u == null ? '' : '${u.displayName} · ${u.roleLabel}',
               style: TextStyle(
@@ -559,7 +565,10 @@ class _ShellScreenState extends State<ShellScreen> {
                       radius: 24,
                       backgroundColor: scheme.primary,
                       child: Text(
-                        (u?.displayName.isNotEmpty == true ? u!.displayName[0] : '?').toUpperCase(),
+                        (u?.displayName.isNotEmpty == true
+                                ? u!.displayName[0]
+                                : '?')
+                            .toUpperCase(),
                         style: TextStyle(
                           color: scheme.onPrimary,
                           fontWeight: FontWeight.w700,
@@ -615,7 +624,8 @@ class _ShellScreenState extends State<ShellScreen> {
               ),
               ListTile(
                 leading: Icon(Icons.logout, color: scheme.error),
-                title: Text('Déconnexion', style: TextStyle(color: scheme.error)),
+                title:
+                    Text('Déconnexion', style: TextStyle(color: scheme.error)),
                 onTap: _logout,
               ),
             ],

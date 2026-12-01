@@ -35,7 +35,8 @@ const interventionTypes = [
   ('RETRAIT', 'Retrait'),
 ];
 
-int versionOf(Map<String, dynamic> row) => (row['version'] as num?)?.toInt() ?? 1;
+int versionOf(Map<String, dynamic> row) =>
+    (row['version'] as num?)?.toInt() ?? 1;
 
 String todayIso() {
   final n = DateTime.now();
@@ -55,8 +56,12 @@ Future<bool> confirmAction(BuildContext context, String message) async {
     builder: (ctx) => AlertDialog(
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmer')),
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler')),
+        FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirmer')),
       ],
     ),
   );
@@ -87,7 +92,8 @@ Future<Map<String, dynamic>?> pickRow(
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: Text(title, style: Theme.of(ctx).textTheme.titleMedium),
+                    child:
+                        Text(title, style: Theme.of(ctx).textTheme.titleMedium),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -98,7 +104,8 @@ Future<Map<String, dynamic>?> pickRow(
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
-                      onChanged: (v) => setSheet(() => query = v.trim().toLowerCase()),
+                      onChanged: (v) =>
+                          setSheet(() => query = v.trim().toLowerCase()),
                     ),
                   ),
                   Expanded(
@@ -138,7 +145,8 @@ class LabeledDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     return DropdownButtonFormField<String>(
       initialValue: items.any((e) => e.$1 == value) ? value : items.first.$1,
-      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+      decoration:
+          InputDecoration(labelText: label, border: const OutlineInputBorder()),
       items: [
         for (final item in items)
           DropdownMenuItem(value: item.$1, child: Text(item.$2)),
