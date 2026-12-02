@@ -269,6 +269,8 @@ export type PointVente = {
   telephone?: string | null;
   email?: string | null;
   superficie?: number | null;
+  contrat_numero?: string | null;
+  contrat_date?: string | null;
   actif: boolean;
   position?: { lon: number; lat: number } | null;
   updated_at?: string | null;

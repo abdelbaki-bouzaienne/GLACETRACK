@@ -29,6 +29,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
   late final TextEditingController _nom;
   late final TextEditingController _adresse;
   late final TextEditingController _telephone;
+  late final TextEditingController _contratNumero;
+  late final TextEditingController _contratDate;
   late final TextEditingController _lon;
   late final TextEditingController _lat;
   String _type = 'EPICERIE';
@@ -44,6 +46,11 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
 
   bool get _editing => widget.existing != null;
 
+  String _dateOnly(Object? raw) {
+    final s = raw?.toString() ?? '';
+    return s.length >= 10 ? s.substring(0, 10) : '';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +59,10 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
     _nom = TextEditingController(text: e?['nom']?.toString() ?? '');
     _adresse = TextEditingController(text: e?['adresse']?.toString() ?? '');
     _telephone = TextEditingController(text: e?['telephone']?.toString() ?? '');
+    _contratNumero =
+        TextEditingController(text: e?['contrat_numero']?.toString() ?? '');
+    _contratDate =
+        TextEditingController(text: _dateOnly(e?['contrat_date']));
     final pos = e?['position'];
     _lon = TextEditingController(
       text: pos is Map ? '${pos['lon'] ?? ''}' : '',
@@ -81,7 +92,7 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
         _villes = villes;
         _clients = clients;
         _villeLabel =
-            _labelOf(villes, _villeId, (v) => '${v['nom']} (${v['code']})');
+            _labelOf(villes, _villeId, (v) => '${v['nom']} — ${v['code']}');
         _clientLabel = _labelOf(
             clients, _clientId, (c) => c['raison_sociale']?.toString() ?? '');
         if (villes.isEmpty || clients.isEmpty) {
@@ -120,6 +131,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
     _nom.dispose();
     _adresse.dispose();
     _telephone.dispose();
+    _contratNumero.dispose();
+    _contratDate.dispose();
     _lon.dispose();
     _lat.dispose();
     super.dispose();
@@ -178,11 +191,15 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
     });
     try {
       final position = _position();
+      final contratNumero = blankToNull(_contratNumero.text);
+      final contratDate = blankToNull(_contratDate.text);
       if (_editing) {
         final body = <String, dynamic>{
           'nom': _nom.text.trim(),
           'adresse': blankToNull(_adresse.text),
           'telephone': blankToNull(_telephone.text),
+          'contrat_numero': contratNumero,
+          'contrat_date': contratDate,
           'actif': _actif,
           'version': versionOf(widget.existing!),
         };
@@ -198,6 +215,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
             nom: _nom.text.trim(),
             adresse: blankToNull(_adresse.text),
             telephone: blankToNull(_telephone.text),
+            contratNumero: contratNumero,
+            contratDate: contratDate,
             actif: _actif,
             lon: position?['lon'] as double?,
             lat: position?['lat'] as double?,
@@ -213,6 +232,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
             'revendeur_detaille_id': _clientId,
             'adresse': blankToNull(_adresse.text),
             'telephone': blankToNull(_telephone.text),
+            'contrat_numero': contratNumero,
+            'contrat_date': contratDate,
             if (position != null) 'position': position,
           });
         } catch (e) {
@@ -225,6 +246,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
             clientId: _clientId!,
             adresse: blankToNull(_adresse.text),
             telephone: blankToNull(_telephone.text),
+            contratNumero: contratNumero,
+            contratDate: contratDate,
             lon: position?['lon'] as double?,
             lat: position?['lat'] as double?,
             villeLabel: _villeLabel,
@@ -294,10 +317,10 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
               valueId: _villeId,
               valueLabel: _villeLabel,
               rows: _villes,
-              itemLabel: (v) => '${v['nom']} (${v['code']})',
+              itemLabel: (v) => '${v['nom']} — ${v['code']}',
               onSelected: (row) => setState(() {
                 _villeId = row['id'].toString();
-                _villeLabel = '${row['nom']} (${row['code']})';
+                _villeLabel = '${row['nom']} — ${row['code']}';
               }),
             ),
             const SizedBox(height: 12),
@@ -306,7 +329,7 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
               valueId: _clientId,
               valueLabel: _clientLabel,
               rows: _clients,
-              itemLabel: (c) => '${c['code']} — ${c['raison_sociale']}',
+              itemLabel: (c) => '${c['raison_sociale']} — ${c['code']}',
               onSelected: (row) => setState(() {
                 _clientId = row['id'].toString();
                 _clientLabel = row['raison_sociale']?.toString();
@@ -329,6 +352,20 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
             controller: _telephone,
             decoration: const InputDecoration(
                 labelText: 'Téléphone', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _contratNumero,
+            decoration: const InputDecoration(
+                labelText: 'Numéro contrat', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _contratDate,
+            decoration: const InputDecoration(
+              labelText: 'Date contrat (AAAA-MM-JJ)',
+              border: OutlineInputBorder(),
+            ),
           ),
           const SizedBox(height: 12),
           Row(
@@ -397,6 +434,14 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
                   linkField: 'point_vente_id',
                   linkId: id,
                   label: 'Intérieur',
+                ),
+                PhotoSlot(
+                  sync: widget.sync,
+                  categorie: 'CONTRAT',
+                  linkField: 'point_vente_id',
+                  linkId: id,
+                  label: 'Scan contrat',
+                  icon: Icons.description_outlined,
                 ),
               ],
             ),

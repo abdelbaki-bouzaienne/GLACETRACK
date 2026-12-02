@@ -156,7 +156,7 @@ export function AuditRealisation({ audit, onClose, onChanged }: Props) {
               <section key={c.id} className="critere-block">
                 <header>
                   <strong>
-                    {c.code} — {c.libelle}
+                    {c.libelle} — {c.code}
                   </strong>
                   {c.obligatoire && <span className="badge">Obligatoire</span>}
                   {c.photo_requise && <span className="badge">Photo</span>}

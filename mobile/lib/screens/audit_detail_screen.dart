@@ -139,7 +139,7 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${c['code']} — ${c['libelle']}',
+                    Text('${c['libelle']} — ${c['code']}',
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     Wrap(

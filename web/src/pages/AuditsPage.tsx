@@ -76,7 +76,7 @@ export function AuditsPage() {
 
   const pdvNom = (id: string) => {
     const p = pdvs.find((x) => x.id === id);
-    return p ? `${p.code} — ${p.nom}` : id.slice(0, 8);
+    return p ? `${p.nom} — ${p.code}` : id.slice(0, 8);
   };
   const auditeurNom = (id: string) =>
     auditeurs.find((a) => a.id === id)?.nom_complet ?? id.slice(0, 8);
@@ -271,7 +271,7 @@ export function AuditsPage() {
                   {cmp.criteres.map((c) => (
                     <tr key={c.critere_id}>
                       <td>
-                        {c.code} — {c.libelle}
+                        {c.libelle} — {c.code}
                       </td>
                       <td>
                         {c.resultat_a ?? "—"}
@@ -435,7 +435,7 @@ export function AuditsPage() {
                     emptyLabel="Choisir…"
                     options={modeles.map((m) => ({
                       value: m.id,
-                      label: `${m.code} — ${m.nom}`,
+                      label: `${m.nom} — ${m.code}`,
                     }))}
                   />
                 </label>
@@ -454,7 +454,7 @@ export function AuditsPage() {
                     emptyLabel="Choisir…"
                     options={pdvs.map((p) => ({
                       value: p.id,
-                      label: `${p.code} — ${p.nom}`,
+                      label: `${p.nom} — ${p.code}`,
                     }))}
                   />
                 </label>

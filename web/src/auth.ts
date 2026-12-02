@@ -101,7 +101,7 @@ export function scopeHint(profil: string): string {
     case "admin":
       return "Utilisateurs · rôles · config · référentiels";
     case "responsable":
-      return "Gros · techniciens · contrats · interventions · audits · CRUD conservateurs/affectations";
+      return "Gros · techniciens · interventions · audits · CRUD conservateurs/affectations";
     case "gros":
       return "CRUD réseau · validation pannes";
     case "detaille":
@@ -183,7 +183,6 @@ export function navForRole(profil: string): NavEntry[] {
         all.tech,
         all.interv,
         all.audits,
-        all.contrats,
         all.profil,
       ];
     case "gros":
@@ -196,7 +195,6 @@ export function navForRole(profil: string): NavEntry[] {
         all.aff,
         all.rec,
         all.audits,
-        all.contrats,
         all.profil,
       ];
     case "detaille":
@@ -206,7 +204,6 @@ export function navForRole(profil: string): NavEntry[] {
         all.pdv,
         all.frigos,
         all.rec,
-        all.contrats,
         all.profil,
       ];
     case "technicien":

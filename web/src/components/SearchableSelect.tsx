@@ -46,6 +46,7 @@ function matches(label: string, query: string) {
 /**
  * Combo box saisissable : taper filtre la liste ; Entrée sélectionne
  * s’il ne reste qu’un résultat (ou une correspondance exacte).
+ * À l’ouverture, le libellé courant est sélectionné pour être remplacé au premier caractère.
  */
 export function SearchableSelect({
   value,
@@ -67,6 +68,8 @@ export function SearchableSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  /** true dès que l’utilisateur a modifié le texte (sinon on affiche toute la liste). */
+  const [typing, setTyping] = useState(false);
 
   const selectedLabel = useMemo(() => {
     if (!value) return allowEmpty ? emptyLabel : "";
@@ -77,12 +80,15 @@ export function SearchableSelect({
     const base = allowEmpty
       ? [{ value: "", label: emptyLabel }, ...options]
       : options;
-    const q = open ? query : "";
-    return base.filter((o) => matches(o.label, q));
-  }, [allowEmpty, emptyLabel, open, options, query]);
+    if (!open || !typing) return base;
+    return base.filter((o) => matches(o.label, query));
+  }, [allowEmpty, emptyLabel, open, options, query, typing]);
 
   useEffect(() => {
-    if (!open) setQuery(selectedLabel);
+    if (!open) {
+      setQuery(selectedLabel);
+      setTyping(false);
+    }
   }, [open, selectedLabel]);
 
   useEffect(() => {
@@ -93,6 +99,23 @@ export function SearchableSelect({
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
+  function selectAll() {
+    const el = inputRef.current;
+    if (!el) return;
+    // Après le rendu de la valeur affichée
+    requestAnimationFrame(() => {
+      el.select();
+    });
+  }
+
+  function openMenu() {
+    setQuery(selectedLabel);
+    setTyping(false);
+    setOpen(true);
+    setActive(0);
+    selectAll();
+  }
+
   function commit(next: string) {
     onChange(next);
     const label =
@@ -100,6 +123,7 @@ export function SearchableSelect({
         ? emptyLabel
         : options.find((o) => o.value === next)?.label ?? next;
     setQuery(label);
+    setTyping(false);
     setOpen(false);
   }
 
@@ -116,6 +140,7 @@ export function SearchableSelect({
 
   function onInput(raw: string) {
     setQuery(raw);
+    setTyping(true);
     setOpen(true);
     setActive(0);
     tryAutoSelect(raw);
@@ -136,12 +161,13 @@ export function SearchableSelect({
     if (e.key === "Escape") {
       setOpen(false);
       setQuery(selectedLabel);
+      setTyping(false);
       return;
     }
     if (e.key === "Enter") {
       e.preventDefault();
       if (!open) {
-        setOpen(true);
+        openMenu();
         return;
       }
       if (filtered.length === 1) {
@@ -176,12 +202,8 @@ export function SearchableSelect({
         required={required && !value}
         placeholder={placeholder}
         value={open ? query : selectedLabel}
-        onFocus={() => {
-          setQuery(selectedLabel);
-          setOpen(true);
-          setActive(0);
-        }}
-        onClick={() => setOpen(true)}
+        onFocus={openMenu}
+        onClick={openMenu}
         onChange={(e) => onInput(e.target.value)}
         onKeyDown={onKeyDown}
       />
@@ -195,9 +217,10 @@ export function SearchableSelect({
           if (open) {
             setOpen(false);
             setQuery(selectedLabel);
+            setTyping(false);
           } else {
             inputRef.current?.focus();
-            setOpen(true);
+            openMenu();
           }
         }}
       >

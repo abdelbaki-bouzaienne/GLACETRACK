@@ -319,7 +319,7 @@ export function UtilisateursPage() {
                   emptyLabel="Choisir…"
                   options={gros.map((g) => ({
                     value: g.id,
-                    label: `${g.code} — ${g.raison_sociale}`,
+                    label: `${g.raison_sociale} — ${g.code}`,
                   }))}
                 />
               </label>
@@ -335,7 +335,7 @@ export function UtilisateursPage() {
                   emptyLabel="Choisir…"
                   options={dets.map((d) => ({
                     value: d.id,
-                    label: `${d.code} — ${d.raison_sociale}`,
+                    label: `${d.raison_sociale} — ${d.code}`,
                   }))}
                 />
               </label>

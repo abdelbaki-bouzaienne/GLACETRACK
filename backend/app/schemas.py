@@ -295,6 +295,8 @@ class PointVenteOut(OrmModel):
     telephone: str | None = None
     email: str | None = None
     superficie: float | None = None
+    contrat_numero: str | None = None
+    contrat_date: date | None = None
     actif: bool = True
     position: GeoPoint | None = None
     updated_at: datetime | None = None
@@ -313,6 +315,8 @@ class PointVenteCreate(BaseModel):
     telephone: str | None = None
     email: str | None = None
     superficie: float | None = None
+    contrat_numero: str | None = None
+    contrat_date: date | None = None
     position: GeoPoint | None = None
     id: UUID | None = None
 
@@ -323,6 +327,8 @@ class PointVenteUpdate(BaseModel):
     telephone: str | None = None
     email: str | None = None
     superficie: float | None = None
+    contrat_numero: str | None = None
+    contrat_date: date | None = None
     position: GeoPoint | None = None
     actif: bool | None = None
     version: int

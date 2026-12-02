@@ -8,6 +8,7 @@ import {
   Ville,
   Zone,
   createClient,
+  createPointVente,
   deleteClient,
   fetchClients,
   fetchClientsArbre,
@@ -24,6 +25,8 @@ import { ClientArbres } from "../components/ReseauTree";
 import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
+const TYPES_PDV = ["EPICERIE", "SUPERETTE", "SUPERMARCHE", "GRANDE_SURFACE", "AUTRE"];
+
 const empty = {
   code: "",
   raison_sociale: "",
@@ -32,6 +35,13 @@ const empty = {
   telephone: "",
   email: "",
   actif: true,
+};
+
+const emptyPdv = {
+  avecPdv: true,
+  code: "",
+  type_point_vente: "EPICERIE",
+  ville_id: "",
 };
 
 type ViewMode = "table" | "arbre";
@@ -54,6 +64,7 @@ export function ClientsPage() {
   const [villeF, setVilleF] = useState("");
   const [view, setView] = useState<ViewMode>("table");
   const [form, setForm] = useState(empty);
+  const [pdvForm, setPdvForm] = useState(emptyPdv);
   const [editing, setEditing] = useState<RevendeurDetaille | null>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -153,6 +164,7 @@ export function ClientsPage() {
   function openCreate() {
     setEditing(null);
     setForm(empty);
+    setPdvForm(emptyPdv);
     setOpen(true);
   }
 
@@ -167,11 +179,16 @@ export function ClientsPage() {
       email: r.email ?? "",
       actif: r.actif,
     });
+    setPdvForm(emptyPdv);
     setOpen(true);
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!editing && pdvForm.avecPdv && !pdvForm.ville_id) {
+      setError("Choisissez la ville du point de vente principal");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -185,7 +202,7 @@ export function ClientsPage() {
           actif: form.actif,
         });
       } else {
-        await createClient(token, {
+        const created = await createClient(token, {
           code: form.code,
           raison_sociale: form.raison_sociale,
           responsable: form.responsable || null,
@@ -193,8 +210,21 @@ export function ClientsPage() {
           telephone: form.telephone || null,
           email: form.email || null,
         });
+        if (pdvForm.avecPdv) {
+          const pdvCode = (pdvForm.code.trim() || `${form.code}-PV`).slice(0, 30);
+          await createPointVente(token, {
+            code: pdvCode,
+            nom: form.raison_sociale,
+            type_point_vente: pdvForm.type_point_vente,
+            ville_id: pdvForm.ville_id,
+            revendeur_detaille_id: created.id,
+            adresse: form.adresse || null,
+            telephone: form.telephone || null,
+          });
+        }
       }
       setForm(empty);
+      setPdvForm(emptyPdv);
       setEditing(null);
       setOpen(false);
       await reload();
@@ -302,7 +332,7 @@ export function ClientsPage() {
               emptyLabel="Tous"
               options={grosList.map((g) => ({
                 value: g.id,
-                label: `${g.code} — ${g.raison_sociale}`,
+                label: `${g.raison_sociale} — ${g.code}`,
               }))}
             />
           </FilterField>
@@ -313,7 +343,7 @@ export function ClientsPage() {
             onChange={setZoneF}
             allowEmpty
             emptyLabel="Toutes les zones"
-            options={zones.map((z) => ({ value: z.id, label: `${z.code} — ${z.nom}` }))}
+            options={zones.map((z) => ({ value: z.id, label: `${z.nom} — ${z.code}` }))}
           />
         </FilterField>
         <FilterField label="Gouvernorat">
@@ -326,7 +356,7 @@ export function ClientsPage() {
             }}
             allowEmpty
             emptyLabel="Tous les gouvernorats"
-            options={gouv.map((g) => ({ value: g.id, label: `${g.code} — ${g.nom}` }))}
+            options={gouv.map((g) => ({ value: g.id, label: `${g.nom} — ${g.code}` }))}
           />
         </FilterField>
         <FilterField label="Délégation">
@@ -340,7 +370,7 @@ export function ClientsPage() {
             emptyLabel="Toutes les délégations"
             options={delsFiltered.map((d) => ({
               value: d.id,
-              label: `${d.code} — ${d.nom}`,
+              label: `${d.nom} — ${d.code}`,
             }))}
           />
         </FilterField>
@@ -352,7 +382,7 @@ export function ClientsPage() {
             emptyLabel="Toutes les villes"
             options={villesFiltered.map((v) => ({
               value: v.id,
-              label: `${v.code} — ${v.nom}`,
+              label: `${v.nom} — ${v.code}`,
             }))}
           />
         </FilterField>
@@ -479,6 +509,62 @@ export function ClientsPage() {
                 />
                 Actif
               </label>
+            )}
+            {!editing && (
+              <>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={pdvForm.avecPdv}
+                    onChange={(e) =>
+                      setPdvForm({ ...pdvForm, avecPdv: e.target.checked })
+                    }
+                  />
+                  Créer aussi le point de vente principal
+                </label>
+                {pdvForm.avecPdv && (
+                  <>
+                    <p className="muted" style={{ margin: "0.25rem 0 0" }}>
+                      Nom, adresse et téléphone repris du client. Il restera possible
+                      d’ajouter d’autres PdV ensuite.
+                    </p>
+                    <label>
+                      Code PdV
+                      <input
+                        value={pdvForm.code}
+                        placeholder={`${form.code || "CODE"}-PV`}
+                        onChange={(e) =>
+                          setPdvForm({ ...pdvForm, code: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Type
+                      <SearchableSelect
+                        value={pdvForm.type_point_vente}
+                        onChange={(v) =>
+                          setPdvForm({ ...pdvForm, type_point_vente: v })
+                        }
+                        options={TYPES_PDV.map((t) => ({ value: t, label: t }))}
+                      />
+                    </label>
+                    <label>
+                      Ville
+                      <SearchableSelect
+                        required
+                        value={pdvForm.ville_id}
+                        onChange={(v) => setPdvForm({ ...pdvForm, ville_id: v })}
+                        allowEmpty
+                        emptyLabel="Choisir…"
+                        options={villes.map((v) => ({
+                          value: v.id,
+                          label: `${v.nom} — ${v.code}`,
+                        }))}
+                      />
+                    </label>
+                  </>
+                )}
+              </>
             )}
             <button type="submit" className="btn-primary" disabled={busy}>
               {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}

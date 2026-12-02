@@ -45,7 +45,6 @@ List<NavDest> drawerNavFor(SessionUser? user) {
       NavDest(id: 'techniciens', label: 'Techniciens', icon: Icons.engineering_outlined),
       NavDest(id: 'interventions', label: 'Interventions', icon: Icons.build_outlined),
       NavDest(id: 'audits', label: 'Audits', icon: Icons.fact_check_outlined),
-      NavDest(id: 'contrats', label: 'Contrats', icon: Icons.description_outlined),
       NavDest(id: 'profil', label: 'Mon profil', icon: Icons.person_outline),
     ];
   }
@@ -59,7 +58,6 @@ List<NavDest> drawerNavFor(SessionUser? user) {
       NavDest(id: 'affectations', label: 'Affectations', icon: Icons.swap_horiz),
       NavDest(id: 'reclamations', label: 'Réclamations', icon: Icons.error_outline),
       NavDest(id: 'audits', label: 'Audits', icon: Icons.fact_check_outlined),
-      NavDest(id: 'contrats', label: 'Contrats', icon: Icons.description_outlined),
       NavDest(id: 'profil', label: 'Mon profil', icon: Icons.person_outline),
     ];
   }
@@ -70,7 +68,6 @@ List<NavDest> drawerNavFor(SessionUser? user) {
       NavDest(id: 'pdv', label: 'Points de vente', icon: Icons.storefront_outlined),
       NavDest(id: 'conservateurs', label: 'Conservateurs', icon: Icons.kitchen_outlined),
       NavDest(id: 'reclamations', label: 'Réclamations', icon: Icons.error_outline),
-      NavDest(id: 'contrats', label: 'Contrats', icon: Icons.description_outlined),
       NavDest(id: 'profil', label: 'Mon profil', icon: Icons.person_outline),
     ];
   }

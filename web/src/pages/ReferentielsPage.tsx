@@ -409,7 +409,7 @@ export function ReferentielsPage() {
               onChange={setGouvF}
               allowEmpty
               emptyLabel="Tous"
-              options={gouv.map((g) => ({ value: g.id, label: `${g.code} — ${g.nom}` }))}
+              options={gouv.map((g) => ({ value: g.id, label: `${g.nom} — ${g.code}` }))}
             />
           </FilterField>
         )}
@@ -453,7 +453,7 @@ export function ReferentielsPage() {
                 emptyLabel="Toutes"
                 options={dels
                   .filter((d) => !gouvF || d.gouvernorat_id === gouvF)
-                  .map((d) => ({ value: d.id, label: `${d.code} — ${d.nom}` }))}
+                  .map((d) => ({ value: d.id, label: `${d.nom} — ${d.code}` }))}
               />
             </FilterField>
             <FilterField label="Zone">
@@ -464,7 +464,7 @@ export function ReferentielsPage() {
                 emptyLabel="Toutes"
                 options={zonesActives.map((z) => ({
                   value: z.id,
-                  label: `${z.code} — ${z.nom}`,
+                  label: `${z.nom} — ${z.code}`,
                 }))}
               />
             </FilterField>
@@ -657,7 +657,7 @@ export function ReferentielsPage() {
                   emptyLabel="Choisir…"
                   options={gouv.map((g) => ({
                     value: g.id,
-                    label: `${g.code} — ${g.nom}`,
+                    label: `${g.nom} — ${g.code}`,
                   }))}
                 />
               </label>
@@ -674,7 +674,7 @@ export function ReferentielsPage() {
                     emptyLabel="Choisir…"
                     options={dels.map((d) => ({
                       value: d.id,
-                      label: `${d.code} — ${d.nom}`,
+                      label: `${d.nom} — ${d.code}`,
                     }))}
                   />
                 </label>
@@ -689,7 +689,7 @@ export function ReferentielsPage() {
                     options={[
                       ...zonesActives.map((z) => ({
                         value: z.id,
-                        label: `${z.code} — ${z.nom}`,
+                        label: `${z.nom} — ${z.code}`,
                       })),
                       // garder la zone actuelle même si inactive
                       ...(form.zone_id &&
@@ -698,7 +698,7 @@ export function ReferentielsPage() {
                             .filter((z) => z.id === form.zone_id)
                             .map((z) => ({
                               value: z.id,
-                              label: `${z.code} — ${z.nom} (inactive)`,
+                              label: `${z.nom} — ${z.code} (inactive)`,
                             }))
                         : []),
                     ]}
@@ -773,7 +773,7 @@ export function ReferentielsPage() {
                           });
                           return matched.slice(0, 300).map((v) => (
                             <option key={v.id} value={v.id}>
-                              {v.code} — {v.nom}
+                              {v.nom} — {v.code}
                               {v.zone_id && v.zone_id !== editingId
                                 ? ` (${zoneNom(v.zone_id)})`
                                 : ""}

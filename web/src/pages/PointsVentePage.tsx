@@ -38,6 +38,8 @@ const emptyForm = {
   revendeur_detaille_id: "",
   adresse: "",
   telephone: "",
+  contrat_numero: "",
+  contrat_date: "",
   lon: "",
   lat: "",
   actif: true,
@@ -179,6 +181,8 @@ export function PointsVentePage() {
       revendeur_detaille_id: pv.revendeur_detaille_id,
       adresse: pv.adresse ?? "",
       telephone: pv.telephone ?? "",
+      contrat_numero: pv.contrat_numero ?? "",
+      contrat_date: pv.contrat_date ? String(pv.contrat_date).slice(0, 10) : "",
       lon: pv.position?.lon != null ? String(pv.position.lon) : "",
       lat: pv.position?.lat != null ? String(pv.position.lat) : "",
       actif: pv.actif,
@@ -196,6 +200,8 @@ export function PointsVentePage() {
           nom: form.nom,
           adresse: form.adresse || null,
           telephone: form.telephone || null,
+          contrat_numero: form.contrat_numero || null,
+          contrat_date: form.contrat_date || null,
           actif: form.actif,
           version: editing.version,
         };
@@ -212,6 +218,8 @@ export function PointsVentePage() {
           revendeur_detaille_id: form.revendeur_detaille_id,
           adresse: form.adresse || null,
           telephone: form.telephone || null,
+          contrat_numero: form.contrat_numero || null,
+          contrat_date: form.contrat_date || null,
         };
         if (form.lon && form.lat) {
           body.position = { lon: Number(form.lon), lat: Number(form.lat) };
@@ -335,7 +343,7 @@ export function PointsVentePage() {
               emptyLabel="Tous"
               options={grosList.map((g) => ({
                 value: g.id,
-                label: `${g.code} — ${g.raison_sociale}`,
+                label: `${g.raison_sociale} — ${g.code}`,
               }))}
             />
           </FilterField>
@@ -358,7 +366,7 @@ export function PointsVentePage() {
             onChange={setZoneF}
             allowEmpty
             emptyLabel="Toutes les zones"
-            options={zones.map((z) => ({ value: z.id, label: `${z.code} — ${z.nom}` }))}
+            options={zones.map((z) => ({ value: z.id, label: `${z.nom} — ${z.code}` }))}
           />
         </FilterField>
         <FilterField label="Gouvernorat">
@@ -371,7 +379,7 @@ export function PointsVentePage() {
             }}
             allowEmpty
             emptyLabel="Tous les gouvernorats"
-            options={gouv.map((g) => ({ value: g.id, label: `${g.code} — ${g.nom}` }))}
+            options={gouv.map((g) => ({ value: g.id, label: `${g.nom} — ${g.code}` }))}
           />
         </FilterField>
         <FilterField label="Délégation">
@@ -385,7 +393,7 @@ export function PointsVentePage() {
             emptyLabel="Toutes les délégations"
             options={delsFiltered.map((d) => ({
               value: d.id,
-              label: `${d.code} — ${d.nom}`,
+              label: `${d.nom} — ${d.code}`,
             }))}
           />
         </FilterField>
@@ -397,7 +405,7 @@ export function PointsVentePage() {
             emptyLabel="Toutes les villes"
             options={villesFiltered.map((v) => ({
               value: v.id,
-              label: `${v.code} — ${v.nom}`,
+              label: `${v.nom} — ${v.code}`,
             }))}
           />
         </FilterField>
@@ -497,7 +505,7 @@ export function PointsVentePage() {
                     emptyLabel="Choisir…"
                     options={villes.map((v) => ({
                       value: v.id,
-                      label: `${v.nom} (${v.code})`,
+                      label: `${v.nom} — ${v.code}`,
                     }))}
                   />
                 </label>
@@ -537,6 +545,21 @@ export function PointsVentePage() {
               <input
                 value={form.telephone}
                 onChange={(e) => setForm({ ...form, telephone: e.target.value })}
+              />
+            </label>
+            <label>
+              Numéro contrat
+              <input
+                value={form.contrat_numero}
+                onChange={(e) => setForm({ ...form, contrat_numero: e.target.value })}
+              />
+            </label>
+            <label>
+              Date contrat
+              <input
+                type="date"
+                value={form.contrat_date}
+                onChange={(e) => setForm({ ...form, contrat_date: e.target.value })}
               />
             </label>
             <div className="form-row">

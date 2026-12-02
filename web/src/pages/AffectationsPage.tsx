@@ -60,7 +60,7 @@ export function AffectationsPage() {
     frigos.find((f) => f.id === id)?.numero_serie ?? id.slice(0, 8);
   const pdvNom = (id: string) => {
     const p = pdvs.find((x) => x.id === id);
-    return p ? `${p.code} — ${p.nom}` : id.slice(0, 8);
+    return p ? `${p.nom} — ${p.code}` : id.slice(0, 8);
   };
 
   /** Conservateurs non affectés (pour création société / gros) */
@@ -192,7 +192,7 @@ export function AffectationsPage() {
             onChange={setPdvF}
             allowEmpty
             emptyLabel="Tous"
-            options={pdvs.map((p) => ({ value: p.id, label: `${p.code} — ${p.nom}` }))}
+            options={pdvs.map((p) => ({ value: p.id, label: `${p.nom} — ${p.code}` }))}
           />
         </FilterField>
         <FilterField label="Du">
@@ -331,7 +331,7 @@ export function AffectationsPage() {
                 emptyLabel="Choisir…"
                 options={pdvs.map((p) => ({
                   value: p.id,
-                  label: `${p.code} — ${p.nom}`,
+                  label: `${p.nom} — ${p.code}`,
                 }))}
               />
             </label>

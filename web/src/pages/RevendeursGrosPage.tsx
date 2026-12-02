@@ -274,7 +274,7 @@ export function RevendeursGrosPage() {
             onChange={setZoneF}
             allowEmpty
             emptyLabel="Toutes les zones"
-            options={zones.map((z) => ({ value: z.id, label: `${z.code} — ${z.nom}` }))}
+            options={zones.map((z) => ({ value: z.id, label: `${z.nom} — ${z.code}` }))}
           />
         </FilterField>
         <FilterField label="Gouvernorat">
@@ -287,7 +287,7 @@ export function RevendeursGrosPage() {
             }}
             allowEmpty
             emptyLabel="Tous les gouvernorats"
-            options={gouv.map((g) => ({ value: g.id, label: `${g.code} — ${g.nom}` }))}
+            options={gouv.map((g) => ({ value: g.id, label: `${g.nom} — ${g.code}` }))}
           />
         </FilterField>
         <FilterField label="Délégation">
@@ -301,7 +301,7 @@ export function RevendeursGrosPage() {
             emptyLabel="Toutes les délégations"
             options={delsFiltered.map((d) => ({
               value: d.id,
-              label: `${d.code} — ${d.nom}`,
+              label: `${d.nom} — ${d.code}`,
             }))}
           />
         </FilterField>
@@ -313,7 +313,7 @@ export function RevendeursGrosPage() {
             emptyLabel="Toutes les villes"
             options={villesFiltered.map((v) => ({
               value: v.id,
-              label: `${v.code} — ${v.nom}`,
+              label: `${v.nom} — ${v.code}`,
             }))}
           />
         </FilterField>
@@ -368,7 +368,7 @@ export function RevendeursGrosPage() {
             id: g.id,
             banner: {
               kicker: "Revendeur gros principal",
-              title: `${g.code} — ${g.raison_sociale}`,
+              title: `${g.raison_sociale} — ${g.code}`,
             },
             clients: g.clients,
           }))}

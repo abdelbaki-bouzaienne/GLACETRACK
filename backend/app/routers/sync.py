@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
@@ -75,6 +75,8 @@ def _serialize_row(row) -> dict[str, Any]:
         if v is None or isinstance(v, (bool, int, float)):
             out[k] = v
         elif isinstance(v, datetime):
+            out[k] = v.isoformat()
+        elif isinstance(v, date):
             out[k] = v.isoformat()
         elif isinstance(v, UUID):
             out[k] = str(v)
@@ -460,9 +462,9 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
                 """
                 INSERT INTO point_vente
                   (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
-                   telephone, email, superficie, geom)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                        ST_SetSRID(ST_MakePoint($11,$12),4326)::geography)
+                   telephone, email, superficie, contrat_numero, contrat_date, geom)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+                        ST_SetSRID(ST_MakePoint($13,$14),4326)::geography)
                 ON CONFLICT (id) DO NOTHING
                 """,
                 pid,
@@ -475,6 +477,8 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
                 payload.get("telephone"),
                 payload.get("email"),
                 payload.get("superficie"),
+                payload.get("contrat_numero"),
+                payload.get("contrat_date"),
                 float(lon),
                 float(lat),
             )
@@ -483,8 +487,8 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
                 """
                 INSERT INTO point_vente
                   (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
-                   telephone, email, superficie)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+                   telephone, email, superficie, contrat_numero, contrat_date)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
                 ON CONFLICT (id) DO NOTHING
                 """,
                 pid,
@@ -497,6 +501,8 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
                 payload.get("telephone"),
                 payload.get("email"),
                 payload.get("superficie"),
+                payload.get("contrat_numero"),
+                payload.get("contrat_date"),
             )
         return {"id": str(pid)}
 
@@ -520,7 +526,9 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
                   adresse = COALESCE($3, adresse),
                   telephone = COALESCE($4, telephone),
                   actif = COALESCE($5, actif),
-                  geom = ST_SetSRID(ST_MakePoint($6,$7),4326)::geography
+                  contrat_numero = COALESCE($6, contrat_numero),
+                  contrat_date = COALESCE($7, contrat_date),
+                  geom = ST_SetSRID(ST_MakePoint($8,$9),4326)::geography
                 WHERE id = $1
                 """,
                 pid,
@@ -528,6 +536,8 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
                 payload.get("adresse"),
                 payload.get("telephone"),
                 payload.get("actif"),
+                payload.get("contrat_numero"),
+                payload.get("contrat_date"),
                 float(lon),
                 float(lat),
             )
@@ -538,7 +548,9 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
                   nom = COALESCE($2, nom),
                   adresse = COALESCE($3, adresse),
                   telephone = COALESCE($4, telephone),
-                  actif = COALESCE($5, actif)
+                  actif = COALESCE($5, actif),
+                  contrat_numero = COALESCE($6, contrat_numero),
+                  contrat_date = COALESCE($7, contrat_date)
                 WHERE id = $1
                 """,
                 pid,
@@ -546,6 +558,8 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
                 payload.get("adresse"),
                 payload.get("telephone"),
                 payload.get("actif"),
+                payload.get("contrat_numero"),
+                payload.get("contrat_date"),
             )
         return {"id": str(pid)}
 

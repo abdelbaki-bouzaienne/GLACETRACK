@@ -108,9 +108,9 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
                     valueLabel: pdvId == null
                         ? null
                         : _name(data.pdvs, pdvId,
-                            (p) => '${p['code']} — ${p['nom']}'),
+                            (p) => '${p['nom']} — ${p['code']}'),
                     rows: data.pdvs,
-                    itemLabel: (p) => '${p['code']} — ${p['nom']}',
+                    itemLabel: (p) => '${p['nom']} — ${p['code']}',
                     onSelected: (row) =>
                         setSheet(() => pdvId = row['id'].toString()),
                   ),
@@ -207,7 +207,7 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
         };
         final pdv = {
           for (final p in data.pdvs)
-            p['id'].toString(): '${p['code']} — ${p['nom']}'
+            p['id'].toString(): '${p['nom']} — ${p['code']}'
         };
         return Stack(
           children: [

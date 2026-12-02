@@ -287,7 +287,7 @@ export function FrigosPage() {
             onChange={setZoneF}
             allowEmpty
             emptyLabel="Toutes les zones"
-            options={zones.map((z) => ({ value: z.id, label: `${z.code} — ${z.nom}` }))}
+            options={zones.map((z) => ({ value: z.id, label: `${z.nom} — ${z.code}` }))}
           />
         </FilterField>
         {!estGros && (
@@ -299,7 +299,7 @@ export function FrigosPage() {
               emptyLabel="Tous"
               options={gros.map((g) => ({
                 value: g.id,
-                label: `${g.code} — ${g.raison_sociale}`,
+                label: `${g.raison_sociale} — ${g.code}`,
               }))}
             />
           </FilterField>
@@ -314,7 +314,7 @@ export function FrigosPage() {
             }}
             allowEmpty
             emptyLabel="Tous les gouvernorats"
-            options={gouv.map((g) => ({ value: g.id, label: `${g.code} — ${g.nom}` }))}
+            options={gouv.map((g) => ({ value: g.id, label: `${g.nom} — ${g.code}` }))}
           />
         </FilterField>
         <FilterField label="Délégation">
@@ -328,7 +328,7 @@ export function FrigosPage() {
             emptyLabel="Toutes les délégations"
             options={delsFiltered.map((d) => ({
               value: d.id,
-              label: `${d.code} — ${d.nom}`,
+              label: `${d.nom} — ${d.code}`,
             }))}
           />
         </FilterField>
@@ -340,7 +340,7 @@ export function FrigosPage() {
             emptyLabel="Toutes les villes"
             options={villesFiltered.map((v) => ({
               value: v.id,
-              label: `${v.code} — ${v.nom}`,
+              label: `${v.nom} — ${v.code}`,
             }))}
           />
         </FilterField>
@@ -537,7 +537,7 @@ export function FrigosPage() {
                   emptyLabel="Choisir…"
                   options={gros.map((g) => ({
                     value: g.id,
-                    label: `${g.code} — ${g.raison_sociale}`,
+                    label: `${g.raison_sociale} — ${g.code}`,
                   }))}
                 />
               </label>

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/client.dart';
 import '../gestion/fields.dart';
 import '../net/form_errors.dart';
+import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/appeler.dart';
 
@@ -29,7 +30,13 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
   late final TextEditingController _adresse;
   late final TextEditingController _telephone;
   late final TextEditingController _email;
+  late final TextEditingController _pdvCode;
   late bool _actif;
+  bool _avecPdv = true;
+  String _pdvType = 'EPICERIE';
+  String? _villeId;
+  String? _villeLabel;
+  List<Map<String, dynamic>> _villes = [];
   bool _busy = false;
   String? _error;
 
@@ -47,7 +54,28 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     _adresse = TextEditingController(text: e?['adresse']?.toString() ?? '');
     _telephone = TextEditingController(text: e?['telephone']?.toString() ?? '');
     _email = TextEditingController(text: e?['email']?.toString() ?? '');
+    _pdvCode = TextEditingController();
     _actif = e?['actif'] != false;
+    if (!_editing) _loadVilles();
+  }
+
+  Future<void> _loadVilles() async {
+    try {
+      final villes = await remoteOrLocal(
+        remote: widget.api.listVilles,
+        local: widget.sync.store.listVillesLocal,
+      );
+      if (!mounted) return;
+      setState(() => _villes = villes);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = formErrorMessage(
+              e,
+              offlineHint:
+                  'Hors ligne — synchronisez une fois pour charger les villes.',
+            ));
+      }
+    }
   }
 
   @override
@@ -58,6 +86,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     _adresse.dispose();
     _telephone.dispose();
     _email.dispose();
+    _pdvCode.dispose();
     super.dispose();
   }
 
@@ -65,6 +94,10 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     if (_raison.text.trim().isEmpty ||
         (!_editing && _code.text.trim().isEmpty)) {
       setState(() => _error = 'Code et raison sociale sont obligatoires');
+      return;
+    }
+    if (!_editing && _avecPdv && _villeId == null) {
+      setState(() => _error = 'Choisissez la ville du point de vente principal');
       return;
     }
     setState(() {
@@ -99,7 +132,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
           },
         );
       } else {
-        await onlineOrQueue(
+        final created = await onlineOrQueue(
           online: () => widget.api.createClient({
             'code': _code.text.trim(),
             'raison_sociale': _raison.text.trim(),
@@ -120,6 +153,41 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
             return {};
           },
         );
+        if (_avecPdv) {
+          final clientId = created['id']?.toString();
+          final rawCode = _pdvCode.text.trim().isEmpty
+              ? '${_code.text.trim()}-PV'
+              : _pdvCode.text.trim();
+          final pdvCode =
+              rawCode.length <= 30 ? rawCode : rawCode.substring(0, 30);
+          if (clientId != null && clientId.isNotEmpty) {
+            await onlineOrQueue(
+              online: () => widget.api.createPointVente({
+                'code': pdvCode,
+                'nom': _raison.text.trim(),
+                'type_point_vente': _pdvType,
+                'ville_id': _villeId,
+                'revendeur_detaille_id': clientId,
+                'adresse': blankToNull(_adresse.text),
+                'telephone': blankToNull(_telephone.text),
+              }),
+              queue: () async {
+                await widget.sync.queuePointVenteCreate(
+                  code: pdvCode,
+                  nom: _raison.text.trim(),
+                  typePointVente: _pdvType,
+                  villeId: _villeId!,
+                  clientId: clientId,
+                  adresse: blankToNull(_adresse.text),
+                  telephone: blankToNull(_telephone.text),
+                  villeLabel: _villeLabel,
+                  clientLabel: _raison.text.trim(),
+                );
+                return {};
+              },
+            );
+          }
+        }
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -220,6 +288,46 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
               value: _actif,
               onChanged: (v) => setState(() => _actif = v),
             ),
+          if (!_editing) ...[
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Créer aussi le point de vente principal'),
+              subtitle: const Text(
+                  'Nom, adresse et téléphone repris du client'),
+              value: _avecPdv,
+              onChanged: (v) => setState(() => _avecPdv = v),
+            ),
+            if (_avecPdv) ...[
+              TextField(
+                controller: _pdvCode,
+                decoration: InputDecoration(
+                  labelText: 'Code PdV',
+                  hintText: '${_code.text.trim().isEmpty ? 'CODE' : _code.text.trim()}-PV',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              LabeledDropdown(
+                label: 'Type',
+                value: _pdvType,
+                items: pdvTypes,
+                onChanged: (v) => setState(() => _pdvType = v),
+              ),
+              const SizedBox(height: 12),
+              SearchablePickField(
+                label: 'Ville',
+                valueId: _villeId,
+                valueLabel: _villeLabel,
+                rows: _villes,
+                itemLabel: (v) => '${v['nom']} — ${v['code']}',
+                onSelected: (row) => setState(() {
+                  _villeId = row['id'].toString();
+                  _villeLabel = '${row['nom']} — ${row['code']}';
+                }),
+              ),
+            ],
+          ],
           const SizedBox(height: 16),
           SaveBar(
             busy: _busy,

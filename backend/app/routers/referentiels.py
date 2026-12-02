@@ -70,6 +70,8 @@ def _pv_row(row) -> PointVenteOut:
         telephone=data["telephone"],
         email=data["email"],
         superficie=float(data["superficie"]) if data["superficie"] is not None else None,
+        contrat_numero=data.get("contrat_numero"),
+        contrat_date=data.get("contrat_date"),
         actif=data["actif"],
         position=pos,
         updated_at=data["updated_at"],
@@ -131,14 +133,16 @@ def _arbre_client(c, pv_nodes: list[GrosArbrePdv]) -> GrosArbreClient:
 
 PV_SELECT = """
 SELECT id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
-       telephone, email, superficie, actif, updated_at, version,
+       telephone, email, superficie, contrat_numero, contrat_date,
+       actif, updated_at, version,
        ST_X(geom::geometry) AS lon, ST_Y(geom::geometry) AS lat
 FROM point_vente
 """
 
 PV_SELECT_ENRICHED = """
 SELECT pv.id, pv.code, pv.nom, pv.type_point_vente, pv.adresse, pv.ville_id,
-       pv.revendeur_detaille_id, pv.telephone, pv.email, pv.superficie, pv.actif,
+       pv.revendeur_detaille_id, pv.telephone, pv.email, pv.superficie,
+       pv.contrat_numero, pv.contrat_date, pv.actif,
        pv.updated_at, pv.version,
        ST_X(pv.geom::geometry) AS lon, ST_Y(pv.geom::geometry) AS lat,
        (SELECT count(*)::int FROM affectation_equipement ae
@@ -1343,9 +1347,9 @@ async def create_point_vente(
                     """
                     INSERT INTO point_vente
                       (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
-                       telephone, email, superficie, geom)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                            ST_SetSRID(ST_MakePoint($11,$12),4326)::geography)
+                       telephone, email, superficie, contrat_numero, contrat_date, geom)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+                            ST_SetSRID(ST_MakePoint($13,$14),4326)::geography)
                     """,
                     pv_id,
                     body.code,
@@ -1357,6 +1361,8 @@ async def create_point_vente(
                     body.telephone,
                     body.email,
                     body.superficie,
+                    body.contrat_numero,
+                    body.contrat_date,
                     body.position.lon,
                     body.position.lat,
                 )
@@ -1365,8 +1371,8 @@ async def create_point_vente(
                     """
                     INSERT INTO point_vente
                       (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
-                       telephone, email, superficie)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+                       telephone, email, superficie, contrat_numero, contrat_date)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
                     """,
                     pv_id,
                     body.code,
@@ -1378,6 +1384,8 @@ async def create_point_vente(
                     body.telephone,
                     body.email,
                     body.superficie,
+                    body.contrat_numero,
+                    body.contrat_date,
                 )
         except asyncpg.PostgresError as exc:
             raise http_from_postgres(exc, action="Création du point de vente") from exc
@@ -1419,6 +1427,8 @@ async def update_point_vente(
             "telephone": body.telephone,
             "email": body.email,
             "superficie": body.superficie,
+            "contrat_numero": body.contrat_numero,
+            "contrat_date": body.contrat_date,
             "actif": body.actif,
         }
         for col, val in mapping.items():

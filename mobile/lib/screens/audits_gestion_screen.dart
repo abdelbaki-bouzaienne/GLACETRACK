@@ -104,9 +104,9 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
                     valueLabel: pdvId == null
                         ? null
                         : _label(data.pdvs, pdvId,
-                            (p) => '${p['code']} — ${p['nom']}'),
+                            (p) => '${p['nom']} — ${p['code']}'),
                     rows: data.pdvs,
-                    itemLabel: (p) => '${p['code']} — ${p['nom']}',
+                    itemLabel: (p) => '${p['nom']} — ${p['code']}',
                     onSelected: (row) =>
                         setSheet(() => pdvId = row['id'].toString()),
                   ),
@@ -244,7 +244,7 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
         final data = snap.data!;
         final pdvNom = {
           for (final p in data.pdvs)
-            p['id'].toString(): '${p['code']} — ${p['nom']}'
+            p['id'].toString(): '${p['nom']} — ${p['code']}'
         };
         return Stack(
           children: [

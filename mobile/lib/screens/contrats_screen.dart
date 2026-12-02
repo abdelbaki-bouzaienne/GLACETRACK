@@ -368,7 +368,7 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
                 valueId: _clientId,
                 valueLabel: _clientLabel,
                 rows: _clients,
-                itemLabel: (c) => '${c['code']} — ${c['raison_sociale']}',
+                itemLabel: (c) => '${c['raison_sociale']} — ${c['code']}',
                 onSelected: (row) => setState(() {
                   _clientId = row['id'].toString();
                   _clientLabel = row['raison_sociale']?.toString();
@@ -384,10 +384,10 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
                 valueId: _grosId,
                 valueLabel: _grosLabel,
                 rows: _gros,
-                itemLabel: (g) => '${g['code']} — ${g['raison_sociale']}',
+                itemLabel: (g) => '${g['raison_sociale']} — ${g['code']}',
                 onSelected: (row) => setState(() {
                   _grosId = row['id'].toString();
-                  _grosLabel = '${row['code']} — ${row['raison_sociale']}';
+                  _grosLabel = '${row['raison_sociale']} — ${row['code']}';
                 }),
               ),
             ],

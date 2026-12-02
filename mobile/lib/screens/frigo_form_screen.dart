@@ -98,7 +98,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
         _modeleLabel = _find(modeles, _modeleId,
             (m) => '${m['marque']} ${m['modele']} (${m['volume_litres']} L)');
         _grosLabel = _find(
-            gros, _grosId, (g) => '${g['code']} — ${g['raison_sociale']}');
+            gros, _grosId, (g) => '${g['raison_sociale']} — ${g['code']}');
         _error = loadError ??
             (modeles.isEmpty
                 ? 'Hors ligne — synchronisez une fois pour charger les modèles.'
@@ -255,10 +255,10 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
               valueId: _grosId,
               valueLabel: _grosLabel,
               rows: _gros,
-              itemLabel: (g) => '${g['code']} — ${g['raison_sociale']}',
+              itemLabel: (g) => '${g['raison_sociale']} — ${g['code']}',
               onSelected: (row) => setState(() {
                 _grosId = row['id'].toString();
-                _grosLabel = '${row['code']} — ${row['raison_sociale']}';
+                _grosLabel = '${row['raison_sociale']} — ${row['code']}';
               }),
             ),
             const SizedBox(height: 12),

@@ -218,6 +218,7 @@ export function DashboardPage() {
   const eyebrow =
     role === "admin" ? "Administration" : role === "responsable" ? "Pilotage société" : "Pilotage";
 
+  const todayIso = new Date().toISOString().slice(0, 10);
   const ouvertes = recs.filter((r) => r.statut === "OUVERTE" || r.statut === "EN_COURS");
   const pdvCritiques = (pdvs ?? [])
     .filter((p) => p.nb_panne > 0)
@@ -330,6 +331,30 @@ export function DashboardPage() {
                 <span className="kpi-label">Points de vente</span>
                 <strong className="kpi-value">{pdvRegistre ? pdvRegistre.length : "—"}</strong>
               </div>
+              <div className="kpi ok">
+                <span className="kpi-label">Dispo froid</span>
+                <strong className="kpi-value">
+                  {parc || pdvs
+                    ? `${Math.round(
+                        ((parc ? parc.fonctionnel.n : kpis.f) /
+                          Math.max(parc ? parc.affectes.n : kpis.total, 1)) *
+                          100,
+                      )}%`
+                    : "—"}
+                </strong>
+              </div>
+              <div className="kpi warn">
+                <span className="kpi-label">Interventions actives</span>
+                <strong className="kpi-value">{intervActives.length}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">PdV sans contrat</span>
+                <strong className="kpi-value">
+                  {pdvRegistre
+                    ? pdvRegistre.filter((p) => !p.contrat_numero).length
+                    : "—"}
+                </strong>
+              </div>
             </div>
           )}
           {estGros && (
@@ -345,6 +370,18 @@ export function DashboardPage() {
                 <strong className="kpi-value">{pdvs ? kpis.pdv : "—"}</strong>
               </div>
               <div className="kpi">
+                <span className="kpi-label">Clients sans PdV</span>
+                <strong className="kpi-value">
+                  {clients.filter((c) => (c.nb_pdv ?? 0) === 0).length}
+                </strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">PdV sans conservateur</span>
+                <strong className="kpi-value">
+                  {pdvs ? pdvs.filter((p) => p.nb_total === 0).length : "—"}
+                </strong>
+              </div>
+              <div className="kpi ok">
                 <span className="kpi-label">Chaîne du froid</span>
                 <strong className="kpi-value">{pdvs ? `${grosBoard.froid}%` : "—"}</strong>
               </div>
@@ -360,9 +397,17 @@ export function DashboardPage() {
                 <span className="kpi-label">Points de vente</span>
                 <strong className="kpi-value">{pdvs ? kpis.pdv : "—"}</strong>
               </div>
-              <div className="kpi">
+              <div className="kpi warn">
                 <span className="kpi-label">Réclamations ouvertes</span>
                 <strong className="kpi-value">{ouvertes.length}</strong>
+              </div>
+              <div className="kpi bad">
+                <span className="kpi-label">En panne</span>
+                <strong className="kpi-value">{pdvs ? kpis.p : "—"}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Maintenance</span>
+                <strong className="kpi-value">{pdvs ? kpis.m : "—"}</strong>
               </div>
             </div>
           )}
@@ -378,6 +423,15 @@ export function DashboardPage() {
           <div className="kpi warn">
             <span className="kpi-label">À traiter</span>
             <strong className="kpi-value">{intervActives.length}</strong>
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">En retard</span>
+            <strong className="kpi-value">
+              {
+                intervActives.filter((i) => i.date_planifiee && i.date_planifiee < todayIso)
+                  .length
+              }
+            </strong>
           </div>
           <div className="kpi ok">
             <span className="kpi-label">Réalisées</span>
@@ -397,6 +451,15 @@ export function DashboardPage() {
           <div className="kpi warn">
             <span className="kpi-label">À venir / en cours</span>
             <strong className="kpi-value">{auditsOuverts.length}</strong>
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">En retard</span>
+            <strong className="kpi-value">
+              {
+                auditsOuverts.filter((a) => a.date_planifiee && a.date_planifiee < todayIso)
+                  .length
+              }
+            </strong>
           </div>
           <div className="kpi ok">
             <span className="kpi-label">Terminés</span>

@@ -459,7 +459,7 @@ export function ContratsPage() {
                   emptyLabel="Choisir…"
                   options={clients.map((c) => ({
                     value: c.id,
-                    label: `${c.code} — ${c.raison_sociale}`,
+                    label: `${c.raison_sociale} — ${c.code}`,
                   }))}
                 />
               </label>
@@ -475,7 +475,7 @@ export function ContratsPage() {
                   emptyLabel="Choisir…"
                   options={grosList.map((g) => ({
                     value: g.id,
-                    label: `${g.code} — ${g.raison_sociale}`,
+                    label: `${g.raison_sociale} — ${g.code}`,
                   }))}
                 />
               </label>

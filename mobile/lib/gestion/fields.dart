@@ -200,6 +200,7 @@ class _SearchablePickFieldState extends State<SearchablePickField> {
   final FocusNode _focus = FocusNode();
   List<Map<String, dynamic>> _options = const [];
   bool _menuOpen = false;
+  bool _typing = false;
 
   @override
   void initState() {
@@ -228,9 +229,12 @@ class _SearchablePickFieldState extends State<SearchablePickField> {
 
   void _onFocus() {
     if (_focus.hasFocus) {
-      _openMenu(_controller.text);
+      _openBrowse();
     } else {
-      setState(() => _menuOpen = false);
+      setState(() {
+        _menuOpen = false;
+        _typing = false;
+      });
       if (widget.valueLabel != null &&
           _controller.text.trim() != widget.valueLabel) {
         _controller.text = widget.valueLabel!;
@@ -238,13 +242,29 @@ class _SearchablePickFieldState extends State<SearchablePickField> {
     }
   }
 
-  void _openMenu(String query) {
+  void _openBrowse() {
+    setState(() {
+      _options = widget.rows;
+      _menuOpen = true;
+      _typing = false;
+    });
+    // Sélectionne tout le texte (« Tous… » / valeur) pour que la frappe remplace.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_focus.hasFocus) return;
+      final text = _controller.text;
+      _controller.selection =
+          TextSelection(baseOffset: 0, extentOffset: text.length);
+    });
+  }
+
+  void _filter(String query) {
     final filtered = widget.rows
         .where((r) => labelMatches(widget.itemLabel(r), query))
         .toList();
     setState(() {
       _options = filtered;
       _menuOpen = true;
+      _typing = true;
     });
     _maybeAutoSelect(query, filtered);
   }
@@ -259,7 +279,10 @@ class _SearchablePickFieldState extends State<SearchablePickField> {
   void _apply(Map<String, dynamic> row) {
     final label = widget.itemLabel(row);
     _controller.text = label;
-    setState(() => _menuOpen = false);
+    setState(() {
+      _menuOpen = false;
+      _typing = false;
+    });
     _focus.unfocus();
     widget.onSelected(row);
   }
@@ -297,8 +320,8 @@ class _SearchablePickFieldState extends State<SearchablePickField> {
               _menuOpen ? Icons.arrow_drop_up : Icons.arrow_drop_down,
             ),
           ),
-          onTap: () => _openMenu(_controller.text),
-          onChanged: _openMenu,
+          onTap: _openBrowse,
+          onChanged: _filter,
           onSubmitted: (_) => _submit(),
         ),
         if (_menuOpen && widget.enabled)
@@ -309,9 +332,9 @@ class _SearchablePickFieldState extends State<SearchablePickField> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 220),
               child: _options.isEmpty
-                  ? const ListTile(
+                  ? ListTile(
                       dense: true,
-                      title: Text('Aucun résultat'),
+                      title: Text(_typing ? 'Aucun résultat' : 'Aucun élément'),
                     )
                   : ListView.builder(
                       shrinkWrap: true,

@@ -30,6 +30,7 @@ export function PhotoSlots({ link, slots, readOnly }: Props) {
 export const SLOTS_PDV: PhotoSlot[] = [
   { categorie: "FACADE", label: "Façade" },
   { categorie: "INTERIEUR", label: "Vue intérieure" },
+  { categorie: "CONTRAT", label: "Scan contrat" },
 ];
 
 export const SLOTS_FRIGO: PhotoSlot[] = [

@@ -409,7 +409,7 @@ export function ReclamationsPage() {
               emptyLabel="Tous"
               options={grosList.map((g) => ({
                 value: g.id,
-                label: `${g.code} — ${g.raison_sociale}`,
+                label: `${g.raison_sociale} — ${g.code}`,
               }))}
             />
           </FilterField>
@@ -420,7 +420,7 @@ export function ReclamationsPage() {
             onChange={setZoneF}
             allowEmpty
             emptyLabel="Toutes les zones"
-            options={zones.map((z) => ({ value: z.id, label: `${z.code} — ${z.nom}` }))}
+            options={zones.map((z) => ({ value: z.id, label: `${z.nom} — ${z.code}` }))}
           />
         </FilterField>
         <FilterField label="Point de vente">
@@ -431,7 +431,7 @@ export function ReclamationsPage() {
             emptyLabel="Tous"
             options={pdvsFiltered.map((p) => ({
               value: p.id,
-              label: `${p.code} — ${p.nom}`,
+              label: `${p.nom} — ${p.code}`,
             }))}
           />
         </FilterField>
