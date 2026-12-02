@@ -29,18 +29,27 @@ class FrigoFormScreen extends StatefulWidget {
 class _FrigoFormScreenState extends State<FrigoFormScreen> {
   late final TextEditingController _serie;
   late final TextEditingController _date;
+  late final TextEditingController _dateAffectation;
   String _etat = 'FONCTIONNEL';
   String? _modeleId;
   String? _modeleLabel;
   String? _grosId;
   String? _grosLabel;
+  String? _pdvId;
+  String? _pdvLabel;
   bool _busy = false;
   String? _error;
   Map<String, dynamic>? _loaded;
   List<Map<String, dynamic>> _modeles = [];
   List<Map<String, dynamic>> _gros = [];
+  List<Map<String, dynamic>> _pdvs = [];
+  List<Map<String, dynamic>> _pdvsFiltered = [];
 
   bool get _editing => widget.existing != null;
+  bool get _canAffectOnCreate =>
+      !_editing && widget.user.canWriteParc;
+
+  String get _today => DateTime.now().toIso8601String().substring(0, 10);
 
   @override
   void initState() {
@@ -50,6 +59,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
     final date = e?['date_acquisition']?.toString() ?? '';
     _date = TextEditingController(
         text: date.length >= 10 ? date.substring(0, 10) : '');
+    _dateAffectation = TextEditingController(text: _today);
     _etat = e?['etat']?.toString() ?? 'FONCTIONNEL';
     _modeleId = e?['modele_id']?.toString();
     _grosId = e?['revendeur_gros_id']?.toString();
@@ -91,10 +101,22 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
           local: widget.sync.store.listRevendeursGrosLocal,
         );
       }
+      List<Map<String, dynamic>> pdvs = [];
+      if (_canAffectOnCreate) {
+        pdvs = await remoteOrLocal(
+          remote: widget.api.listPointsVente,
+          local: widget.sync.store.listPointsVente,
+        );
+        pdvs = pdvs
+            .where((p) => p['actif'] != false)
+            .toList(growable: false);
+      }
       if (!mounted) return;
       setState(() {
         _modeles = modeles;
         _gros = gros;
+        _pdvs = pdvs;
+        _pdvsFiltered = _filterPdvs(pdvs, _grosId);
         _modeleLabel = _find(modeles, _modeleId,
             (m) => '${m['marque']} ${m['modele']} (${m['volume_litres']} L)');
         _grosLabel = _find(
@@ -107,6 +129,20 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
     } catch (e) {
       if (mounted) setState(() => _error = formErrorMessage(e));
     }
+  }
+
+  List<Map<String, dynamic>> _filterPdvs(
+    List<Map<String, dynamic>> pdvs,
+    String? grosId,
+  ) {
+    if (widget.user.estResponsableGros || grosId == null || grosId.isEmpty) {
+      return pdvs;
+    }
+    final filtered = pdvs
+        .where((p) => p['revendeur_gros_id']?.toString() == grosId)
+        .toList(growable: false);
+    // Si les PdV API n’exposent pas revendeur_gros_id, on garde la liste.
+    return filtered.isEmpty ? pdvs : filtered;
   }
 
   String? _find(
@@ -125,6 +161,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
   void dispose() {
     _serie.dispose();
     _date.dispose();
+    _dateAffectation.dispose();
     super.dispose();
   }
 
@@ -140,6 +177,16 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
     if (!_editing && !widget.user.estResponsableGros && _grosId == null) {
       setState(() => _error = 'Choisissez le revendeur gros');
       return;
+    }
+    if (_canAffectOnCreate) {
+      if (_pdvId == null) {
+        setState(() => _error = 'Choisissez le point de vente d’affectation');
+        return;
+      }
+      if (_dateAffectation.text.trim().isEmpty) {
+        setState(() => _error = 'Indiquez la date d’affectation');
+        return;
+      }
     }
     setState(() {
       _busy = true;
@@ -170,7 +217,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
           },
         );
       } else {
-        await onlineOrQueue(
+        final created = await onlineOrQueue(
           online: () => widget.api.createRefrigerateur({
             'numero_serie': _serie.text.trim(),
             'modele_id': _modeleId,
@@ -179,7 +226,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
             if (!widget.user.estResponsableGros) 'revendeur_gros_id': _grosId,
           }),
           queue: () async {
-            await widget.sync.queueFrigoCreate(
+            final id = await widget.sync.queueFrigoCreate(
               numeroSerie: _serie.text.trim(),
               modeleId: _modeleId!,
               etat: _etat,
@@ -188,9 +235,31 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
                   ? widget.user.revendeurGrosId
                   : _grosId,
             );
-            return {};
+            return {'id': id};
           },
         );
+        final frigoId = created['id']?.toString();
+        if (frigoId == null || frigoId.isEmpty) {
+          throw StateError('Conservateur créé sans identifiant');
+        }
+        if (_canAffectOnCreate && _pdvId != null) {
+          final debut = _dateAffectation.text.trim();
+          await onlineOrQueue(
+            online: () => widget.api.createAffectation({
+              'refrigerateur_id': frigoId,
+              'point_vente_id': _pdvId,
+              'date_debut': debut,
+            }),
+            queue: () async {
+              await widget.sync.queueAffectationCreate(
+                refrigerateurId: frigoId,
+                pointVenteId: _pdvId!,
+                dateDebut: debut,
+              );
+              return {};
+            },
+          );
+        }
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -259,6 +328,9 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
               onSelected: (row) => setState(() {
                 _grosId = row['id'].toString();
                 _grosLabel = '${row['raison_sociale']} — ${row['code']}';
+                _pdvId = null;
+                _pdvLabel = null;
+                _pdvsFiltered = _filterPdvs(_pdvs, _grosId);
               }),
             ),
             const SizedBox(height: 12),
@@ -291,10 +363,39 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
             items: frigoEtats,
             onChanged: (v) => setState(() => _etat = v),
           ),
-          if (!_editing) ...[
-            const SizedBox(height: 8),
-            const Text(
-                'Le conservateur est créé sans point de vente. Affectez-le ensuite.'),
+          if (_canAffectOnCreate) ...[
+            const SizedBox(height: 20),
+            Text(
+              'Affectation à la création',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              widget.user.estResponsableSociete
+                  ? 'Proposition envoyée au gros pour confirmation.'
+                  : 'Confirmée et exécutée immédiatement.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _dateAffectation,
+              decoration: const InputDecoration(
+                labelText: 'Date d’affectation (AAAA-MM-JJ)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SearchablePickField(
+              label: 'Point de vente',
+              valueId: _pdvId,
+              valueLabel: _pdvLabel,
+              rows: _pdvsFiltered,
+              itemLabel: (p) => '${p['nom']} — ${p['code']}',
+              onSelected: (row) => setState(() {
+                _pdvId = row['id'].toString();
+                _pdvLabel = '${row['nom']} — ${row['code']}';
+              }),
+            ),
           ],
           const SizedBox(height: 16),
           SaveBar(

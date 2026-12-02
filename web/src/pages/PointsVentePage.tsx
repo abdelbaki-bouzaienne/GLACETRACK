@@ -26,6 +26,7 @@ import { exportXls, ViewSwitch } from "../components/listTools";
 import { PdvArbre } from "../components/ReseauTree";
 import { PhotoSlots, SLOTS_PDV } from "../components/PhotoSlots";
 import { SearchableSelect } from "../components/SearchableSelect";
+import { geocodeAdresseTunisie } from "../geocode";
 import { useSession } from "../session";
 
 const TYPES = ["EPICERIE", "SUPERETTE", "SUPERMARCHE", "GRANDE_SURFACE", "AUTRE"];
@@ -72,6 +73,8 @@ export function PointsVentePage() {
   const [villeF, setVilleF] = useState("");
   const [view, setView] = useState<ViewMode>("table");
   const [form, setForm] = useState(emptyForm);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoMsg, setGeoMsg] = useState<string | null>(null);
 
   const filters = useMemo(
     () => ({
@@ -168,6 +171,7 @@ export function PointsVentePage() {
   function openCreate() {
     setEditing(null);
     setForm(emptyForm);
+    setGeoMsg(null);
     setOpen(true);
   }
 
@@ -187,7 +191,42 @@ export function PointsVentePage() {
       lat: pv.position?.lat != null ? String(pv.position.lat) : "",
       actif: pv.actif,
     });
+    setGeoMsg(null);
     setOpen(true);
+  }
+
+  async function localiserAdresse(current = form) {
+    const adresse = current.adresse.trim();
+    if (!adresse) {
+      setGeoMsg("Saisissez une adresse postale pour localiser.");
+      return;
+    }
+    const ville = villes.find((v) => v.id === current.ville_id);
+    const del = ville ? dels.find((d) => d.id === ville.delegation_id) : undefined;
+    const gov = del ? gouv.find((g) => g.id === del.gouvernorat_id) : undefined;
+    setGeoBusy(true);
+    setGeoMsg(null);
+    try {
+      const hit = await geocodeAdresseTunisie({
+        adresse,
+        ville: ville?.nom,
+        gouvernorat: gov?.nom,
+      });
+      if (!hit) {
+        setGeoMsg("Aucune coordonnée trouvée pour cette adresse.");
+        return;
+      }
+      setForm((f) => ({
+        ...f,
+        lon: hit.lon.toFixed(6),
+        lat: hit.lat.toFixed(6),
+      }));
+      setGeoMsg(`Position trouvée : ${hit.label}`);
+    } catch (err) {
+      setGeoMsg(err instanceof Error ? err.message : "Géocodage impossible");
+    } finally {
+      setGeoBusy(false);
+    }
   }
 
   async function onSubmit(e: FormEvent) {
@@ -195,6 +234,27 @@ export function PointsVentePage() {
     setBusy(true);
     setError(null);
     try {
+      let lon = form.lon;
+      let lat = form.lat;
+      if (form.adresse.trim() && (!lon || !lat)) {
+        const ville = villes.find((v) => v.id === form.ville_id);
+        const del = ville ? dels.find((d) => d.id === ville.delegation_id) : undefined;
+        const gov = del ? gouv.find((g) => g.id === del.gouvernorat_id) : undefined;
+        try {
+          const hit = await geocodeAdresseTunisie({
+            adresse: form.adresse,
+            ville: ville?.nom,
+            gouvernorat: gov?.nom,
+          });
+          if (hit) {
+            lon = hit.lon.toFixed(6);
+            lat = hit.lat.toFixed(6);
+            setForm((f) => ({ ...f, lon, lat }));
+          }
+        } catch {
+          /* lon/lat restent manuels */
+        }
+      }
       if (editing) {
         const body: Record<string, unknown> = {
           nom: form.nom,
@@ -205,8 +265,8 @@ export function PointsVentePage() {
           actif: form.actif,
           version: editing.version,
         };
-        if (form.lon && form.lat) {
-          body.position = { lon: Number(form.lon), lat: Number(form.lat) };
+        if (lon && lat) {
+          body.position = { lon: Number(lon), lat: Number(lat) };
         }
         await patchPointVente(token, editing.id, body);
       } else {
@@ -221,8 +281,8 @@ export function PointsVentePage() {
           contrat_numero: form.contrat_numero || null,
           contrat_date: form.contrat_date || null,
         };
-        if (form.lon && form.lat) {
-          body.position = { lon: Number(form.lon), lat: Number(form.lat) };
+        if (lon && lat) {
+          body.position = { lon: Number(lon), lat: Number(lat) };
         }
         await createPointVente(token, body);
       }
@@ -537,9 +597,28 @@ export function PointsVentePage() {
               Adresse
               <input
                 value={form.adresse}
-                onChange={(e) => setForm({ ...form, adresse: e.target.value })}
+                onChange={(e) => {
+                  setGeoMsg(null);
+                  setForm({ ...form, adresse: e.target.value });
+                }}
+                onBlur={() => {
+                  if (form.adresse.trim() && (!form.lon || !form.lat)) {
+                    void localiserAdresse();
+                  }
+                }}
               />
             </label>
+            <div className="row-actions" style={{ marginTop: "0.35rem" }}>
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={geoBusy || !form.adresse.trim()}
+                onClick={() => void localiserAdresse()}
+              >
+                {geoBusy ? "Localisation…" : "Localiser depuis l’adresse"}
+              </button>
+            </div>
+            {geoMsg && <p className="muted">{geoMsg}</p>}
             <label>
               Téléphone
               <input

@@ -4,16 +4,19 @@ import {
   Gouvernorat,
   HistoriqueReparation,
   ModeleRefrigerateur,
+  PointVente,
   Refrigerateur,
   RevendeurGros,
   Ville,
   Zone,
+  createAffectation,
   createRefrigerateur,
   deleteRefrigerateur,
   fetchDelegations,
   fetchGouvernorats,
   fetchHistoriqueFrigo,
   fetchModeles,
+  fetchPointsVente,
   fetchRefrigerateurs,
   fetchRevendeursGros,
   fetchVilles,
@@ -37,11 +40,12 @@ function etatLabel(etat: string): string {
 const ETATS = ["FONCTIONNEL", "EN_MAINTENANCE", "EN_PANNE", "HORS_SERVICE"];
 
 export function FrigosPage() {
-  const { token, canWriteParc, estGros } = useSession();
+  const { token, canWriteParc, estGros, estSociete } = useSession();
   const [rows, setRows] = useState<Refrigerateur[]>([]);
   const [modeles, setModeles] = useState<ModeleRefrigerateur[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [gros, setGros] = useState<RevendeurGros[]>([]);
+  const [pdvs, setPdvs] = useState<PointVente[]>([]);
   const [gouv, setGouv] = useState<Gouvernorat[]>([]);
   const [dels, setDels] = useState<Delegation[]>([]);
   const [villes, setVilles] = useState<Ville[]>([]);
@@ -60,12 +64,16 @@ export function FrigosPage() {
   const [delF, setDelF] = useState("");
   const [villeF, setVilleF] = useState("");
   const [affecteF, setAffecteF] = useState("");
+  const [pdvsFiltreGros, setPdvsFiltreGros] = useState<PointVente[] | null>(null);
+  const today = () => new Date().toISOString().slice(0, 10);
   const [form, setForm] = useState({
     numero_serie: "",
     modele_id: "",
     date_acquisition: "",
     etat: "FONCTIONNEL",
     revendeur_gros_id: "",
+    point_vente_id: "",
+    date_affectation: today(),
   });
 
   async function reload() {
@@ -78,7 +86,7 @@ export function FrigosPage() {
       modele_id: modeleF || undefined,
       etat: etatF || undefined,
     };
-    const [r, m, z, g, gv, d, v] = await Promise.all([
+    const [r, m, z, g, gv, d, v, p] = await Promise.all([
       fetchRefrigerateurs(token, filters),
       fetchModeles(token),
       fetchZones(token).catch(() => [] as Zone[]),
@@ -86,6 +94,7 @@ export function FrigosPage() {
       fetchGouvernorats(token).catch(() => [] as Gouvernorat[]),
       fetchDelegations(token).catch(() => [] as Delegation[]),
       fetchVilles(token).catch(() => [] as Ville[]),
+      fetchPointsVente(token).catch(() => [] as PointVente[]),
     ]);
     setRows(r);
     setModeles(m);
@@ -94,6 +103,7 @@ export function FrigosPage() {
     setGouv(gv);
     setDels(d);
     setVilles(v);
+    setPdvs(p.filter((x) => x.actif !== false));
   }
 
   useEffect(() => {
@@ -151,6 +161,29 @@ export function FrigosPage() {
     [villes, dels, gouvF, delF, zoneF, villeF]
   );
 
+  useEffect(() => {
+    if (!open || editing || estGros || !form.revendeur_gros_id) {
+      setPdvsFiltreGros(null);
+      return;
+    }
+    let cancelled = false;
+    fetchPointsVente(token, { revendeur_gros_id: form.revendeur_gros_id })
+      .then((list) => {
+        if (!cancelled) setPdvsFiltreGros(list.filter((x) => x.actif !== false));
+      })
+      .catch(() => {
+        if (!cancelled) setPdvsFiltreGros([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, editing, estGros, form.revendeur_gros_id, token]);
+
+  const pdvOptions = useMemo(() => {
+    if (!estGros && form.revendeur_gros_id && pdvsFiltreGros) return pdvsFiltreGros;
+    return pdvs;
+  }, [estGros, form.revendeur_gros_id, pdvsFiltreGros, pdvs]);
+
   function openCreate() {
     setEditing(null);
     setForm({
@@ -159,6 +192,8 @@ export function FrigosPage() {
       date_acquisition: "",
       etat: "FONCTIONNEL",
       revendeur_gros_id: "",
+      point_vente_id: "",
+      date_affectation: today(),
     });
     setOpen(true);
   }
@@ -171,6 +206,8 @@ export function FrigosPage() {
       date_acquisition: r.date_acquisition ?? "",
       etat: r.etat,
       revendeur_gros_id: r.revendeur_gros_id ?? "",
+      point_vente_id: "",
+      date_affectation: today(),
     });
     setOpen(true);
   }
@@ -188,6 +225,16 @@ export function FrigosPage() {
           version: editing.version,
         });
       } else {
+        if (!form.point_vente_id) {
+          setError("Sélectionnez le point de vente d’affectation");
+          setBusy(false);
+          return;
+        }
+        if (!form.date_affectation) {
+          setError("Indiquez la date d’affectation");
+          setBusy(false);
+          return;
+        }
         const body: Record<string, unknown> = {
           numero_serie: form.numero_serie,
           modele_id: form.modele_id,
@@ -202,7 +249,12 @@ export function FrigosPage() {
           }
           body.revendeur_gros_id = form.revendeur_gros_id;
         }
-        await createRefrigerateur(token, body);
+        const created = await createRefrigerateur(token, body);
+        await createAffectation(token, {
+          refrigerateur_id: created.id,
+          point_vente_id: form.point_vente_id,
+          date_debut: form.date_affectation,
+        });
       }
       setOpen(false);
       setEditing(null);
@@ -245,7 +297,8 @@ export function FrigosPage() {
           <p className="eyebrow">Parc</p>
           <h2>Conservateurs</h2>
           <p className="lede">
-            Création sans affectation → affectation société → confirmation/livraison gros.
+            Création avec affectation PdV intégrée
+            {estSociete ? " (proposition à confirmer par le gros)" : ""}.
           </p>
         </div>
         {canWriteParc && (
@@ -532,7 +585,13 @@ export function FrigosPage() {
                 <SearchableSelect
                   required
                   value={form.revendeur_gros_id}
-                  onChange={(v) => setForm({ ...form, revendeur_gros_id: v })}
+                  onChange={(v) =>
+                    setForm({
+                      ...form,
+                      revendeur_gros_id: v,
+                      point_vente_id: "",
+                    })
+                  }
                   allowEmpty
                   emptyLabel="Choisir…"
                   options={gros.map((g) => ({
@@ -581,9 +640,43 @@ export function FrigosPage() {
               />
             </label>
             {!editing && (
-              <p className="muted">
-                Le conservateur est créé non affecté. Créez ensuite une affectation PdV.
-              </p>
+              <>
+                <p className="muted" style={{ marginTop: "0.75rem" }}>
+                  Affectation à la création
+                  {estSociete
+                    ? " — proposition envoyée au gros pour confirmation."
+                    : " — confirmée et exécutée immédiatement."}
+                </p>
+                <label>
+                  Date d’affectation
+                  <input
+                    type="date"
+                    required
+                    value={form.date_affectation}
+                    onChange={(e) =>
+                      setForm({ ...form, date_affectation: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Point de vente
+                  <SearchableSelect
+                    required
+                    value={form.point_vente_id}
+                    onChange={(v) => setForm({ ...form, point_vente_id: v })}
+                    allowEmpty
+                    emptyLabel={
+                      !estGros && !form.revendeur_gros_id
+                        ? "Choisir d’abord le revendeur gros…"
+                        : "Choisir…"
+                    }
+                    options={pdvOptions.map((p) => ({
+                      value: p.id,
+                      label: `${p.nom} — ${p.code}`,
+                    }))}
+                  />
+                </label>
+              </>
             )}
             <footer className="drawer-foot">
               <button type="submit" className="btn-primary" disabled={busy}>
