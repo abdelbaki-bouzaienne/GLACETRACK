@@ -210,6 +210,103 @@ class SyncEngine {
     );
   }
 
+  Future<String> queuePointVenteCreate({
+    required String code,
+    required String nom,
+    required String typePointVente,
+    required String villeId,
+    required String clientId,
+    String? adresse,
+    String? telephone,
+    double? lon,
+    double? lat,
+    String? villeLabel,
+    String? clientLabel,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final payload = <String, dynamic>{
+      'id': id,
+      'code': code,
+      'nom': nom,
+      'type_point_vente': typePointVente,
+      'ville_id': villeId,
+      'revendeur_detaille_id': clientId,
+      if (adresse != null) 'adresse': adresse,
+      if (telephone != null) 'telephone': telephone,
+      if (lon != null) 'lon': lon,
+      if (lat != null) 'lat': lat,
+      'client_cree_le': now.toIso8601String(),
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'point_vente.create',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    await store.upsertPointVente({
+      'id': id,
+      'code': code,
+      'nom': nom,
+      'type_point_vente': typePointVente,
+      'ville_id': villeId,
+      'ville_nom': villeLabel,
+      'revendeur_detaille_id': clientId,
+      'revendeur_detaille_nom': clientLabel,
+      'adresse': adresse,
+      'telephone': telephone,
+      if (lon != null) 'lon': lon,
+      if (lat != null) 'lat': lat,
+      'actif': true,
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+      'nb_frigos': 0,
+    });
+    return id;
+  }
+
+  Future<void> queuePointVenteUpdate({
+    required String id,
+    required int version,
+    String? nom,
+    String? adresse,
+    String? telephone,
+    bool? actif,
+    double? lon,
+    double? lat,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final payload = <String, dynamic>{
+      'id': id,
+      'version': version,
+      if (nom != null) 'nom': nom,
+      if (adresse != null) 'adresse': adresse,
+      if (telephone != null) 'telephone': telephone,
+      if (actif != null) 'actif': actif,
+      if (lon != null) 'lon': lon,
+      if (lat != null) 'lat': lat,
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'point_vente.update',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    final local = await store.listPointsVente();
+    Map<String, dynamic>? row;
+    for (final r in local) {
+      if (r['id']?.toString() == id) {
+        row = Map<String, dynamic>.from(r);
+        break;
+      }
+    }
+    if (row != null) {
+      row.addAll(payload);
+      row['updated_at'] = now.toIso8601String();
+      await store.upsertPointVente(row);
+    }
+  }
+
   Future<String> queueReclamation({
     required String affectationId,
     required String description,

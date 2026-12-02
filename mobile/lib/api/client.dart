@@ -344,26 +344,28 @@ class ApiClient {
     String path, [
     Map<String, dynamic>? body,
   ]) async {
-    final uri = Uri.parse('$baseUrl$path');
-    final encoded = body == null ? null : jsonEncode(body);
-    final http.Response r;
-    switch (method) {
-      case 'POST':
-        r = await http.post(uri, headers: _headers, body: encoded);
-      case 'PATCH':
-        r = await http.patch(uri, headers: _headers, body: encoded);
-      case 'DELETE':
-        r = await http.delete(uri, headers: _headers);
-      default:
-        throw Exception('Méthode $method non gérée');
-    }
-    if (r.statusCode >= 400) {
-      throw Exception(_apiMessage(r));
-    }
-    if (r.body.isEmpty) return {};
-    final data = jsonDecode(r.body);
-    if (data is Map) return Map<String, dynamic>.from(data);
-    return {};
+    return guardNetwork(() async {
+      final uri = Uri.parse('$baseUrl$path');
+      final encoded = body == null ? null : jsonEncode(body);
+      final http.Response r;
+      switch (method) {
+        case 'POST':
+          r = await http.post(uri, headers: _headers, body: encoded);
+        case 'PATCH':
+          r = await http.patch(uri, headers: _headers, body: encoded);
+        case 'DELETE':
+          r = await http.delete(uri, headers: _headers);
+        default:
+          throw Exception('Méthode $method non gérée');
+      }
+      if (r.statusCode >= 400) {
+        throw Exception(_apiMessage(r));
+      }
+      if (r.body.isEmpty) return {};
+      final data = jsonDecode(r.body);
+      if (data is Map) return Map<String, dynamic>.from(data);
+      return {};
+    });
   }
 
   String _apiMessage(http.Response r) {

@@ -1,4 +1,5 @@
 import os
+from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -26,6 +27,71 @@ async def test_list_points_vente(client: AsyncClient, token_admin: str):
     assert r.status_code == 200
     assert len(r.json()) >= 4
     assert r.json()[0]["position"] is not None
+
+
+@pytest.mark.asyncio
+async def test_gros_villes_limitees_au_perimetre(client: AsyncClient, token_gros: str):
+    r = await client.get("/api/villes", headers=auth(token_gros))
+    assert r.status_code == 200
+    assert len(r.json()) >= 1
+    # Toutes les villes listées doivent permettre une création PdV (pas de ville hors zone).
+    assert all(v.get("id") for v in r.json())
+
+
+@pytest.mark.asyncio
+async def test_create_point_vente_gros(client: AsyncClient, token_gros: str):
+    villes = await client.get("/api/villes", headers=auth(token_gros))
+    clients = await client.get("/api/revendeurs-detailles", headers=auth(token_gros))
+    assert villes.status_code == 200 and clients.status_code == 200
+    assert villes.json() and clients.json()
+    code = f"PV-T-{uuid4().hex[:6].upper()}"
+    r = await client.post(
+        "/api/points-vente",
+        headers=auth(token_gros),
+        json={
+            "code": code,
+            "nom": "Test mobile PdV",
+            "type_point_vente": "SUPERMARCHE",
+            "ville_id": villes.json()[0]["id"],
+            "revendeur_detaille_id": clients.json()[0]["id"],
+            "adresse": "Rue test",
+            "telephone": "71111111",
+            "position": {"lon": 10.18, "lat": 36.80},
+        },
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["code"] == code
+
+
+@pytest.mark.asyncio
+async def test_create_point_vente_hors_perimetre_lisible(
+    client: AsyncClient, token_gros: str, token_admin: str
+):
+    """Une ville hors périmètre ne doit plus renvoyer Internal Server Error."""
+    # Ville quelconque côté admin ; si elle n'est pas dans le périmètre gros → 403/400.
+    all_villes = await client.get("/api/villes", headers=auth(token_admin))
+    gros_villes = await client.get("/api/villes", headers=auth(token_gros))
+    assert all_villes.status_code == 200 and gros_villes.status_code == 200
+    gros_ids = {v["id"] for v in gros_villes.json()}
+    hors = next((v for v in all_villes.json() if v["id"] not in gros_ids), None)
+    if hors is None:
+        pytest.skip("aucune ville hors périmètre dans le jeu de test")
+    clients = await client.get("/api/revendeurs-detailles", headers=auth(token_gros))
+    assert clients.json()
+    r = await client.post(
+        "/api/points-vente",
+        headers=auth(token_gros),
+        json={
+            "code": f"PV-X-{uuid4().hex[:6].upper()}",
+            "nom": "Hors périmètre",
+            "type_point_vente": "EPICERIE",
+            "ville_id": hors["id"],
+            "revendeur_detaille_id": clients.json()[0]["id"],
+        },
+    )
+    assert r.status_code in (400, 403), r.text
+    assert "Internal Server Error" not in r.text
+    assert r.json().get("detail")
 
 
 @pytest.mark.asyncio

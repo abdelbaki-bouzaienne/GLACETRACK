@@ -273,6 +273,55 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
         )
         return {"id": str(rid)}
 
+    if typ == "point_vente.create":
+        pid = UUID(payload.get("id") or str(uuid4()))
+        lon = payload.get("lon")
+        lat = payload.get("lat")
+        if lon is not None and lat is not None:
+            await conn.execute(
+                """
+                INSERT INTO point_vente
+                  (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
+                   telephone, email, superficie, geom)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+                        ST_SetSRID(ST_MakePoint($11,$12),4326)::geography)
+                ON CONFLICT (id) DO NOTHING
+                """,
+                pid,
+                payload["code"],
+                payload["nom"],
+                payload.get("type_point_vente", "EPICERIE"),
+                payload.get("adresse"),
+                UUID(payload["ville_id"]),
+                UUID(payload["revendeur_detaille_id"]),
+                payload.get("telephone"),
+                payload.get("email"),
+                payload.get("superficie"),
+                float(lon),
+                float(lat),
+            )
+        else:
+            await conn.execute(
+                """
+                INSERT INTO point_vente
+                  (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
+                   telephone, email, superficie)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+                ON CONFLICT (id) DO NOTHING
+                """,
+                pid,
+                payload["code"],
+                payload["nom"],
+                payload.get("type_point_vente", "EPICERIE"),
+                payload.get("adresse"),
+                UUID(payload["ville_id"]),
+                UUID(payload["revendeur_detaille_id"]),
+                payload.get("telephone"),
+                payload.get("email"),
+                payload.get("superficie"),
+            )
+        return {"id": str(pid)}
+
     if typ == "point_vente.update":
         pid = UUID(payload["id"])
         version = int(payload["version"])
@@ -283,17 +332,43 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
             raise ValueError("Point de vente introuvable")
         if cur != version:
             raise ConflictError("Conflit de version point_vente")
-        await conn.execute(
-            """
-            UPDATE point_vente SET nom = COALESCE($2, nom), adresse = COALESCE($3, adresse),
-                                   telephone = COALESCE($4, telephone)
-            WHERE id = $1
-            """,
-            pid,
-            payload.get("nom"),
-            payload.get("adresse"),
-            payload.get("telephone"),
-        )
+        lon = payload.get("lon")
+        lat = payload.get("lat")
+        if lon is not None and lat is not None:
+            await conn.execute(
+                """
+                UPDATE point_vente SET
+                  nom = COALESCE($2, nom),
+                  adresse = COALESCE($3, adresse),
+                  telephone = COALESCE($4, telephone),
+                  actif = COALESCE($5, actif),
+                  geom = ST_SetSRID(ST_MakePoint($6,$7),4326)::geography
+                WHERE id = $1
+                """,
+                pid,
+                payload.get("nom"),
+                payload.get("adresse"),
+                payload.get("telephone"),
+                payload.get("actif"),
+                float(lon),
+                float(lat),
+            )
+        else:
+            await conn.execute(
+                """
+                UPDATE point_vente SET
+                  nom = COALESCE($2, nom),
+                  adresse = COALESCE($3, adresse),
+                  telephone = COALESCE($4, telephone),
+                  actif = COALESCE($5, actif)
+                WHERE id = $1
+                """,
+                pid,
+                payload.get("nom"),
+                payload.get("adresse"),
+                payload.get("telephone"),
+                payload.get("actif"),
+            )
         return {"id": str(pid)}
 
     if typ == "notification.lue":

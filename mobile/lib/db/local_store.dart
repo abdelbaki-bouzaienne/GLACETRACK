@@ -574,6 +574,43 @@ class LocalStore {
     return rowsWithPayload(await d.query('modeles_audit', orderBy: 'code'));
   }
 
+  /// Villes déduites du cache PdV (hors ligne — référentiel non synchronisé).
+  Future<List<Map<String, dynamic>>> listVillesLocal() async {
+    final pdvs = await listPointsVente();
+    final byId = <String, Map<String, dynamic>>{};
+    for (final pv in pdvs) {
+      final id = pv['ville_id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      byId.putIfAbsent(id, () {
+        final nom = pv['ville_nom']?.toString() ?? id;
+        final code = pv['ville_code']?.toString() ?? '';
+        return {
+          'id': id,
+          'nom': nom,
+          'code': code.isEmpty ? nom : code,
+        };
+      });
+    }
+    return byId.values.toList()
+      ..sort((a, b) => '${a['nom']}'.compareTo('${b['nom']}'));
+  }
+
+  /// Clients détaillants déduits de l’arbre / PdV locaux.
+  Future<List<Map<String, dynamic>>> listClientsLocal() async {
+    final tree = await listClientsArbreLocal();
+    return [
+      for (final c in tree)
+        {
+          'id': c['id'],
+          'code': c['code'],
+          'raison_sociale': c['raison_sociale'],
+          'telephone': c['telephone'],
+          'nb_pdv': c['nb_pdv'],
+          'nb_frigos': c['nb_frigos'],
+        },
+    ];
+  }
+
   /// Approximation hors ligne depuis les PdV synchronisés.
   Future<List<Map<String, dynamic>>> listRevendeursGrosLocal() async {
     final pdvs = await listPointsVente();

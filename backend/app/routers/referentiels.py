@@ -4,6 +4,7 @@ from datetime import date
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ..db import acquire_with_context, pool_for_profil
@@ -412,36 +413,46 @@ async def list_villes(
     delegation_id: UUID | None = None,
     gouvernorat_id: UUID | None = None,
 ):
+    """Liste des villes. Pour un revendeur gros : uniquement son périmètre
+    (`gros_courant`), sinon la création de PdV est refusée par la RLS.
+    """
+    perimetre_gros = (
+        " AND gros_courant(v.id) = app_gros_id()" if user.est_gros else ""
+    )
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
         if delegation_id:
             rows = await conn.fetch(
-                """
+                f"""
                 SELECT v.id, v.code, v.nom, v.delegation_id,
                        zone_de_ville(v.id) AS zone_id
-                FROM ville v WHERE v.delegation_id = $1 ORDER BY v.code
+                FROM ville v
+                WHERE v.delegation_id = $1{perimetre_gros}
+                ORDER BY v.code
                 """,
                 delegation_id,
             )
         elif gouvernorat_id:
             rows = await conn.fetch(
-                """
+                f"""
                 SELECT v.id, v.code, v.nom, v.delegation_id,
                        zone_de_ville(v.id) AS zone_id
                 FROM ville v
                 JOIN delegation d ON d.id = v.delegation_id
-                WHERE d.gouvernorat_id = $1
+                WHERE d.gouvernorat_id = $1{perimetre_gros}
                 ORDER BY v.code
                 """,
                 gouvernorat_id,
             )
         else:
             rows = await conn.fetch(
-                """
+                f"""
                 SELECT v.id, v.code, v.nom, v.delegation_id,
                        zone_de_ville(v.id) AS zone_id
-                FROM ville v ORDER BY v.code
+                FROM ville v
+                WHERE TRUE{perimetre_gros}
+                ORDER BY v.code
                 """
             )
     return [VilleOut(**dict(r)) for r in rows]
@@ -1308,6 +1319,31 @@ async def get_point_vente(
     return _pv_row(row)
 
 
+def _pv_write_error(exc: BaseException) -> HTTPException:
+    """Traduit les erreurs Postgres/RLS en réponses API lisibles (évite HTTP 500)."""
+    msg = str(exc)
+    low = msg.lower()
+    if isinstance(exc, asyncpg.UniqueViolationError) or "unique" in low:
+        return HTTPException(400, "Ce code de point de vente existe déjà")
+    if isinstance(exc, asyncpg.ForeignKeyViolationError) or "foreign key" in low:
+        return HTTPException(
+            400, "Ville ou client invalide — choisissez des valeurs de votre réseau"
+        )
+    if isinstance(exc, asyncpg.CheckViolationError) or "check constraint" in low:
+        return HTTPException(400, "Type de point de vente ou données invalides")
+    if (
+        isinstance(exc, asyncpg.InsufficientPrivilegeError)
+        or "row-level security" in low
+        or "42501" in low
+    ):
+        return HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Création refusée : la ville n’est pas dans votre périmètre "
+            "ou le client n’appartient pas à votre réseau.",
+        )
+    return HTTPException(400, f"Création impossible : {exc}")
+
+
 @router.post("/points-vente", response_model=PointVenteOut, status_code=201)
 async def create_point_vente(
     body: PointVenteCreate,
@@ -1317,48 +1353,59 @@ async def create_point_vente(
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        if body.position:
-            await conn.execute(
-                """
-                INSERT INTO point_vente
-                  (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
-                   telephone, email, superficie, geom)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                        ST_SetSRID(ST_MakePoint($11,$12),4326)::geography)
-                """,
-                pv_id,
-                body.code,
-                body.nom,
-                body.type_point_vente,
-                body.adresse,
-                body.ville_id,
-                body.revendeur_detaille_id,
-                body.telephone,
-                body.email,
-                body.superficie,
-                body.position.lon,
-                body.position.lat,
-            )
-        else:
-            await conn.execute(
-                """
-                INSERT INTO point_vente
-                  (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
-                   telephone, email, superficie)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-                """,
-                pv_id,
-                body.code,
-                body.nom,
-                body.type_point_vente,
-                body.adresse,
-                body.ville_id,
-                body.revendeur_detaille_id,
-                body.telephone,
-                body.email,
-                body.superficie,
-            )
-        row = await conn.fetchrow(PV_SELECT + " WHERE id = $1", pv_id)
+        try:
+            if body.position:
+                await conn.execute(
+                    """
+                    INSERT INTO point_vente
+                      (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
+                       telephone, email, superficie, geom)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+                            ST_SetSRID(ST_MakePoint($11,$12),4326)::geography)
+                    """,
+                    pv_id,
+                    body.code,
+                    body.nom,
+                    body.type_point_vente,
+                    body.adresse,
+                    body.ville_id,
+                    body.revendeur_detaille_id,
+                    body.telephone,
+                    body.email,
+                    body.superficie,
+                    body.position.lon,
+                    body.position.lat,
+                )
+            else:
+                await conn.execute(
+                    """
+                    INSERT INTO point_vente
+                      (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
+                       telephone, email, superficie)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+                    """,
+                    pv_id,
+                    body.code,
+                    body.nom,
+                    body.type_point_vente,
+                    body.adresse,
+                    body.ville_id,
+                    body.revendeur_detaille_id,
+                    body.telephone,
+                    body.email,
+                    body.superficie,
+                )
+        except asyncpg.PostgresError as exc:
+            raise _pv_write_error(exc) from exc
+        row = await conn.fetchrow(
+            PV_SELECT_ENRICHED + " WHERE pv.id = $1", pv_id
+        )
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Création refusée : la ville n’est pas dans votre périmètre "
+            "ou le client n’appartient pas à votre réseau.",
+        )
     return _pv_row(row)
 
 
@@ -1401,10 +1448,18 @@ async def update_point_vente(
             n += 2
         if not fields:
             raise HTTPException(400, "Aucune modification")
-        await conn.execute(
-            f"UPDATE point_vente SET {', '.join(fields)} WHERE id = $1", *args
+        try:
+            await conn.execute(
+                f"UPDATE point_vente SET {', '.join(fields)} WHERE id = $1",
+                *args,
+            )
+        except asyncpg.PostgresError as exc:
+            raise _pv_write_error(exc) from exc
+        row = await conn.fetchrow(
+            PV_SELECT_ENRICHED + " WHERE pv.id = $1", pv_id
         )
-        row = await conn.fetchrow(PV_SELECT + " WHERE id = $1", pv_id)
+    if row is None:
+        raise HTTPException(404, "Point de vente introuvable")
     return _pv_row(row)
 
 

@@ -3,6 +3,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../api/client.dart';
 import '../gestion/fields.dart';
+import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/existing_photos.dart';
 
@@ -66,8 +67,14 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
 
   Future<void> _loadRefs() async {
     try {
-      final villes = await widget.api.listVilles();
-      final clients = await widget.api.listClients();
+      final villes = await remoteOrLocal(
+        remote: widget.api.listVilles,
+        local: widget.sync.store.listVillesLocal,
+      );
+      final clients = await remoteOrLocal(
+        remote: widget.api.listClients,
+        local: widget.sync.store.listClientsLocal,
+      );
       if (!mounted) return;
       setState(() {
         _villes = villes;
@@ -76,9 +83,19 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
             _labelOf(villes, _villeId, (v) => '${v['nom']} (${v['code']})');
         _clientLabel = _labelOf(
             clients, _clientId, (c) => c['raison_sociale']?.toString() ?? '');
+        if (villes.isEmpty || clients.isEmpty) {
+          _error =
+              'Hors ligne — synchronisez une fois pour charger villes et clients.';
+        }
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) {
+        setState(() {
+          _error = isOfflineError(e)
+              ? 'Hors ligne — synchronisez une fois pour charger villes et clients.'
+              : '$e';
+        });
+      }
     }
   }
 
@@ -164,23 +181,58 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
           'version': versionOf(widget.existing!),
         };
         if (position != null) body['position'] = position;
-        await widget.api
-            .patchPointVente(widget.existing!['id'].toString(), body);
+        try {
+          await widget.api
+              .patchPointVente(widget.existing!['id'].toString(), body);
+        } catch (e) {
+          if (!isOfflineError(e)) rethrow;
+          await widget.sync.queuePointVenteUpdate(
+            id: widget.existing!['id'].toString(),
+            version: versionOf(widget.existing!),
+            nom: _nom.text.trim(),
+            adresse: blankToNull(_adresse.text),
+            telephone: blankToNull(_telephone.text),
+            actif: _actif,
+            lon: position?['lon'] as double?,
+            lat: position?['lat'] as double?,
+          );
+        }
       } else {
-        await widget.api.createPointVente({
-          'code': _code.text.trim(),
-          'nom': _nom.text.trim(),
-          'type_point_vente': _type,
-          'ville_id': _villeId,
-          'revendeur_detaille_id': _clientId,
-          'adresse': blankToNull(_adresse.text),
-          'telephone': blankToNull(_telephone.text),
-          if (position != null) 'position': position,
-        });
+        try {
+          await widget.api.createPointVente({
+            'code': _code.text.trim(),
+            'nom': _nom.text.trim(),
+            'type_point_vente': _type,
+            'ville_id': _villeId,
+            'revendeur_detaille_id': _clientId,
+            'adresse': blankToNull(_adresse.text),
+            'telephone': blankToNull(_telephone.text),
+            if (position != null) 'position': position,
+          });
+        } catch (e) {
+          if (!isOfflineError(e)) rethrow;
+          await widget.sync.queuePointVenteCreate(
+            code: _code.text.trim(),
+            nom: _nom.text.trim(),
+            typePointVente: _type,
+            villeId: _villeId!,
+            clientId: _clientId!,
+            adresse: blankToNull(_adresse.text),
+            telephone: blankToNull(_telephone.text),
+            lon: position?['lon'] as double?,
+            lat: position?['lat'] as double?,
+            villeLabel: _villeLabel,
+            clientLabel: _clientLabel,
+          );
+        }
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() {
+        _error = isOfflineError(e)
+            ? 'Hors ligne — enregistrement local impossible'
+            : '$e'.replaceFirst(RegExp(r'^Exception:\s*'), '');
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
