@@ -3,10 +3,12 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID, uuid4
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from ..db import acquire_with_context, pool_for_profil
 from ..deps import CurrentUser, get_current_user, require_gros_or_societe
+from ..write_errors import http_from_postgres
 from ..schemas import (
     ActionCorrectiveCreate,
     ActionCorrectiveOut,
@@ -117,8 +119,15 @@ async def create_audit(
                 body.auditeur_id,
                 body.date_planifiee,
             )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Planification d’audit") from exc
         except Exception as exc:
             raise HTTPException(400, f"Planification impossible : {exc}") from exc
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Planification refusée : hors de votre périmètre réseau",
+        )
     return _audit_row(row)
 
 

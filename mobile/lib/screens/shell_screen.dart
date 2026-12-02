@@ -279,7 +279,10 @@ class _ShellScreenState extends State<ShellScreen> {
           ? () async {
               await Navigator.of(context).push<bool>(
                 MaterialPageRoute(
-                  builder: (_) => ClientFormScreen(api: widget.api),
+                  builder: (_) => ClientFormScreen(
+                    api: widget.api,
+                    sync: widget.sync,
+                  ),
                 ),
               );
             }
@@ -289,7 +292,11 @@ class _ShellScreenState extends State<ShellScreen> {
               await Navigator.of(context).push<bool>(
                 MaterialPageRoute(
                   builder: (_) =>
-                      ClientFormScreen(api: widget.api, existing: r),
+                      ClientFormScreen(
+                        api: widget.api,
+                        sync: widget.sync,
+                        existing: r,
+                      ),
                 ),
               );
             }
@@ -349,6 +356,7 @@ class _ShellScreenState extends State<ShellScreen> {
     return AffectationsScreen(
       api: widget.api,
       store: widget.store,
+      sync: widget.sync,
       user: u,
     );
   }
@@ -502,6 +510,7 @@ class _ShellScreenState extends State<ShellScreen> {
       return InterventionsGestionScreen(
         api: widget.api,
         store: widget.store,
+        sync: widget.sync,
       );
     }
     final uid = _user?.estTechnicien == true ? _user!.id : null;
@@ -548,6 +557,7 @@ class _ShellScreenState extends State<ShellScreen> {
       return AuditsGestionScreen(
         api: widget.api,
         store: widget.store,
+        sync: widget.sync,
       );
     }
     final uid = _user?.estAuditeur == true ? _user!.id : null;

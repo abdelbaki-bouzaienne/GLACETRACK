@@ -3,6 +3,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../api/client.dart';
 import '../gestion/fields.dart';
+import '../net/form_errors.dart';
 import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/existing_photos.dart';
@@ -91,9 +92,11 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = isOfflineError(e)
-              ? 'Hors ligne — synchronisez une fois pour charger villes et clients.'
-              : '$e';
+          _error = formErrorMessage(
+            e,
+            offlineHint:
+                'Hors ligne — synchronisez une fois pour charger villes et clients.',
+          );
         });
       }
     }
@@ -152,7 +155,10 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
         _error = null;
       });
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = formErrorMessage(
+            e,
+            offlineHint: 'Localisation indisponible hors ligne ou sans GPS.',
+          ));
     }
   }
 
@@ -228,11 +234,7 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      setState(() {
-        _error = isOfflineError(e)
-            ? 'Hors ligne — enregistrement local impossible'
-            : '$e'.replaceFirst(RegExp(r'^Exception:\s*'), '');
-      });
+      setState(() => _error = formErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -247,7 +249,11 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
       await widget.api.deletePointVente(widget.existing!['id'].toString());
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = formErrorMessage(
+            e,
+            offlineHint:
+                'Hors ligne — désactivation impossible. Reconnectez-vous puis réessayez.',
+          ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

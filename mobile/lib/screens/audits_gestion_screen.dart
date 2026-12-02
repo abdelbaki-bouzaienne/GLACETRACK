@@ -3,17 +3,21 @@ import 'package:flutter/material.dart';
 import '../api/client.dart';
 import '../db/local_store.dart';
 import '../gestion/fields.dart';
+import '../net/form_errors.dart';
 import '../net/offline.dart';
+import '../sync/sync_engine.dart';
 
 class AuditsGestionScreen extends StatefulWidget {
   const AuditsGestionScreen({
     super.key,
     required this.api,
     required this.store,
+    required this.sync,
   });
 
   final ApiClient api;
   final LocalStore store;
+  final SyncEngine sync;
 
   @override
   State<AuditsGestionScreen> createState() => _AuditsGestionScreenState();
@@ -174,23 +178,31 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
       return;
     }
     try {
-      await widget.api.createAudit({
-        'reference': ref.text.trim(),
-        'modele_id': modeleId,
-        'point_vente_id': pdvId,
-        'auditeur_id': auditeurId,
-        'date_planifiee': date.text.trim(),
-      });
+      await onlineOrQueue(
+        online: () => widget.api.createAudit({
+          'reference': ref.text.trim(),
+          'modele_id': modeleId,
+          'point_vente_id': pdvId,
+          'auditeur_id': auditeurId,
+          'date_planifiee': date.text.trim(),
+        }),
+        queue: () async {
+          await widget.sync.queueAuditCreate(
+            reference: ref.text.trim(),
+            modeleId: modeleId!,
+            pointVenteId: pdvId!,
+            auditeurId: auditeurId!,
+            datePlanifiee: date.text.trim(),
+          );
+          return {};
+        },
+      );
       _reload();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-            isOfflineError(e)
-                ? 'Hors ligne — planification impossible pour le moment'
-                : '$e',
-          ),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(formErrorMessage(e))),
+        );
       }
     }
     ref.dispose();
@@ -276,7 +288,7 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
                               } catch (e) {
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('$e')));
+                                      SnackBar(content: Text(formErrorMessage(e))));
                                 }
                               }
                             },

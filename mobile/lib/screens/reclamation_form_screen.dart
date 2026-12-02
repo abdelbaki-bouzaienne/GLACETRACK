@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../api/client.dart';
 import '../db/local_store.dart';
+import '../net/form_errors.dart';
+import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/existing_photos.dart';
 
@@ -80,40 +82,38 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
     }
     setState(() => _busy = true);
     try {
-      if (widget.api != null) {
-        final created = await widget.api!.createReclamation({
-          'reference': 'PAN-${DateTime.now().millisecondsSinceEpoch}',
-          'affectation_id': _affId,
-          'description': _desc.text.trim(),
-          'priorite': 'NORMALE',
-        });
-        setState(() {
-          _createdId = created['id'].toString();
-          _status = 'Panne enregistrée — ajoutez les photos';
-        });
-        return;
-      }
-      final id = await widget.sync.queueReclamation(
-        affectationId: _affId!,
-        description: _desc.text.trim(),
-      );
+      var queued = false;
+      final created = widget.api == null
+          ? <String, dynamic>{
+              'id': await widget.sync.queueReclamation(
+                affectationId: _affId!,
+                description: _desc.text.trim(),
+              ),
+            }
+          : await onlineOrQueue(
+              online: () => widget.api!.createReclamation({
+                'reference': 'PAN-${DateTime.now().millisecondsSinceEpoch}',
+                'affectation_id': _affId,
+                'description': _desc.text.trim(),
+                'priorite': 'NORMALE',
+              }),
+              queue: () async {
+                queued = true;
+                final id = await widget.sync.queueReclamation(
+                  affectationId: _affId!,
+                  description: _desc.text.trim(),
+                );
+                return {'id': id};
+              },
+            );
       setState(() {
-        _createdId = id;
-        _status = 'Réclamation en file — elle partira à la synchronisation';
+        _createdId = created['id'].toString();
+        _status = queued || widget.api == null
+            ? 'Hors ligne — panne en file. Ajoutez les photos.'
+            : 'Panne enregistrée — ajoutez les photos';
       });
     } catch (e) {
-      try {
-        final id = await widget.sync.queueReclamation(
-          affectationId: _affId!,
-          description: _desc.text.trim(),
-        );
-        setState(() {
-          _createdId = id;
-          _status = 'Hors ligne — panne en file. Ajoutez les photos.';
-        });
-      } catch (_) {
-        setState(() => _status = '$e');
-      }
+      setState(() => _status = formErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../api/client.dart';
 import '../gestion/fields.dart';
 import '../models/session_user.dart';
+import '../net/form_errors.dart';
+import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/existing_photos.dart';
 
@@ -70,14 +72,25 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
         final serie = full['numero_serie']?.toString() ?? '';
         if (serie.isNotEmpty) _serie.text = serie;
       } catch (e) {
-        loadError = '$e';
+        if (isOfflineError(e)) {
+          _loaded = widget.existing;
+        } else {
+          loadError = formErrorMessage(e);
+        }
       }
     }
     try {
-      final modeles = await widget.api.listModeles();
-      final gros = widget.user.estResponsableGros
-          ? <Map<String, dynamic>>[]
-          : await widget.api.listRevendeursGros();
+      final modeles = await remoteOrLocal(
+        remote: widget.api.listModeles,
+        local: widget.sync.store.listModelesLocal,
+      );
+      List<Map<String, dynamic>> gros = [];
+      if (!widget.user.estResponsableGros) {
+        gros = await remoteOrLocal(
+          remote: widget.api.listRevendeursGros,
+          local: widget.sync.store.listRevendeursGrosLocal,
+        );
+      }
       if (!mounted) return;
       setState(() {
         _modeles = modeles;
@@ -86,10 +99,13 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
             (m) => '${m['marque']} ${m['modele']} (${m['volume_litres']} L)');
         _grosLabel = _find(
             gros, _grosId, (g) => '${g['code']} — ${g['raison_sociale']}');
-        _error = loadError;
+        _error = loadError ??
+            (modeles.isEmpty
+                ? 'Hors ligne — synchronisez une fois pour charger les modèles.'
+                : null);
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = formErrorMessage(e));
     }
   }
 
@@ -132,24 +148,53 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
     try {
       final date = blankToNull(_date.text);
       if (_editing) {
-        await widget.api.patchRefrigerateur(widget.existing!['id'].toString(), {
-          'etat': _etat,
-          'modele_id': _modeleId,
-          if (date != null) 'date_acquisition': date,
-          'version': versionOf(_loaded ?? widget.existing!),
-        });
+        await onlineOrQueue(
+          online: () => widget.api.patchRefrigerateur(
+            widget.existing!['id'].toString(),
+            {
+              'etat': _etat,
+              'modele_id': _modeleId,
+              if (date != null) 'date_acquisition': date,
+              'version': versionOf(_loaded ?? widget.existing!),
+            },
+          ),
+          queue: () async {
+            await widget.sync.queueFrigoUpdate(
+              id: widget.existing!['id'].toString(),
+              version: versionOf(_loaded ?? widget.existing!),
+              etat: _etat,
+              modeleId: _modeleId,
+              dateAcquisition: date,
+            );
+            return {};
+          },
+        );
       } else {
-        await widget.api.createRefrigerateur({
-          'numero_serie': _serie.text.trim(),
-          'modele_id': _modeleId,
-          'etat': _etat,
-          if (date != null) 'date_acquisition': date,
-          if (!widget.user.estResponsableGros) 'revendeur_gros_id': _grosId,
-        });
+        await onlineOrQueue(
+          online: () => widget.api.createRefrigerateur({
+            'numero_serie': _serie.text.trim(),
+            'modele_id': _modeleId,
+            'etat': _etat,
+            if (date != null) 'date_acquisition': date,
+            if (!widget.user.estResponsableGros) 'revendeur_gros_id': _grosId,
+          }),
+          queue: () async {
+            await widget.sync.queueFrigoCreate(
+              numeroSerie: _serie.text.trim(),
+              modeleId: _modeleId!,
+              etat: _etat,
+              dateAcquisition: date,
+              revendeurGrosId: widget.user.estResponsableGros
+                  ? widget.user.revendeurGrosId
+                  : _grosId,
+            );
+            return {};
+          },
+        );
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = formErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -166,7 +211,11 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
       await widget.api.deleteRefrigerateur(widget.existing!['id'].toString());
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = formErrorMessage(
+            e,
+            offlineHint:
+                'Hors ligne — suppression impossible. Reconnectez-vous puis réessayez.',
+          ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

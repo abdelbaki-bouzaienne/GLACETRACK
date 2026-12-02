@@ -4,18 +4,22 @@ import '../api/client.dart';
 import '../db/local_store.dart';
 import '../gestion/fields.dart';
 import '../models/session_user.dart';
+import '../net/form_errors.dart';
 import '../net/offline.dart';
+import '../sync/sync_engine.dart';
 
 class AffectationsScreen extends StatefulWidget {
   const AffectationsScreen({
     super.key,
     required this.api,
     required this.store,
+    required this.sync,
     required this.user,
   });
 
   final ApiClient api;
   final LocalStore store;
+  final SyncEngine sync;
   final SessionUser user;
 
   @override
@@ -56,7 +60,9 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
       _reload();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(formErrorMessage(e))),
+      );
     }
   }
 
@@ -144,11 +150,23 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
     }
     final debut = date.text.trim();
     date.dispose();
-    await _act(() => widget.api.createAffectation({
+    await _act(() async {
+      await onlineOrQueue(
+        online: () => widget.api.createAffectation({
           'refrigerateur_id': frigoId,
           'point_vente_id': pdvId,
           'date_debut': debut,
-        }));
+        }),
+        queue: () async {
+          await widget.sync.queueAffectationCreate(
+            refrigerateurId: frigoId!,
+            pointVenteId: pdvId!,
+            dateDebut: debut,
+          );
+          return {};
+        },
+      );
+    });
   }
 
   String _name(

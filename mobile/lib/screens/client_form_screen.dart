@@ -2,12 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../api/client.dart';
 import '../gestion/fields.dart';
+import '../net/form_errors.dart';
+import '../sync/sync_engine.dart';
 import '../widgets/appeler.dart';
 
 class ClientFormScreen extends StatefulWidget {
-  const ClientFormScreen({super.key, required this.api, this.existing});
+  const ClientFormScreen({
+    super.key,
+    required this.api,
+    required this.sync,
+    this.existing,
+  });
 
   final ApiClient api;
+  final SyncEngine sync;
   final Map<String, dynamic>? existing;
 
   @override
@@ -65,27 +73,57 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     });
     try {
       if (_editing) {
-        await widget.api.patchClient(widget.existing!['id'].toString(), {
-          'raison_sociale': _raison.text.trim(),
-          'responsable': blankToNull(_responsable.text),
-          'adresse': blankToNull(_adresse.text),
-          'telephone': blankToNull(_telephone.text),
-          'email': blankToNull(_email.text),
-          'actif': _actif,
-        });
+        await onlineOrQueue(
+          online: () => widget.api.patchClient(
+            widget.existing!['id'].toString(),
+            {
+              'raison_sociale': _raison.text.trim(),
+              'responsable': blankToNull(_responsable.text),
+              'adresse': blankToNull(_adresse.text),
+              'telephone': blankToNull(_telephone.text),
+              'email': blankToNull(_email.text),
+              'actif': _actif,
+            },
+          ),
+          queue: () async {
+            await widget.sync.queueClientUpdate(
+              id: widget.existing!['id'].toString(),
+              raisonSociale: _raison.text.trim(),
+              responsable: blankToNull(_responsable.text),
+              adresse: blankToNull(_adresse.text),
+              telephone: blankToNull(_telephone.text),
+              email: blankToNull(_email.text),
+              actif: _actif,
+            );
+            return {};
+          },
+        );
       } else {
-        await widget.api.createClient({
-          'code': _code.text.trim(),
-          'raison_sociale': _raison.text.trim(),
-          'responsable': blankToNull(_responsable.text),
-          'adresse': blankToNull(_adresse.text),
-          'telephone': blankToNull(_telephone.text),
-          'email': blankToNull(_email.text),
-        });
+        await onlineOrQueue(
+          online: () => widget.api.createClient({
+            'code': _code.text.trim(),
+            'raison_sociale': _raison.text.trim(),
+            'responsable': blankToNull(_responsable.text),
+            'adresse': blankToNull(_adresse.text),
+            'telephone': blankToNull(_telephone.text),
+            'email': blankToNull(_email.text),
+          }),
+          queue: () async {
+            await widget.sync.queueClientCreate(
+              code: _code.text.trim(),
+              raisonSociale: _raison.text.trim(),
+              responsable: blankToNull(_responsable.text),
+              adresse: blankToNull(_adresse.text),
+              telephone: blankToNull(_telephone.text),
+              email: blankToNull(_email.text),
+            );
+            return {};
+          },
+        );
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = formErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -102,7 +140,11 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
       await widget.api.deleteClient(widget.existing!['id'].toString());
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = formErrorMessage(
+            e,
+            offlineHint:
+                'Hors ligne — désactivation impossible. Reconnectez-vous puis réessayez.',
+          ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/client.dart';
 import '../gestion/fields.dart';
 import '../models/session_user.dart';
+import '../net/form_errors.dart';
 import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/existing_photos.dart';
@@ -189,9 +190,15 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
 
   Future<void> _load() async {
     try {
-      final clients = await widget.api.listClients();
+      final clients = await remoteOrLocal(
+        remote: widget.api.listClients,
+        local: widget.sync.store.listClientsLocal,
+      );
       final gros = widget.user.canWriteSociete
-          ? await widget.api.listRevendeursGros()
+          ? await remoteOrLocal(
+              remote: widget.api.listRevendeursGros,
+              local: widget.sync.store.listRevendeursGrosLocal,
+            )
           : <Map<String, dynamic>>[];
       if (!mounted) return;
       setState(() {
@@ -199,7 +206,7 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
         _gros = gros;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = formErrorMessage(e));
     }
   }
 
@@ -243,11 +250,17 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
         } else {
           body['revendeur_detaille_id'] = _clientId;
         }
-        await widget.api.createContrat(body);
+        await onlineOrQueue(
+          online: () => widget.api.createContrat(body),
+          queue: () async {
+            await widget.sync.queueContratCreate(body);
+            return {};
+          },
+        );
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = formErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -277,7 +290,11 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
         );
       }
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = formErrorMessage(
+            e,
+            offlineHint:
+                'Hors ligne — signature impossible. Reconnectez-vous puis réessayez.',
+          ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -292,7 +309,11 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
       await widget.api.deleteContrat(widget.existing!['id'].toString());
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = formErrorMessage(
+            e,
+            offlineHint:
+                'Hors ligne — résiliation impossible. Reconnectez-vous puis réessayez.',
+          ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

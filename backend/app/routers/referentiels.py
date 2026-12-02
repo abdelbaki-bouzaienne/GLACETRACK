@@ -8,6 +8,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ..db import acquire_with_context, pool_for_profil
+from ..write_errors import http_from_postgres
 from ..deps import (
     CurrentUser,
     get_current_user,
@@ -1101,21 +1102,29 @@ async def create_revendeur_detaille(
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        row = await conn.fetchrow(
-            """
-            INSERT INTO revendeur_detaille
-              (code, raison_sociale, responsable, adresse, telephone, email, revendeur_gros_id)
-            VALUES ($1,$2,$3,$4,$5,$6,$7)
-            RETURNING id, code, raison_sociale, responsable, adresse, telephone, email, actif,
-                      revendeur_gros_id
-            """,
-            body.code,
-            body.raison_sociale,
-            body.responsable,
-            body.adresse,
-            body.telephone,
-            body.email,
-            gros_id,
+        try:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO revendeur_detaille
+                  (code, raison_sociale, responsable, adresse, telephone, email, revendeur_gros_id)
+                VALUES ($1,$2,$3,$4,$5,$6,$7)
+                RETURNING id, code, raison_sociale, responsable, adresse, telephone, email, actif,
+                          revendeur_gros_id
+                """,
+                body.code,
+                body.raison_sociale,
+                body.responsable,
+                body.adresse,
+                body.telephone,
+                body.email,
+                gros_id,
+            )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Création du client") from exc
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Création refusée : hors de votre périmètre réseau",
         )
     return RevendeurDetailleOut(**dict(row))
 
@@ -1319,31 +1328,6 @@ async def get_point_vente(
     return _pv_row(row)
 
 
-def _pv_write_error(exc: BaseException) -> HTTPException:
-    """Traduit les erreurs Postgres/RLS en réponses API lisibles (évite HTTP 500)."""
-    msg = str(exc)
-    low = msg.lower()
-    if isinstance(exc, asyncpg.UniqueViolationError) or "unique" in low:
-        return HTTPException(400, "Ce code de point de vente existe déjà")
-    if isinstance(exc, asyncpg.ForeignKeyViolationError) or "foreign key" in low:
-        return HTTPException(
-            400, "Ville ou client invalide — choisissez des valeurs de votre réseau"
-        )
-    if isinstance(exc, asyncpg.CheckViolationError) or "check constraint" in low:
-        return HTTPException(400, "Type de point de vente ou données invalides")
-    if (
-        isinstance(exc, asyncpg.InsufficientPrivilegeError)
-        or "row-level security" in low
-        or "42501" in low
-    ):
-        return HTTPException(
-            status.HTTP_403_FORBIDDEN,
-            "Création refusée : la ville n’est pas dans votre périmètre "
-            "ou le client n’appartient pas à votre réseau.",
-        )
-    return HTTPException(400, f"Création impossible : {exc}")
-
-
 @router.post("/points-vente", response_model=PointVenteOut, status_code=201)
 async def create_point_vente(
     body: PointVenteCreate,
@@ -1396,7 +1380,7 @@ async def create_point_vente(
                     body.superficie,
                 )
         except asyncpg.PostgresError as exc:
-            raise _pv_write_error(exc) from exc
+            raise http_from_postgres(exc, action="Création du point de vente") from exc
         row = await conn.fetchrow(
             PV_SELECT_ENRICHED + " WHERE pv.id = $1", pv_id
         )
@@ -1454,7 +1438,7 @@ async def update_point_vente(
                 *args,
             )
         except asyncpg.PostgresError as exc:
-            raise _pv_write_error(exc) from exc
+            raise http_from_postgres(exc, action="Mise à jour du point de vente") from exc
         row = await conn.fetchrow(
             PV_SELECT_ENRICHED + " WHERE pv.id = $1", pv_id
         )

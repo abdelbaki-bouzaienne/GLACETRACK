@@ -574,6 +574,29 @@ class LocalStore {
     return rowsWithPayload(await d.query('modeles_audit', orderBy: 'code'));
   }
 
+  /// Modèles déduits des conservateurs déjà synchronisés.
+  Future<List<Map<String, dynamic>>> listModelesLocal() async {
+    final frigos = await listRefrigerateurs();
+    final byId = <String, Map<String, dynamic>>{};
+    for (final f in frigos) {
+      final id = f['modele_id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      byId.putIfAbsent(id, () {
+        return {
+          'id': id,
+          'marque': f['marque'] ?? '',
+          'modele': f['modele'] ?? f['modele_nom'] ?? '',
+          'libelle': f['modele_libelle'] ?? f['modele'] ?? '',
+          'volume_litres': f['volume_litres'],
+          'code': f['modele_code'] ?? id,
+        };
+      });
+    }
+    return byId.values.toList()
+      ..sort((a, b) => '${a['marque']}${a['modele']}'
+          .compareTo('${b['marque']}${b['modele']}'));
+  }
+
   /// Villes déduites du cache PdV (hors ligne — référentiel non synchronisé).
   Future<List<Map<String, dynamic>>> listVillesLocal() async {
     final pdvs = await listPointsVente();

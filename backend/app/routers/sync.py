@@ -273,6 +273,184 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
         )
         return {"id": str(rid)}
 
+    if typ == "revendeur_detaille.create":
+        rid = UUID(payload.get("id") or str(uuid4()))
+        gros_id = payload.get("revendeur_gros_id") or (
+            str(user.revendeur_gros_id) if user.revendeur_gros_id else None
+        )
+        if gros_id is None:
+            raise ValueError("revendeur_gros_id requis")
+        await conn.execute(
+            """
+            INSERT INTO revendeur_detaille
+              (id, code, raison_sociale, responsable, adresse, telephone, email, revendeur_gros_id)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            rid,
+            payload["code"],
+            payload["raison_sociale"],
+            payload.get("responsable"),
+            payload.get("adresse"),
+            payload.get("telephone"),
+            payload.get("email"),
+            UUID(str(gros_id)),
+        )
+        return {"id": str(rid)}
+
+    if typ == "revendeur_detaille.update":
+        rid = UUID(payload["id"])
+        await conn.execute(
+            """
+            UPDATE revendeur_detaille SET
+              raison_sociale = COALESCE($2, raison_sociale),
+              responsable = COALESCE($3, responsable),
+              adresse = COALESCE($4, adresse),
+              telephone = COALESCE($5, telephone),
+              email = COALESCE($6, email),
+              actif = COALESCE($7, actif)
+            WHERE id = $1
+            """,
+            rid,
+            payload.get("raison_sociale"),
+            payload.get("responsable"),
+            payload.get("adresse"),
+            payload.get("telephone"),
+            payload.get("email"),
+            payload.get("actif"),
+        )
+        return {"id": str(rid)}
+
+    if typ == "refrigerateur.create":
+        rid = UUID(payload.get("id") or str(uuid4()))
+        gros_id = payload.get("revendeur_gros_id") or (
+            str(user.revendeur_gros_id) if user.revendeur_gros_id else None
+        )
+        if gros_id is None:
+            raise ValueError("revendeur_gros_id requis")
+        await conn.execute(
+            """
+            INSERT INTO refrigerateur
+              (id, numero_serie, modele_id, date_acquisition, etat, revendeur_gros_id)
+            VALUES ($1,$2,$3,$4,$5,$6)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            rid,
+            payload["numero_serie"],
+            UUID(payload["modele_id"]),
+            payload.get("date_acquisition"),
+            payload.get("etat", "NOUVEAU"),
+            UUID(str(gros_id)),
+        )
+        return {"id": str(rid)}
+
+    if typ == "refrigerateur.update":
+        rid = UUID(payload["id"])
+        version = int(payload["version"])
+        cur = await conn.fetchval(
+            "SELECT version FROM refrigerateur WHERE id = $1", rid
+        )
+        if cur is None:
+            raise ValueError("Conservateur introuvable")
+        if cur != version:
+            raise ConflictError("Conflit de version refrigerateur")
+        await conn.execute(
+            """
+            UPDATE refrigerateur SET
+              etat = COALESCE($2, etat),
+              modele_id = COALESCE($3, modele_id),
+              date_acquisition = COALESCE($4, date_acquisition)
+            WHERE id = $1
+            """,
+            rid,
+            payload.get("etat"),
+            UUID(payload["modele_id"]) if payload.get("modele_id") else None,
+            payload.get("date_acquisition"),
+        )
+        return {"id": str(rid)}
+
+    if typ == "affectation_equipement.create":
+        aid = UUID(payload.get("id") or str(uuid4()))
+        debut = payload.get("date_debut")
+        await conn.execute(
+            """
+            INSERT INTO affectation_equipement
+              (id, refrigerateur_id, point_vente_id, periode)
+            VALUES ($1,$2,$3, daterange($4::date, NULL, '[)'))
+            ON CONFLICT (id) DO NOTHING
+            """,
+            aid,
+            UUID(payload["refrigerateur_id"]),
+            UUID(payload["point_vente_id"]),
+            debut,
+        )
+        return {"id": str(aid)}
+
+    if typ == "contrat.create":
+        cid = UUID(payload.get("id") or str(uuid4()))
+        await conn.execute(
+            """
+            INSERT INTO contrat
+              (id, reference, type_contrat, revendeur_gros_id, revendeur_detaille_id,
+               date_signature, date_fin, statut)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            cid,
+            payload["reference"],
+            payload.get("type_contrat", "EQUIPEMENT"),
+            UUID(payload["revendeur_gros_id"])
+            if payload.get("revendeur_gros_id")
+            else None,
+            UUID(payload["revendeur_detaille_id"])
+            if payload.get("revendeur_detaille_id")
+            else None,
+            payload.get("date_signature"),
+            payload.get("date_fin"),
+            payload.get("statut", "BROUILLON"),
+        )
+        return {"id": str(cid)}
+
+    if typ == "intervention.create":
+        iid = UUID(payload.get("id") or str(uuid4()))
+        await conn.execute(
+            """
+            INSERT INTO intervention
+              (id, reclamation_id, affectation_id, technicien_id, type_intervention,
+               date_planifiee, client_cree_le)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            iid,
+            UUID(payload["reclamation_id"]) if payload.get("reclamation_id") else None,
+            UUID(payload["affectation_id"]),
+            UUID(payload["technicien_id"]),
+            payload.get("type_intervention", "CORRECTIVE"),
+            payload.get("date_planifiee"),
+            datetime.fromisoformat(payload["client_cree_le"])
+            if payload.get("client_cree_le")
+            else None,
+        )
+        return {"id": str(iid)}
+
+    if typ == "audit.create":
+        aid = UUID(payload.get("id") or str(uuid4()))
+        await conn.execute(
+            """
+            INSERT INTO audit
+              (id, reference, modele_id, point_vente_id, auditeur_id, date_planifiee)
+            VALUES ($1,$2,$3,$4,$5,$6)
+            ON CONFLICT (id) DO NOTHING
+            """,
+            aid,
+            payload["reference"],
+            UUID(payload["modele_id"]),
+            UUID(payload["point_vente_id"]),
+            UUID(payload["auditeur_id"]),
+            payload.get("date_planifiee"),
+        )
+        return {"id": str(aid)}
+
     if typ == "point_vente.create":
         pid = UUID(payload.get("id") or str(uuid4()))
         lon = payload.get("lon")

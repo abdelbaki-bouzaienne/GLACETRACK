@@ -3,17 +3,21 @@ import 'package:flutter/material.dart';
 import '../api/client.dart';
 import '../db/local_store.dart';
 import '../gestion/fields.dart';
+import '../net/form_errors.dart';
 import '../net/offline.dart';
+import '../sync/sync_engine.dart';
 
 class InterventionsGestionScreen extends StatefulWidget {
   const InterventionsGestionScreen({
     super.key,
     required this.api,
     required this.store,
+    required this.sync,
   });
 
   final ApiClient api;
   final LocalStore store;
+  final SyncEngine sync;
 
   @override
   State<InterventionsGestionScreen> createState() =>
@@ -189,23 +193,31 @@ class _InterventionsGestionScreenState
       return;
     }
     try {
-      await widget.api.createIntervention({
-        'affectation_id': affId,
-        'technicien_id': techId,
-        'type_intervention': type,
-        'date_planifiee': date.text.trim(),
-        if (recId != null) 'reclamation_id': recId,
-      });
+      await onlineOrQueue(
+        online: () => widget.api.createIntervention({
+          'affectation_id': affId,
+          'technicien_id': techId,
+          'type_intervention': type,
+          'date_planifiee': date.text.trim(),
+          if (recId != null) 'reclamation_id': recId,
+        }),
+        queue: () async {
+          await widget.sync.queueInterventionCreate(
+            affectationId: affId!,
+            technicienId: techId!,
+            typeIntervention: type,
+            datePlanifiee: date.text.trim(),
+            reclamationId: recId,
+          );
+          return {};
+        },
+      );
       _reload();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-            isOfflineError(e)
-                ? 'Hors ligne — planification impossible pour le moment'
-                : '$e',
-          ),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(formErrorMessage(e))),
+        );
       }
     }
     date.dispose();

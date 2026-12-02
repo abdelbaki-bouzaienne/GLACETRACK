@@ -307,6 +307,241 @@ class SyncEngine {
     }
   }
 
+  Future<String> queueClientCreate({
+    required String code,
+    required String raisonSociale,
+    String? responsable,
+    String? adresse,
+    String? telephone,
+    String? email,
+    String? revendeurGrosId,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'revendeur_detaille.create',
+      payload: {
+        'id': id,
+        'code': code,
+        'raison_sociale': raisonSociale,
+        if (responsable != null) 'responsable': responsable,
+        if (adresse != null) 'adresse': adresse,
+        if (telephone != null) 'telephone': telephone,
+        if (email != null) 'email': email,
+        if (revendeurGrosId != null) 'revendeur_gros_id': revendeurGrosId,
+        'client_cree_le': now.toIso8601String(),
+      },
+      clientCreeLe: now,
+    );
+    return id;
+  }
+
+  Future<void> queueClientUpdate({
+    required String id,
+    String? raisonSociale,
+    String? responsable,
+    String? adresse,
+    String? telephone,
+    String? email,
+    bool? actif,
+  }) async {
+    final now = DateTime.now().toUtc();
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'revendeur_detaille.update',
+      payload: {
+        'id': id,
+        if (raisonSociale != null) 'raison_sociale': raisonSociale,
+        if (responsable != null) 'responsable': responsable,
+        if (adresse != null) 'adresse': adresse,
+        if (telephone != null) 'telephone': telephone,
+        if (email != null) 'email': email,
+        if (actif != null) 'actif': actif,
+      },
+      clientCreeLe: now,
+    );
+  }
+
+  Future<String> queueFrigoCreate({
+    required String numeroSerie,
+    required String modeleId,
+    required String etat,
+    String? dateAcquisition,
+    String? revendeurGrosId,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final payload = <String, dynamic>{
+      'id': id,
+      'numero_serie': numeroSerie,
+      'modele_id': modeleId,
+      'etat': etat,
+      if (dateAcquisition != null) 'date_acquisition': dateAcquisition,
+      if (revendeurGrosId != null) 'revendeur_gros_id': revendeurGrosId,
+      'client_cree_le': now.toIso8601String(),
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'refrigerateur.create',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    await store.upsertRefrigerateur({
+      ...payload,
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  Future<void> queueFrigoUpdate({
+    required String id,
+    required int version,
+    String? etat,
+    String? modeleId,
+    String? dateAcquisition,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final payload = <String, dynamic>{
+      'id': id,
+      'version': version,
+      if (etat != null) 'etat': etat,
+      if (modeleId != null) 'modele_id': modeleId,
+      if (dateAcquisition != null) 'date_acquisition': dateAcquisition,
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'refrigerateur.update',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    final local = await store.listRefrigerateurs();
+    for (final r in local) {
+      if (r['id']?.toString() == id) {
+        final body = Map<String, dynamic>.from(r)..addAll(payload);
+        body['updated_at'] = now.toIso8601String();
+        await store.upsertRefrigerateur(body);
+        break;
+      }
+    }
+  }
+
+  Future<String> queueAffectationCreate({
+    required String refrigerateurId,
+    required String pointVenteId,
+    required String dateDebut,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'affectation_equipement.create',
+      payload: {
+        'id': id,
+        'refrigerateur_id': refrigerateurId,
+        'point_vente_id': pointVenteId,
+        'date_debut': dateDebut,
+        'client_cree_le': now.toIso8601String(),
+      },
+      clientCreeLe: now,
+    );
+    await store.upsertAffectation({
+      'id': id,
+      'refrigerateur_id': refrigerateurId,
+      'point_vente_id': pointVenteId,
+      'statut': 'ACTIVE',
+      'date_debut': dateDebut,
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  Future<String> queueContratCreate(Map<String, dynamic> body) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final payload = {...body, 'id': id, 'client_cree_le': now.toIso8601String()};
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'contrat.create',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    await store.upsertContrat({
+      ...payload,
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  Future<String> queueInterventionCreate({
+    required String affectationId,
+    required String technicienId,
+    required String typeIntervention,
+    required String datePlanifiee,
+    String? reclamationId,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final payload = <String, dynamic>{
+      'id': id,
+      'affectation_id': affectationId,
+      'technicien_id': technicienId,
+      'type_intervention': typeIntervention,
+      'date_planifiee': datePlanifiee,
+      if (reclamationId != null) 'reclamation_id': reclamationId,
+      'client_cree_le': now.toIso8601String(),
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'intervention.create',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    await store.upsertIntervention({
+      ...payload,
+      'statut': 'PLANIFIEE',
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  Future<String> queueAuditCreate({
+    required String reference,
+    required String modeleId,
+    required String pointVenteId,
+    required String auditeurId,
+    required String datePlanifiee,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final payload = <String, dynamic>{
+      'id': id,
+      'reference': reference,
+      'modele_id': modeleId,
+      'point_vente_id': pointVenteId,
+      'auditeur_id': auditeurId,
+      'date_planifiee': datePlanifiee,
+      'client_cree_le': now.toIso8601String(),
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'audit.create',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    await store.upsertAudit({
+      ...payload,
+      'statut': 'PLANIFIE',
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
   Future<String> queueReclamation({
     required String affectationId,
     required String description,

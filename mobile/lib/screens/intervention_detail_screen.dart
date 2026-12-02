@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../db/local_store.dart';
+import '../net/form_errors.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/existing_photos.dart';
 
@@ -87,7 +88,7 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
           ? 'Clôture en file sync'
           : 'Diagnostic enregistré (offline)');
     } catch (e) {
-      setState(() => _status = '$e');
+      setState(() => _status = formErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -120,7 +121,10 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
       setState(() => _status =
           'Visite GPS ${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)} en file');
     } catch (e) {
-      setState(() => _status = 'GPS : $e');
+      setState(() => _status = formErrorMessage(
+            e,
+            offlineHint: 'GPS indisponible — visite non enregistrée.',
+          ));
     }
   }
 

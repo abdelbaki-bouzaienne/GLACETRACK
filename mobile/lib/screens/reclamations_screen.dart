@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/client.dart';
 import '../gestion/fields.dart';
 import '../models/session_user.dart';
+import '../net/form_errors.dart';
 import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/existing_photos.dart';
@@ -195,7 +196,7 @@ class ReclamationDetailScreen extends StatelessWidget {
                 } catch (e) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text('$e')));
+                        .showSnackBar(SnackBar(content: Text(formErrorMessage(e))));
                   }
                 }
               },
@@ -216,7 +217,7 @@ class ReclamationDetailScreen extends StatelessWidget {
                 } catch (e) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text('$e')));
+                        .showSnackBar(SnackBar(content: Text(formErrorMessage(e))));
                   }
                 }
               },
@@ -235,7 +236,7 @@ class ReclamationDetailScreen extends StatelessWidget {
                 } catch (e) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text('$e')));
+                        .showSnackBar(SnackBar(content: Text(formErrorMessage(e))));
                   }
                 }
               },

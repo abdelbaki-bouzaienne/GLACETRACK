@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ..db import acquire_with_context, pool_for_profil
 from ..deps import CurrentUser, get_current_user, require_gros, require_write_parc
+from ..write_errors import http_from_postgres
 from ..schemas import (
     AffectationCloture,
     AffectationCreate,
@@ -304,20 +305,28 @@ async def create_refrigerateur(
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        row = await conn.fetchrow(
-            """
-            INSERT INTO refrigerateur
-              (id, numero_serie, modele_id, date_acquisition, etat, revendeur_gros_id)
-            VALUES ($1,$2,$3,$4,$5,$6)
-            RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
-                      revendeur_gros_id
-            """,
-            rid,
-            body.numero_serie,
-            body.modele_id,
-            body.date_acquisition,
-            body.etat,
-            gros_id,
+        try:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO refrigerateur
+                  (id, numero_serie, modele_id, date_acquisition, etat, revendeur_gros_id)
+                VALUES ($1,$2,$3,$4,$5,$6)
+                RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
+                          revendeur_gros_id
+                """,
+                rid,
+                body.numero_serie,
+                body.modele_id,
+                body.date_acquisition,
+                body.etat,
+                gros_id,
+            )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Création du conservateur") from exc
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Création refusée : hors de votre périmètre réseau",
         )
     return RefrigerateurOut(**dict(row), qr_payload=_qr_payload(row["numero_serie"]))
 
@@ -505,11 +514,18 @@ async def create_affectation(
                     body.point_vente_id,
                     debut,
                 )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Affectation") from exc
         except Exception as exc:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
                 detail=f"Affectation impossible : {exc}",
             ) from exc
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Affectation refusée : hors de votre périmètre réseau",
+        )
     return _aff_row(row)
 
 
