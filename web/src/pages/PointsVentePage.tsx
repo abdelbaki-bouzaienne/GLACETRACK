@@ -25,6 +25,7 @@ import { ItineraireButton } from "../components/ItineraireButton";
 import { exportXls, ViewSwitch } from "../components/listTools";
 import { PdvArbre } from "../components/ReseauTree";
 import { PhotoSlots, SLOTS_PDV } from "../components/PhotoSlots";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 const TYPES = ["EPICERIE", "SUPERETTE", "SUPERMARCHE", "GRANDE_SURFACE", "AUTRE"];
@@ -302,102 +303,103 @@ export function PointsVentePage() {
           />
         </FilterField>
         <FilterField label="Type">
-          <select value={typeF} onChange={(e) => setTypeF(e.target.value)}>
-            <option value="">Tous</option>
-            {TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={typeF}
+            onChange={setTypeF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={TYPES.map((t) => ({ value: t, label: t }))}
+          />
         </FilterField>
         <FilterField label="Actif">
-          <select value={actifF} onChange={(e) => setActifF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="1">Oui</option>
-            <option value="0">Non</option>
-          </select>
+          <SearchableSelect
+            value={actifF}
+            onChange={setActifF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "1", label: "Oui" },
+              { value: "0", label: "Non" },
+            ]}
+          />
         </FilterField>
         {canWriteSociete && (
           <FilterField label="Revendeur gros">
-            <select
+            <SearchableSelect
               value={grosF}
-              onChange={(e) => {
-                setGrosF(e.target.value);
+              onChange={(v) => {
+                setGrosF(v);
                 setClientF("");
               }}
-            >
-              <option value="">Tous</option>
-              {grosList.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.code} — {g.raison_sociale}
-                </option>
-              ))}
-            </select>
+              allowEmpty
+              emptyLabel="Tous"
+              options={grosList.map((g) => ({
+                value: g.id,
+                label: `${g.code} — ${g.raison_sociale}`,
+              }))}
+            />
           </FilterField>
         )}
         <FilterField label="Client">
-          <select value={clientF} onChange={(e) => setClientF(e.target.value)}>
-            <option value="">Tous</option>
-            {clientsFiltered.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.raison_sociale}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={clientF}
+            onChange={setClientF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={clientsFiltered.map((c) => ({
+              value: c.id,
+              label: c.raison_sociale,
+            }))}
+          />
         </FilterField>
         <FilterField label="Zone">
-          <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-            <option value="">Toutes les zones</option>
-            {zones.map((z) => (
-              <option key={z.id} value={z.id}>
-                {z.code} — {z.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={zoneF}
+            onChange={setZoneF}
+            allowEmpty
+            emptyLabel="Toutes les zones"
+            options={zones.map((z) => ({ value: z.id, label: `${z.code} — ${z.nom}` }))}
+          />
         </FilterField>
         <FilterField label="Gouvernorat">
-          <select
+          <SearchableSelect
             value={gouvF}
-            onChange={(e) => {
-              setGouvF(e.target.value);
+            onChange={(v) => {
+              setGouvF(v);
               setDelF("");
               setVilleF("");
             }}
-          >
-            <option value="">Tous les gouvernorats</option>
-            {gouv.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.code} — {g.nom}
-              </option>
-            ))}
-          </select>
+            allowEmpty
+            emptyLabel="Tous les gouvernorats"
+            options={gouv.map((g) => ({ value: g.id, label: `${g.code} — ${g.nom}` }))}
+          />
         </FilterField>
         <FilterField label="Délégation">
-          <select
+          <SearchableSelect
             value={delF}
-            onChange={(e) => {
-              setDelF(e.target.value);
+            onChange={(v) => {
+              setDelF(v);
               setVilleF("");
             }}
-          >
-            <option value="">Toutes les délégations</option>
-            {delsFiltered.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.code} — {d.nom}
-              </option>
-            ))}
-          </select>
+            allowEmpty
+            emptyLabel="Toutes les délégations"
+            options={delsFiltered.map((d) => ({
+              value: d.id,
+              label: `${d.code} — ${d.nom}`,
+            }))}
+          />
         </FilterField>
         <FilterField label="Ville">
-          <select value={villeF} onChange={(e) => setVilleF(e.target.value)}>
-            <option value="">Toutes les villes</option>
-            {villesFiltered.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.code} — {v.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={villeF}
+            onChange={setVilleF}
+            allowEmpty
+            emptyLabel="Toutes les villes"
+            options={villesFiltered.map((v) => ({
+              value: v.id,
+              label: `${v.code} — ${v.nom}`,
+            }))}
+          />
         </FilterField>
       </FilterBar>
 
@@ -479,48 +481,39 @@ export function PointsVentePage() {
                 </label>
                 <label>
                   Type
-                  <select
+                  <SearchableSelect
                     value={form.type_point_vente}
-                    onChange={(e) => setForm({ ...form, type_point_vente: e.target.value })}
-                  >
-                    {TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, type_point_vente: v })}
+                    options={TYPES.map((t) => ({ value: t, label: t }))}
+                  />
                 </label>
                 <label>
                   Ville
-                  <select
+                  <SearchableSelect
                     required
                     value={form.ville_id}
-                    onChange={(e) => setForm({ ...form, ville_id: e.target.value })}
-                  >
-                    <option value="">Choisir…</option>
-                    {villes.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.nom} ({v.code})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, ville_id: v })}
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    options={villes.map((v) => ({
+                      value: v.id,
+                      label: `${v.nom} (${v.code})`,
+                    }))}
+                  />
                 </label>
                 <label>
                   Client détaillant
-                  <select
+                  <SearchableSelect
                     required
                     value={form.revendeur_detaille_id}
-                    onChange={(e) =>
-                      setForm({ ...form, revendeur_detaille_id: e.target.value })
-                    }
-                  >
-                    <option value="">Choisir…</option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.raison_sociale}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, revendeur_detaille_id: v })}
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    options={clients.map((c) => ({
+                      value: c.id,
+                      label: c.raison_sociale,
+                    }))}
+                  />
                 </label>
               </>
             )}

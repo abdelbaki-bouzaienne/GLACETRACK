@@ -89,36 +89,32 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
                   Text('Affecter un conservateur',
                       style: Theme.of(ctx).textTheme.titleMedium),
                   const SizedBox(height: 8),
-                  ListTile(
-                    title: const Text('Conservateur non affecté'),
-                    subtitle: Text(_name(libres, frigoId,
-                        (f) => f['numero_serie']?.toString() ?? '')),
-                    onTap: () async {
-                      final row = await pickRow(
-                        ctx,
-                        title: 'Conservateur',
-                        rows: libres,
-                        label: (f) => '${f['numero_serie']} · ${f['etat']}',
-                      );
-                      if (row != null)
-                        setSheet(() => frigoId = row['id'].toString());
-                    },
+                  SearchablePickField(
+                    label: 'Conservateur non affecté',
+                    valueId: frigoId,
+                    valueLabel: frigoId == null
+                        ? null
+                        : _name(libres, frigoId,
+                            (f) => f['numero_serie']?.toString() ?? ''),
+                    rows: libres,
+                    itemLabel: (f) => '${f['numero_serie']} · ${f['etat']}',
+                    onSelected: (row) =>
+                        setSheet(() => frigoId = row['id'].toString()),
                   ),
-                  ListTile(
-                    title: const Text('Point de vente'),
-                    subtitle: Text(_name(
-                        data.pdvs, pdvId, (p) => '${p['code']} — ${p['nom']}')),
-                    onTap: () async {
-                      final row = await pickRow(
-                        ctx,
-                        title: 'Point de vente',
-                        rows: data.pdvs,
-                        label: (p) => '${p['code']} — ${p['nom']}',
-                      );
-                      if (row != null)
-                        setSheet(() => pdvId = row['id'].toString());
-                    },
+                  const SizedBox(height: 12),
+                  SearchablePickField(
+                    label: 'Point de vente',
+                    valueId: pdvId,
+                    valueLabel: pdvId == null
+                        ? null
+                        : _name(data.pdvs, pdvId,
+                            (p) => '${p['code']} — ${p['nom']}'),
+                    rows: data.pdvs,
+                    itemLabel: (p) => '${p['code']} — ${p['nom']}',
+                    onSelected: (row) =>
+                        setSheet(() => pdvId = row['id'].toString()),
                   ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: date,
                     decoration: const InputDecoration(

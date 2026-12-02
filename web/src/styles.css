@@ -3361,3 +3361,94 @@ code {
   top: 0.85rem;
   right: 0.85rem;
 }
+
+/* ---- Searchable combo (type to filter) ---- */
+.searchable-select {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 10rem;
+}
+
+.searchable-select > input[type="text"] {
+  width: 100%;
+  padding: 0.5rem 2rem 0.5rem 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--ink);
+}
+
+.drawer .searchable-select > input[type="text"],
+.login-card .searchable-select > input[type="text"],
+.profil-card .searchable-select > input[type="text"] {
+  padding: 0.7rem 2.1rem 0.7rem 0.8rem;
+}
+
+.searchable-select-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--ink) 55%, transparent);
+  width: 1.75rem;
+  height: 1.75rem;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0;
+}
+
+.searchable-select-menu {
+  position: absolute;
+  z-index: 40;
+  left: 0;
+  right: 0;
+  top: calc(100% + 0.2rem);
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  max-height: 14rem;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.searchable-select-menu li.is-empty {
+  padding: 0.55rem 0.75rem;
+  color: color-mix(in srgb, var(--ink) 55%, transparent);
+  font-size: 0.88rem;
+}
+
+.searchable-select-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+  font: inherit;
+}
+
+.searchable-select-menu button.is-active,
+.searchable-select-menu button:hover {
+  background: var(--sea-soft);
+}
+
+.map-filters .searchable-select {
+  min-width: 9rem;
+}
+
+[data-theme="dark"] .searchable-select > input[type="text"] {
+  background: var(--field);
+  color: var(--ink);
+}
+
+[data-theme="dark"] .searchable-select-menu {
+  background: var(--surface);
+}

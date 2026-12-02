@@ -23,6 +23,7 @@ import { FilterBar, FilterField } from "../components/FilterBar";
 import { ItineraireButton } from "../components/ItineraireButton";
 import { ViewSwitch } from "../components/listTools";
 import { PhotoSlots, SLOTS_INTERVENTION } from "../components/PhotoSlots";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { StatusAgenda } from "../components/StatusAgenda";
 import { useSession } from "../session";
 
@@ -297,34 +298,37 @@ export function InterventionsPage() {
           <input type="date" value={auF} onChange={(e) => setAuF(e.target.value)} />
         </FilterField>
         <FilterField label="Statut">
-          <select value={statutF} onChange={(e) => setStatutF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="PLANIFIEE">Planifiée</option>
-            <option value="EN_COURS">En cours</option>
-            <option value="REALISEE">Réalisée</option>
-            <option value="ANNULEE">Annulée</option>
-          </select>
+          <SearchableSelect
+            value={statutF}
+            onChange={setStatutF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "PLANIFIEE", label: "Planifiée" },
+              { value: "EN_COURS", label: "En cours" },
+              { value: "REALISEE", label: "Réalisée" },
+              { value: "ANNULEE", label: "Annulée" },
+            ]}
+          />
         </FilterField>
         <FilterField label="Type">
-          <select value={typeF} onChange={(e) => setTypeF(e.target.value)}>
-            <option value="">Tous</option>
-            {TYPES_INTERVENTION.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={typeF}
+            onChange={setTypeF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={TYPES_INTERVENTION.map((t) => ({ value: t.value, label: t.label }))}
+          />
         </FilterField>
         {!estTechnicien && (
           <FilterField label="Technicien">
-            <select value={techF} onChange={(e) => setTechF(e.target.value)}>
-              <option value="">Tous</option>
-              {techs.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.nom_complet}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              value={techF}
+              onChange={setTechF}
+              allowEmpty
+              emptyLabel="Tous"
+              options={techs.map((t) => ({ value: t.id, label: t.nom_complet }))}
+            />
           </FilterField>
         )}
       </FilterBar>
@@ -465,15 +469,16 @@ export function InterventionsPage() {
                 </label>
                 <label>
                   Statut
-                  <select
+                  <SearchableSelect
                     value={ws.statut}
-                    onChange={(e) => setWs({ ...ws, statut: e.target.value })}
-                  >
-                    <option value="PLANIFIEE">Planifiée</option>
-                    <option value="EN_COURS">En cours</option>
-                    <option value="REALISEE">Réalisée</option>
-                    <option value="ANNULEE">Annulée</option>
-                  </select>
+                    onChange={(v) => setWs({ ...ws, statut: v })}
+                    options={[
+                      { value: "PLANIFIEE", label: "Planifiée" },
+                      { value: "EN_COURS", label: "En cours" },
+                      { value: "REALISEE", label: "Réalisée" },
+                      { value: "ANNULEE", label: "Annulée" },
+                    ]}
+                  />
                 </label>
                 <h4>Photos avant / après</h4>
                 <PhotoSlots
@@ -545,60 +550,43 @@ export function InterventionsPage() {
             </header>
             <label>
               Affectation
-              <select
+              <SearchableSelect
                 required
                 value={form.affectation_id}
-                onChange={(e) => setForm({ ...form, affectation_id: e.target.value })}
-              >
-                <option value="">Choisir…</option>
-                {affs.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {affLabel(a.id)}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setForm({ ...form, affectation_id: v })}
+                allowEmpty
+                emptyLabel="Choisir…"
+                options={affs.map((a) => ({ value: a.id, label: affLabel(a.id) }))}
+              />
             </label>
             <label>
               Réclamation (optionnel)
-              <select
+              <SearchableSelect
                 value={form.reclamation_id}
-                onChange={(e) => setForm({ ...form, reclamation_id: e.target.value })}
-              >
-                <option value="">—</option>
-                {recs.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.reference}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setForm({ ...form, reclamation_id: v })}
+                allowEmpty
+                emptyLabel="—"
+                options={recs.map((r) => ({ value: r.id, label: r.reference }))}
+              />
             </label>
             <label>
               Technicien
-              <select
+              <SearchableSelect
                 required
                 value={form.technicien_id}
-                onChange={(e) => setForm({ ...form, technicien_id: e.target.value })}
-              >
-                <option value="">Choisir…</option>
-                {techs.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.nom_complet}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setForm({ ...form, technicien_id: v })}
+                allowEmpty
+                emptyLabel="Choisir…"
+                options={techs.map((t) => ({ value: t.id, label: t.nom_complet }))}
+              />
             </label>
             <label>
               Type
-              <select
+              <SearchableSelect
                 value={form.type_intervention}
-                onChange={(e) => setForm({ ...form, type_intervention: e.target.value })}
-              >
-                {TYPES_INTERVENTION.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setForm({ ...form, type_intervention: v })}
+                options={TYPES_INTERVENTION.map((t) => ({ value: t.value, label: t.label }))}
+              />
             </label>
             <label>
               Date planifiée

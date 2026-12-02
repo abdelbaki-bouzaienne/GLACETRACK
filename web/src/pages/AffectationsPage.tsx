@@ -14,6 +14,7 @@ import {
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { ItineraireButton } from "../components/ItineraireButton";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 function ouiNon(v: string | null | undefined): string {
@@ -186,14 +187,13 @@ export function AffectationsPage() {
           />
         </FilterField>
         <FilterField label="Point de vente">
-          <select value={pdvF} onChange={(e) => setPdvF(e.target.value)}>
-            <option value="">Tous</option>
-            {pdvs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.code} — {p.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={pdvF}
+            onChange={setPdvF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={pdvs.map((p) => ({ value: p.id, label: `${p.code} — ${p.nom}` }))}
+          />
         </FilterField>
         <FilterField label="Du">
           <input type="date" value={duF} onChange={(e) => setDuF(e.target.value)} />
@@ -202,21 +202,27 @@ export function AffectationsPage() {
           <input type="date" value={auF} onChange={(e) => setAuF(e.target.value)} />
         </FilterField>
         <FilterField label="Livraison">
-          <select value={livraisonF} onChange={(e) => setLivraisonF(e.target.value)}>
-            <option value="">Toutes</option>
-            <option value="attente">En attente</option>
-            <option value="confirme">Confirmée</option>
-            <option value="execute">Exécutée</option>
-          </select>
+          <SearchableSelect
+            value={livraisonF}
+            onChange={setLivraisonF}
+            allowEmpty
+            emptyLabel="Toutes"
+            options={[
+              { value: "attente", label: "En attente" },
+              { value: "confirme", label: "Confirmée" },
+              { value: "execute", label: "Exécutée" },
+            ]}
+          />
         </FilterField>
         <FilterField label="Période">
-          <select
+          <SearchableSelect
             value={activesOnly ? "1" : "0"}
-            onChange={(e) => setActivesOnly(e.target.value === "1")}
-          >
-            <option value="1">Actives</option>
-            <option value="0">Toutes</option>
-          </select>
+            onChange={(v) => setActivesOnly(v === "1")}
+            options={[
+              { value: "1", label: "Actives" },
+              { value: "0", label: "Toutes" },
+            ]}
+          />
         </FilterField>
       </FilterBar>
 
@@ -303,33 +309,31 @@ export function AffectationsPage() {
             </header>
             <label>
               Conservateur (non affecté)
-              <select
+              <SearchableSelect
                 required
                 value={form.refrigerateur_id}
-                onChange={(e) => setForm({ ...form, refrigerateur_id: e.target.value })}
-              >
-                <option value="">Choisir…</option>
-                {frigosLibres.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.numero_serie} · {f.etat}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setForm({ ...form, refrigerateur_id: v })}
+                allowEmpty
+                emptyLabel="Choisir…"
+                options={frigosLibres.map((f) => ({
+                  value: f.id,
+                  label: `${f.numero_serie} · ${f.etat}`,
+                }))}
+              />
             </label>
             <label>
               Point de vente
-              <select
+              <SearchableSelect
                 required
                 value={form.point_vente_id}
-                onChange={(e) => setForm({ ...form, point_vente_id: e.target.value })}
-              >
-                <option value="">Choisir…</option>
-                {pdvs.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} — {p.nom}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setForm({ ...form, point_vente_id: v })}
+                allowEmpty
+                emptyLabel="Choisir…"
+                options={pdvs.map((p) => ({
+                  value: p.id,
+                  label: `${p.code} — ${p.nom}`,
+                }))}
+              />
             </label>
             <label>
               Date de début

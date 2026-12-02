@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { digestsForProfil, fetchMe, patchMe } from "../api";
 import { profilLabel } from "../auth";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 type ProfilTab = "identification" | "digests" | "password";
@@ -230,14 +231,15 @@ export function ProfilPage() {
           </label>
           <label>
             Format
-            <select
+            <SearchableSelect
               value={emailFormat}
-              onChange={(e) => setEmailFormat(e.target.value)}
+              onChange={(v) => setEmailFormat(v === "text" ? "text" : "html")}
               disabled={!digestsActifs}
-            >
-              <option value="html">HTML</option>
-              <option value="text">Texte</option>
-            </select>
+              options={[
+                { value: "html", label: "HTML" },
+                { value: "text", label: "Texte" },
+              ]}
+            />
           </label>
           <p className="muted" style={{ marginBottom: "0.25rem" }}>
             Uniquement les digests de votre rôle. Désactivez ceux non souhaités

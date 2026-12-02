@@ -27,6 +27,7 @@ import {
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { ItineraireButton } from "../components/ItineraireButton";
 import { PhotoSlots, SLOTS_RECLAMATION } from "../components/PhotoSlots";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 const ETATS_FRIGO = ["FONCTIONNEL", "EN_MAINTENANCE", "EN_PANNE", "HORS_SERVICE"];
@@ -372,64 +373,76 @@ export function ReclamationsPage() {
           <input type="date" value={auF} onChange={(e) => setAuF(e.target.value)} />
         </FilterField>
         <FilterField label="Statut">
-          <select value={statutF} onChange={(e) => setStatutF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="OUVERTE">Ouverte</option>
-            <option value="EN_COURS">En cours</option>
-            <option value="RESOLUE">Résolue</option>
-            <option value="CLOTUREE">Clôturée</option>
-          </select>
+          <SearchableSelect
+            value={statutF}
+            onChange={setStatutF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "OUVERTE", label: "Ouverte" },
+              { value: "EN_COURS", label: "En cours" },
+              { value: "RESOLUE", label: "Résolue" },
+              { value: "CLOTUREE", label: "Clôturée" },
+            ]}
+          />
         </FilterField>
         <FilterField label="Priorité">
-          <select value={prioF} onChange={(e) => setPrioF(e.target.value)}>
-            <option value="">Toutes</option>
-            <option value="BASSE">Basse</option>
-            <option value="NORMALE">Normale</option>
-            <option value="HAUTE">Haute</option>
-            <option value="URGENTE">Urgente</option>
-          </select>
+          <SearchableSelect
+            value={prioF}
+            onChange={setPrioF}
+            allowEmpty
+            emptyLabel="Toutes"
+            options={[
+              { value: "BASSE", label: "Basse" },
+              { value: "NORMALE", label: "Normale" },
+              { value: "HAUTE", label: "Haute" },
+              { value: "URGENTE", label: "Urgente" },
+            ]}
+          />
         </FilterField>
         {canWriteSociete && (
           <FilterField label="Revendeur gros">
-            <select value={grosF} onChange={(e) => setGrosF(e.target.value)}>
-              <option value="">Tous</option>
-              {grosList.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.code} — {g.raison_sociale}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              value={grosF}
+              onChange={setGrosF}
+              allowEmpty
+              emptyLabel="Tous"
+              options={grosList.map((g) => ({
+                value: g.id,
+                label: `${g.code} — ${g.raison_sociale}`,
+              }))}
+            />
           </FilterField>
         )}
         <FilterField label="Zone">
-          <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-            <option value="">Toutes les zones</option>
-            {zones.map((z) => (
-              <option key={z.id} value={z.id}>
-                {z.code} — {z.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={zoneF}
+            onChange={setZoneF}
+            allowEmpty
+            emptyLabel="Toutes les zones"
+            options={zones.map((z) => ({ value: z.id, label: `${z.code} — ${z.nom}` }))}
+          />
         </FilterField>
         <FilterField label="Point de vente">
-          <select value={pdvF} onChange={(e) => setPdvF(e.target.value)}>
-            <option value="">Tous</option>
-            {pdvsFiltered.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.code} — {p.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={pdvF}
+            onChange={setPdvF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={pdvsFiltered.map((p) => ({
+              value: p.id,
+              label: `${p.code} — ${p.nom}`,
+            }))}
+          />
         </FilterField>
         <FilterField label="État conservateur">
-          <select value={etatF} onChange={(e) => setEtatF(e.target.value)}>
-            <option value="">Tous</option>
-            {ETATS_FRIGO.map((e) => (
-              <option key={e} value={e}>
-                {etatFrigoLabel(e)}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={etatF}
+            onChange={setEtatF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={ETATS_FRIGO.map((e) => ({ value: e, label: etatFrigoLabel(e) }))}
+          />
         </FilterField>
       </FilterBar>
 
@@ -620,30 +633,29 @@ export function ReclamationsPage() {
                 </label>
                 <label>
                   Affectation (conservateur @ PdV)
-                  <select
+                  <SearchableSelect
                     required
                     value={form.affectation_id}
-                    onChange={(e) => setForm({ ...form, affectation_id: e.target.value })}
-                  >
-                    <option value="">Choisir…</option>
-                    {affs.filter((a) => !a.periode_fin).map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {affLabel(a.id)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, affectation_id: v })}
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    options={affs
+                      .filter((a) => !a.periode_fin)
+                      .map((a) => ({ value: a.id, label: affLabel(a.id) }))}
+                  />
                 </label>
                 <label>
                   Priorité
-                  <select
+                  <SearchableSelect
                     value={form.priorite}
-                    onChange={(e) => setForm({ ...form, priorite: e.target.value })}
-                  >
-                    <option value="BASSE">Basse</option>
-                    <option value="NORMALE">Normale</option>
-                    <option value="HAUTE">Haute</option>
-                    <option value="URGENTE">Urgente</option>
-                  </select>
+                    onChange={(v) => setForm({ ...form, priorite: v })}
+                    options={[
+                      { value: "BASSE", label: "Basse" },
+                      { value: "NORMALE", label: "Normale" },
+                      { value: "HAUTE", label: "Haute" },
+                      { value: "URGENTE", label: "Urgente" },
+                    ]}
+                  />
                 </label>
                 <label>
                   Description

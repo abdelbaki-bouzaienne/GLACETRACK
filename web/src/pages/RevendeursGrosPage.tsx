@@ -19,6 +19,7 @@ import {
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { exportXls, ViewSwitch } from "../components/listTools";
 import { ClientArbres } from "../components/ReseauTree";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 const empty = {
@@ -256,64 +257,65 @@ export function RevendeursGrosPage() {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Code, nom…" />
         </FilterField>
         <FilterField label="Actif">
-          <select value={actifF} onChange={(e) => setActifF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="1">Oui</option>
-            <option value="0">Non</option>
-          </select>
+          <SearchableSelect
+            value={actifF}
+            onChange={setActifF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "1", label: "Oui" },
+              { value: "0", label: "Non" },
+            ]}
+          />
         </FilterField>
         <FilterField label="Zone">
-          <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-            <option value="">Toutes les zones</option>
-            {zones.map((z) => (
-              <option key={z.id} value={z.id}>
-                {z.code} — {z.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={zoneF}
+            onChange={setZoneF}
+            allowEmpty
+            emptyLabel="Toutes les zones"
+            options={zones.map((z) => ({ value: z.id, label: `${z.code} — ${z.nom}` }))}
+          />
         </FilterField>
         <FilterField label="Gouvernorat">
-          <select
+          <SearchableSelect
             value={gouvF}
-            onChange={(e) => {
-              setGouvF(e.target.value);
+            onChange={(v) => {
+              setGouvF(v);
               setDelF("");
               setVilleF("");
             }}
-          >
-            <option value="">Tous les gouvernorats</option>
-            {gouv.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.code} — {g.nom}
-              </option>
-            ))}
-          </select>
+            allowEmpty
+            emptyLabel="Tous les gouvernorats"
+            options={gouv.map((g) => ({ value: g.id, label: `${g.code} — ${g.nom}` }))}
+          />
         </FilterField>
         <FilterField label="Délégation">
-          <select
+          <SearchableSelect
             value={delF}
-            onChange={(e) => {
-              setDelF(e.target.value);
+            onChange={(v) => {
+              setDelF(v);
               setVilleF("");
             }}
-          >
-            <option value="">Toutes les délégations</option>
-            {delsFiltered.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.code} — {d.nom}
-              </option>
-            ))}
-          </select>
+            allowEmpty
+            emptyLabel="Toutes les délégations"
+            options={delsFiltered.map((d) => ({
+              value: d.id,
+              label: `${d.code} — ${d.nom}`,
+            }))}
+          />
         </FilterField>
         <FilterField label="Ville">
-          <select value={villeF} onChange={(e) => setVilleF(e.target.value)}>
-            <option value="">Toutes les villes</option>
-            {villesFiltered.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.code} — {v.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={villeF}
+            onChange={setVilleF}
+            allowEmpty
+            emptyLabel="Toutes les villes"
+            options={villesFiltered.map((v) => ({
+              value: v.id,
+              label: `${v.code} — ${v.nom}`,
+            }))}
+          />
         </FilterField>
       </FilterBar>
 

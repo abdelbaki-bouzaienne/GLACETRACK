@@ -361,44 +361,36 @@ class _ContratFormScreenState extends State<ContratFormScreen> {
                 ],
                 onChanged: (v) => setState(() => _cible = v),
               ),
-            if (!_editing && _cible == 'detaille')
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Client'),
-                subtitle: Text(_clientLabel ?? 'Choisir…'),
-                onTap: () async {
-                  final row = await pickRow(
-                    context,
-                    title: 'Client',
-                    rows: _clients,
-                    label: (c) => '${c['code']} — ${c['raison_sociale']}',
-                  );
-                  if (row == null) return;
-                  setState(() {
-                    _clientId = row['id'].toString();
-                    _clientLabel = row['raison_sociale']?.toString();
-                  });
-                },
+            if (!_editing && _cible == 'detaille') ...[
+              const SizedBox(height: 12),
+              SearchablePickField(
+                label: 'Client',
+                valueId: _clientId,
+                valueLabel: _clientLabel,
+                rows: _clients,
+                itemLabel: (c) => '${c['code']} — ${c['raison_sociale']}',
+                onSelected: (row) => setState(() {
+                  _clientId = row['id'].toString();
+                  _clientLabel = row['raison_sociale']?.toString();
+                }),
               ),
-            if (!_editing && _cible == 'gros' && widget.user.canWriteSociete)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Revendeur gros'),
-                subtitle: Text(_grosLabel ?? 'Choisir…'),
-                onTap: () async {
-                  final row = await pickRow(
-                    context,
-                    title: 'Revendeur gros',
-                    rows: _gros,
-                    label: (g) => '${g['code']} — ${g['raison_sociale']}',
-                  );
-                  if (row == null) return;
-                  setState(() {
-                    _grosId = row['id'].toString();
-                    _grosLabel = '${row['code']} — ${row['raison_sociale']}';
-                  });
-                },
+            ],
+            if (!_editing &&
+                _cible == 'gros' &&
+                widget.user.canWriteSociete) ...[
+              const SizedBox(height: 12),
+              SearchablePickField(
+                label: 'Revendeur gros',
+                valueId: _grosId,
+                valueLabel: _grosLabel,
+                rows: _gros,
+                itemLabel: (g) => '${g['code']} — ${g['raison_sociale']}',
+                onSelected: (row) => setState(() {
+                  _grosId = row['id'].toString();
+                  _grosLabel = '${row['code']} — ${row['raison_sociale']}';
+                }),
               ),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _debut,

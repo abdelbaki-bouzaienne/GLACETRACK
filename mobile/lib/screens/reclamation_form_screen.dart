@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../api/client.dart';
 import '../db/local_store.dart';
+import '../gestion/fields.dart';
 import '../net/form_errors.dart';
-import '../net/offline.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/existing_photos.dart';
 
@@ -75,6 +75,19 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
     });
   }
 
+  String _affItemLabel(Map<String, dynamic> a) =>
+      a['_label']?.toString() ??
+      (a['refrigerateur_id'] as String?)?.substring(0, 8) ??
+      '?';
+
+  String? _affLabel(String? id) {
+    if (id == null) return null;
+    for (final a in _affs) {
+      if (a['id'].toString() == id) return _affItemLabel(a);
+    }
+    return null;
+  }
+
   Future<void> _submit() async {
     if (_affId == null || _desc.text.trim().isEmpty) {
       setState(() => _status = 'Choisir une affectation et décrire la panne');
@@ -132,34 +145,16 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
               child: Text(_status!,
                   style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
-          InputDecorator(
-            decoration: const InputDecoration(
-              labelText: 'Affectation conservateur',
-              border: OutlineInputBorder(),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                isExpanded: true,
-                value: _affId,
-                items: _affs
-                    .map(
-                      (a) => DropdownMenuItem(
-                        value: a['id'] as String,
-                        child: Text(
-                          a['_label']?.toString() ??
-                              (a['refrigerateur_id'] as String?)
-                                  ?.substring(0, 8) ??
-                              '?',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: _createdId != null
-                    ? null
-                    : (v) => setState(() => _affId = v),
-              ),
-            ),
+          SearchablePickField(
+            label: 'Affectation conservateur',
+            valueId: _affId,
+            valueLabel: _affLabel(_affId),
+            rows: [
+              for (final a in _affs) {...a, 'id': a['id'].toString()},
+            ],
+            itemLabel: _affItemLabel,
+            enabled: _createdId == null,
+            onSelected: (row) => setState(() => _affId = row['id'].toString()),
           ),
           const SizedBox(height: 12),
           TextField(

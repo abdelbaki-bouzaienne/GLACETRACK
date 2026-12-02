@@ -4,6 +4,7 @@ import maplibregl, { GeoJSONSource, LngLatBounds, Map as MapLibreMap, MapMouseEv
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { CartePointVente } from "./api";
 import { fetchRoute } from "./api";
+import { SearchableSelect } from "./components/SearchableSelect";
 import { EMPTY_FILTERS, filterPointsVente, MapFilters, uniqueOptions } from "./filters";
 import { DevicePosition, GeolocationError, getDevicePosition } from "./geolocation";
 import { alertForCounts, PDV_PIN_TYPES, pinImageId, registerPdvPins } from "./pdvPins";
@@ -504,39 +505,38 @@ export function ParcMap({ pointsVente, versId }: Props) {
           value={filters.q}
           onChange={(e) => setFilter("q", e.target.value)}
         />
-        <select value={filters.zoneId} onChange={(e) => setFilter("zoneId", e.target.value)}>
-          <option value="">Toutes les zones</option>
-          {zones.map((z) => (
-            <option key={z.id} value={z.id}>
-              {z.label}
-            </option>
-          ))}
-        </select>
-        <select value={filters.villeId} onChange={(e) => setFilter("villeId", e.target.value)}>
-          <option value="">Toutes les villes</option>
-          {villes.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.label}
-            </option>
-          ))}
-        </select>
-        <select
+        <SearchableSelect
+          value={filters.zoneId}
+          onChange={(v) => setFilter("zoneId", v)}
+          allowEmpty
+          emptyLabel="Toutes les zones"
+          options={zones.map((z) => ({ value: z.id, label: z.label }))}
+        />
+        <SearchableSelect
+          value={filters.villeId}
+          onChange={(v) => setFilter("villeId", v)}
+          allowEmpty
+          emptyLabel="Toutes les villes"
+          options={villes.map((v) => ({ value: v.id, label: v.label }))}
+        />
+        <SearchableSelect
           value={filters.revendeurId}
-          onChange={(e) => setFilter("revendeurId", e.target.value)}
-        >
-          <option value="">Tous les revendeurs</option>
-          {revendeurs.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-        <select value={filters.etat} onChange={(e) => setFilter("etat", e.target.value)}>
-          <option value="">Tous les états conservateur</option>
-          <option value="FONCTIONNEL">Avec conservateur fonctionnel</option>
-          <option value="EN_MAINTENANCE">Avec conservateur en maintenance</option>
-          <option value="EN_PANNE">Avec conservateur en panne</option>
-        </select>
+          onChange={(v) => setFilter("revendeurId", v)}
+          allowEmpty
+          emptyLabel="Tous les revendeurs"
+          options={revendeurs.map((r) => ({ value: r.id, label: r.label }))}
+        />
+        <SearchableSelect
+          value={filters.etat}
+          onChange={(v) => setFilter("etat", v)}
+          allowEmpty
+          emptyLabel="Tous les états conservateur"
+          options={[
+            { value: "FONCTIONNEL", label: "Avec conservateur fonctionnel" },
+            { value: "EN_MAINTENANCE", label: "Avec conservateur en maintenance" },
+            { value: "EN_PANNE", label: "Avec conservateur en panne" },
+          ]}
+        />
         {(filters.zoneId || filters.villeId || filters.revendeurId || filters.etat || filters.q) && (
           <button type="button" className="btn-ghost btn-clear" onClick={() => setFilters(EMPTY_FILTERS)}>
             Réinitialiser

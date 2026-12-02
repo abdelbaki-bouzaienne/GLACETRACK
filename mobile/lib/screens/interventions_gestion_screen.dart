@@ -115,54 +115,42 @@ class _InterventionsGestionScreenState
                 children: [
                   Text('Planifier une intervention',
                       style: Theme.of(ctx).textTheme.titleMedium),
-                  ListTile(
-                    title: const Text('Affectation'),
-                    subtitle: Text(
-                        affId == null ? 'Choisir…' : _affLabel(data, affId)),
-                    onTap: () async {
-                      final row = await pickRow(
-                        ctx,
-                        title: 'Affectation',
-                        rows: data.affs,
-                        label: (a) => _affLabel(data, a['id'].toString()),
-                      );
-                      if (row != null)
-                        setSheet(() => affId = row['id'].toString());
-                    },
+                  SearchablePickField(
+                    label: 'Affectation',
+                    valueId: affId,
+                    valueLabel:
+                        affId == null ? null : _affLabel(data, affId),
+                    rows: data.affs,
+                    itemLabel: (a) => _affLabel(data, a['id'].toString()),
+                    onSelected: (row) =>
+                        setSheet(() => affId = row['id'].toString()),
                   ),
-                  ListTile(
-                    title: const Text('Technicien'),
-                    subtitle:
-                        Text(techId == null ? 'Choisir…' : _nom(techs, techId)),
-                    onTap: () async {
-                      final row = await pickRow(
-                        ctx,
-                        title: 'Technicien',
-                        rows: techs,
-                        label: (u) =>
-                            u['nom_complet']?.toString() ??
-                            u['identifiant'].toString(),
-                      );
-                      if (row != null)
-                        setSheet(() => techId = row['id'].toString());
-                    },
+                  const SizedBox(height: 12),
+                  SearchablePickField(
+                    label: 'Technicien',
+                    valueId: techId,
+                    valueLabel:
+                        techId == null ? null : _nom(techs, techId),
+                    rows: techs,
+                    itemLabel: (u) =>
+                        u['nom_complet']?.toString() ??
+                        u['identifiant'].toString(),
+                    onSelected: (row) =>
+                        setSheet(() => techId = row['id'].toString()),
                   ),
-                  ListTile(
-                    title: const Text('Réclamation (optionnel)'),
-                    subtitle: Text(recId == null
-                        ? 'Aucune'
-                        : _nom(data.recs, recId, 'reference')),
-                    onTap: () async {
-                      final row = await pickRow(
-                        ctx,
-                        title: 'Réclamation',
-                        rows: data.recs,
-                        label: (r) => r['reference']?.toString() ?? '',
-                      );
-                      if (row != null)
-                        setSheet(() => recId = row['id'].toString());
-                    },
+                  const SizedBox(height: 12),
+                  SearchablePickField(
+                    label: 'Réclamation (optionnel)',
+                    valueId: recId,
+                    valueLabel: recId == null
+                        ? null
+                        : _nom(data.recs, recId, 'reference'),
+                    rows: data.recs,
+                    itemLabel: (r) => r['reference']?.toString() ?? '',
+                    onSelected: (row) =>
+                        setSheet(() => recId = row['id'].toString()),
                   ),
+                  const SizedBox(height: 12),
                   LabeledDropdown(
                     label: 'Type',
                     value: type,

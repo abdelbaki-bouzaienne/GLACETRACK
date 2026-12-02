@@ -249,47 +249,34 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
               ),
             ),
           if (!_editing) const SizedBox(height: 12),
-          if (!_editing && !widget.user.estResponsableGros)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Revendeur gros'),
-              subtitle: Text(_grosLabel ?? 'Choisir…'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () async {
-                final row = await pickRow(
-                  context,
-                  title: 'Revendeur gros',
-                  rows: _gros,
-                  label: (g) => '${g['code']} — ${g['raison_sociale']}',
-                );
-                if (row == null) return;
-                setState(() {
-                  _grosId = row['id'].toString();
-                  _grosLabel = '${row['code']} — ${row['raison_sociale']}';
-                });
-              },
+          if (!_editing && !widget.user.estResponsableGros) ...[
+            SearchablePickField(
+              label: 'Revendeur gros',
+              valueId: _grosId,
+              valueLabel: _grosLabel,
+              rows: _gros,
+              itemLabel: (g) => '${g['code']} — ${g['raison_sociale']}',
+              onSelected: (row) => setState(() {
+                _grosId = row['id'].toString();
+                _grosLabel = '${row['code']} — ${row['raison_sociale']}';
+              }),
             ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Modèle'),
-            subtitle: Text(_modeleLabel ?? 'Choisir…'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              final row = await pickRow(
-                context,
-                title: 'Modèle',
-                rows: _modeles,
-                label: (m) =>
-                    '${m['marque']} ${m['modele']} · ${m['volume_litres']} L',
-              );
-              if (row == null) return;
-              setState(() {
-                _modeleId = row['id'].toString();
-                _modeleLabel =
-                    '${row['marque']} ${row['modele']} (${row['volume_litres']} L)';
-              });
-            },
+            const SizedBox(height: 12),
+          ],
+          SearchablePickField(
+            label: 'Modèle',
+            valueId: _modeleId,
+            valueLabel: _modeleLabel,
+            rows: _modeles,
+            itemLabel: (m) =>
+                '${m['marque']} ${m['modele']} · ${m['volume_litres']} L',
+            onSelected: (row) => setState(() {
+              _modeleId = row['id'].toString();
+              _modeleLabel =
+                  '${row['marque']} ${row['modele']} (${row['volume_litres']} L)';
+            }),
           ),
+          const SizedBox(height: 12),
           TextField(
             controller: _date,
             decoration: const InputDecoration(

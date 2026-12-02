@@ -23,6 +23,7 @@ import {
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { PhotoSlots, SLOTS_FRIGO } from "../components/PhotoSlots";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 function etatLabel(etat: string): string {
@@ -281,96 +282,100 @@ export function FrigosPage() {
           />
         </FilterField>
         <FilterField label="Zone">
-          <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-            <option value="">Toutes les zones</option>
-            {zones.map((z) => (
-              <option key={z.id} value={z.id}>
-                {z.code} — {z.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={zoneF}
+            onChange={setZoneF}
+            allowEmpty
+            emptyLabel="Toutes les zones"
+            options={zones.map((z) => ({ value: z.id, label: `${z.code} — ${z.nom}` }))}
+          />
         </FilterField>
         {!estGros && (
           <FilterField label="Revendeur gros">
-            <select value={grosF} onChange={(e) => setGrosF(e.target.value)}>
-              <option value="">Tous</option>
-              {gros.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.code} — {g.raison_sociale}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              value={grosF}
+              onChange={setGrosF}
+              allowEmpty
+              emptyLabel="Tous"
+              options={gros.map((g) => ({
+                value: g.id,
+                label: `${g.code} — ${g.raison_sociale}`,
+              }))}
+            />
           </FilterField>
         )}
         <FilterField label="Gouvernorat">
-          <select
+          <SearchableSelect
             value={gouvF}
-            onChange={(e) => {
-              setGouvF(e.target.value);
+            onChange={(v) => {
+              setGouvF(v);
               setDelF("");
               setVilleF("");
             }}
-          >
-            <option value="">Tous les gouvernorats</option>
-            {gouv.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.code} — {g.nom}
-              </option>
-            ))}
-          </select>
+            allowEmpty
+            emptyLabel="Tous les gouvernorats"
+            options={gouv.map((g) => ({ value: g.id, label: `${g.code} — ${g.nom}` }))}
+          />
         </FilterField>
         <FilterField label="Délégation">
-          <select
+          <SearchableSelect
             value={delF}
-            onChange={(e) => {
-              setDelF(e.target.value);
+            onChange={(v) => {
+              setDelF(v);
               setVilleF("");
             }}
-          >
-            <option value="">Toutes les délégations</option>
-            {delsFiltered.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.code} — {d.nom}
-              </option>
-            ))}
-          </select>
+            allowEmpty
+            emptyLabel="Toutes les délégations"
+            options={delsFiltered.map((d) => ({
+              value: d.id,
+              label: `${d.code} — ${d.nom}`,
+            }))}
+          />
         </FilterField>
         <FilterField label="Ville">
-          <select value={villeF} onChange={(e) => setVilleF(e.target.value)}>
-            <option value="">Toutes les villes</option>
-            {villesFiltered.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.code} — {v.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={villeF}
+            onChange={setVilleF}
+            allowEmpty
+            emptyLabel="Toutes les villes"
+            options={villesFiltered.map((v) => ({
+              value: v.id,
+              label: `${v.code} — ${v.nom}`,
+            }))}
+          />
         </FilterField>
         <FilterField label="Modèle">
-          <select value={modeleF} onChange={(e) => setModeleF(e.target.value)}>
-            <option value="">Tous</option>
-            {modeles.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.marque} {m.modele} ({m.volume_litres} L)
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={modeleF}
+            onChange={setModeleF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={modeles.map((m) => ({
+              value: m.id,
+              label: `${m.marque} ${m.modele} (${m.volume_litres} L)`,
+            }))}
+          />
         </FilterField>
         <FilterField label="État">
-          <select value={etatF} onChange={(e) => setEtatF(e.target.value)}>
-            <option value="">Tous</option>
-            {ETATS.map((e) => (
-              <option key={e} value={e}>
-                {etatLabel(e)}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={etatF}
+            onChange={setEtatF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={ETATS.map((e) => ({ value: e, label: etatLabel(e) }))}
+          />
         </FilterField>
         <FilterField label="Affecté PdV">
-          <select value={affecteF} onChange={(e) => setAffecteF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="oui">Oui</option>
-            <option value="non">Non</option>
-          </select>
+          <SearchableSelect
+            value={affecteF}
+            onChange={setAffecteF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "oui", label: "Oui" },
+              { value: "non", label: "Non" },
+            ]}
+          />
         </FilterField>
       </FilterBar>
 
@@ -524,36 +529,32 @@ export function FrigosPage() {
             {!editing && !estGros && (
               <label>
                 Revendeur gros
-                <select
+                <SearchableSelect
                   required
                   value={form.revendeur_gros_id}
-                  onChange={(e) =>
-                    setForm({ ...form, revendeur_gros_id: e.target.value })
-                  }
-                >
-                  <option value="">Choisir…</option>
-                  {gros.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.code} — {g.raison_sociale}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setForm({ ...form, revendeur_gros_id: v })}
+                  allowEmpty
+                  emptyLabel="Choisir…"
+                  options={gros.map((g) => ({
+                    value: g.id,
+                    label: `${g.code} — ${g.raison_sociale}`,
+                  }))}
+                />
               </label>
             )}
             <label>
               Modèle
-              <select
+              <SearchableSelect
                 required
                 value={form.modele_id}
-                onChange={(e) => setForm({ ...form, modele_id: e.target.value })}
-              >
-                <option value="">Choisir…</option>
-                {modeles.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.marque} {m.modele} ({m.volume_litres} L)
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setForm({ ...form, modele_id: v })}
+                allowEmpty
+                emptyLabel="Choisir…"
+                options={modeles.map((m) => ({
+                  value: m.id,
+                  label: `${m.marque} ${m.modele} (${m.volume_litres} L)`,
+                }))}
+              />
             </label>
             <label>
               Volume (L)
@@ -573,16 +574,11 @@ export function FrigosPage() {
             </label>
             <label>
               État
-              <select
+              <SearchableSelect
                 value={form.etat}
-                onChange={(e) => setForm({ ...form, etat: e.target.value })}
-              >
-                {ETATS.map((e) => (
-                  <option key={e} value={e}>
-                    {etatLabel(e)}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setForm({ ...form, etat: v })}
+                options={ETATS.map((e) => ({ value: e, label: etatLabel(e) }))}
+              />
             </label>
             {!editing && (
               <p className="muted">

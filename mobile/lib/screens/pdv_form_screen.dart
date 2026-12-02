@@ -289,43 +289,28 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
               onChanged: (v) => setState(() => _type = v),
             ),
             const SizedBox(height: 12),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Ville'),
-              subtitle: Text(_villeLabel ?? 'Choisir…'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () async {
-                final row = await pickRow(
-                  context,
-                  title: 'Ville',
-                  rows: _villes,
-                  label: (v) => '${v['nom']} (${v['code']})',
-                );
-                if (row == null) return;
-                setState(() {
-                  _villeId = row['id'].toString();
-                  _villeLabel = '${row['nom']} (${row['code']})';
-                });
-              },
+            SearchablePickField(
+              label: 'Ville',
+              valueId: _villeId,
+              valueLabel: _villeLabel,
+              rows: _villes,
+              itemLabel: (v) => '${v['nom']} (${v['code']})',
+              onSelected: (row) => setState(() {
+                _villeId = row['id'].toString();
+                _villeLabel = '${row['nom']} (${row['code']})';
+              }),
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Client détaillant'),
-              subtitle: Text(_clientLabel ?? 'Choisir…'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () async {
-                final row = await pickRow(
-                  context,
-                  title: 'Client',
-                  rows: _clients,
-                  label: (c) => '${c['code']} — ${c['raison_sociale']}',
-                );
-                if (row == null) return;
-                setState(() {
-                  _clientId = row['id'].toString();
-                  _clientLabel = row['raison_sociale']?.toString();
-                });
-              },
+            const SizedBox(height: 12),
+            SearchablePickField(
+              label: 'Client détaillant',
+              valueId: _clientId,
+              valueLabel: _clientLabel,
+              rows: _clients,
+              itemLabel: (c) => '${c['code']} — ${c['raison_sociale']}',
+              onSelected: (row) => setState(() {
+                _clientId = row['id'].toString();
+                _clientLabel = row['raison_sociale']?.toString();
+              }),
             ),
           ],
           TextField(

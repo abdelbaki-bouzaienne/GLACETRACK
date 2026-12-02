@@ -97,63 +97,59 @@ class _AuditsGestionScreenState extends State<AuditsGestionScreen> {
                     decoration: const InputDecoration(
                         labelText: 'Référence', border: OutlineInputBorder()),
                   ),
-                  ListTile(
-                    title: const Text('Point de vente'),
-                    subtitle: Text(_label(
-                        data.pdvs, pdvId, (p) => '${p['code']} — ${p['nom']}')),
-                    onTap: () async {
-                      final row = await pickRow(
-                        ctx,
-                        title: 'Point de vente',
-                        rows: data.pdvs,
-                        label: (p) => '${p['code']} — ${p['nom']}',
-                      );
-                      if (row != null)
-                        setSheet(() => pdvId = row['id'].toString());
-                    },
+                  const SizedBox(height: 12),
+                  SearchablePickField(
+                    label: 'Point de vente',
+                    valueId: pdvId,
+                    valueLabel: pdvId == null
+                        ? null
+                        : _label(data.pdvs, pdvId,
+                            (p) => '${p['code']} — ${p['nom']}'),
+                    rows: data.pdvs,
+                    itemLabel: (p) => '${p['code']} — ${p['nom']}',
+                    onSelected: (row) =>
+                        setSheet(() => pdvId = row['id'].toString()),
                   ),
-                  ListTile(
-                    title: const Text('Modèle'),
-                    subtitle: Text(_label(
-                        data.modeles,
-                        modeleId,
-                        (m) =>
-                            m['nom']?.toString() ??
-                            m['libelle']?.toString() ??
-                            '')),
-                    onTap: () async {
-                      final row = await pickRow(
-                        ctx,
-                        title: 'Modèle d’audit',
-                        rows: data.modeles,
-                        label: (m) =>
-                            m['nom']?.toString() ??
-                            m['libelle']?.toString() ??
-                            m['id'].toString(),
-                      );
-                      if (row != null)
-                        setSheet(() => modeleId = row['id'].toString());
-                    },
+                  const SizedBox(height: 12),
+                  SearchablePickField(
+                    label: 'Modèle',
+                    valueId: modeleId,
+                    valueLabel: modeleId == null
+                        ? null
+                        : _label(
+                            data.modeles,
+                            modeleId,
+                            (m) =>
+                                m['nom']?.toString() ??
+                                m['libelle']?.toString() ??
+                                ''),
+                    rows: data.modeles,
+                    itemLabel: (m) =>
+                        m['nom']?.toString() ??
+                        m['libelle']?.toString() ??
+                        m['id'].toString(),
+                    onSelected: (row) =>
+                        setSheet(() => modeleId = row['id'].toString()),
                   ),
-                  ListTile(
-                    title: const Text('Auditeur'),
-                    subtitle: Text(_label(
-                        auditeurs,
-                        auditeurId,
-                        (u) =>
-                            u['nom_complet']?.toString() ??
-                            u['identifiant'].toString())),
-                    onTap: () async {
-                      final row = await pickRow(
-                        ctx,
-                        title: 'Auditeur',
-                        rows: auditeurs,
-                        label: (u) => '${u['nom_complet'] ?? u['identifiant']}',
-                      );
-                      if (row != null)
-                        setSheet(() => auditeurId = row['id'].toString());
-                    },
+                  const SizedBox(height: 12),
+                  SearchablePickField(
+                    label: 'Auditeur',
+                    valueId: auditeurId,
+                    valueLabel: auditeurId == null
+                        ? null
+                        : _label(
+                            auditeurs,
+                            auditeurId,
+                            (u) =>
+                                u['nom_complet']?.toString() ??
+                                u['identifiant'].toString()),
+                    rows: auditeurs,
+                    itemLabel: (u) =>
+                        '${u['nom_complet'] ?? u['identifiant']}',
+                    onSelected: (row) =>
+                        setSheet(() => auditeurId = row['id'].toString()),
                   ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: date,
                     decoration: const InputDecoration(
