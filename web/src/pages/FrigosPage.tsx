@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Delegation,
   Gouvernorat,
@@ -27,6 +28,7 @@ import {
 import { FilterBar, FilterField } from "../components/FilterBar";
 import { PhotoSlots, SLOTS_FRIGO } from "../components/PhotoSlots";
 import { SearchableSelect } from "../components/SearchableSelect";
+import { parseFrigoQrPayload } from "../qrFrigo";
 import { useSession } from "../session";
 
 function etatLabel(etat: string): string {
@@ -41,6 +43,7 @@ const ETATS = ["FONCTIONNEL", "EN_MAINTENANCE", "EN_PANNE", "HORS_SERVICE"];
 
 export function FrigosPage() {
   const { token, canWriteParc, estGros, estSociete } = useSession();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [rows, setRows] = useState<Refrigerateur[]>([]);
   const [modeles, setModeles] = useState<ModeleRefrigerateur[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
@@ -313,6 +316,25 @@ export function FrigosPage() {
     }
   }
 
+  /** Deep-link QR : /frigos?serie=… ouvre la fiche. */
+  useEffect(() => {
+    const raw = searchParams.get("serie") || searchParams.get("qr");
+    if (!raw || rows.length === 0) return;
+    const serie = parseFrigoQrPayload(raw) ?? raw.trim();
+    const hit = rows.find(
+      (r) => r.numero_serie.toLowerCase() === serie.toLowerCase()
+    );
+    if (!hit) {
+      setError(`Aucun conservateur « ${serie} » dans votre périmètre.`);
+      return;
+    }
+    void openDetail(hit);
+    const next = new URLSearchParams(searchParams);
+    next.delete("serie");
+    next.delete("qr");
+    setSearchParams(next, { replace: true });
+  }, [rows, searchParams, setSearchParams]);
+
   const formModeleVolume =
     modeles.find((m) => m.id === form.modele_id)?.volume_litres ?? null;
 
@@ -546,7 +568,14 @@ export function FrigosPage() {
                       .catch(() => undefined);
                   }}
                 />
-                <p className="mono muted">GLACETRACK:FRIGO:{detail.numero_serie}</p>
+                <p className="mono muted" style={{ wordBreak: "break-all" }}>
+                  {`${window.location.origin}/q/frigo/${encodeURIComponent(detail.numero_serie)}`}
+                </p>
+                <p className="muted">
+                  Scannez avec l’appareil photo du téléphone : le lien ouvre cette fiche
+                  après connexion. Dans l’app mobile, menu « Scan QR » lit aussi les
+                  anciens codes GLACETRACK:FRIGO:…
+                </p>
               </div>
               <div>
                 <h4>Photos (emplacement / vue / plaque)</h4>

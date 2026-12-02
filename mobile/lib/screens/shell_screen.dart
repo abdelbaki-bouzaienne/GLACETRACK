@@ -404,7 +404,12 @@ class _ShellScreenState extends State<ShellScreen> {
           onPressed: () {
             Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => QrLookupScreen(store: widget.store),
+                builder: (_) => QrLookupScreen(
+                  store: widget.store,
+                  api: widget.api,
+                  sync: widget.sync,
+                  user: _user,
+                ),
               ),
             );
           },
@@ -603,7 +608,12 @@ class _ShellScreenState extends State<ShellScreen> {
         onPressed: () {
           Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => QrLookupScreen(store: widget.store),
+              builder: (_) => QrLookupScreen(
+                store: widget.store,
+                api: widget.api,
+                sync: widget.sync,
+                user: _user,
+              ),
             ),
           );
         },

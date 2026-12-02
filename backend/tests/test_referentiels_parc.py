@@ -109,7 +109,7 @@ async def test_list_refrigerateurs_et_qr(client: AsyncClient, token_admin: str):
     assert r.status_code == 200
     frigos = r.json()
     assert len(frigos) >= 5
-    assert frigos[0]["qr_payload"].startswith("GLACETRACK:FRIGO:")
+    assert "/q/frigo/" in frigos[0]["qr_payload"]
     frigo_id = frigos[0]["id"]
     qr = await client.get(f"/api/refrigerateurs/{frigo_id}/qr.png", headers=auth(token_admin))
     assert qr.status_code == 200

@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Annotated, Any
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 import asyncpg
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
+from ..config import get_settings
 from ..db import acquire_with_context, pool_for_profil
 from ..deps import CurrentUser, get_current_user, require_gros, require_write_parc
 from ..write_errors import http_from_postgres
@@ -53,13 +55,45 @@ LEFT JOIN delegation d ON d.id = v.delegation_id
 """
 
 
-def _qr_payload(numero_serie: str) -> str:
-    return f"GLACETRACK:FRIGO:{numero_serie}"
+def _public_web_base(request: Request | None = None) -> str:
+    """URL web pour deep-link QR.
+
+    Préfère WEB_PUBLIC_URL. Si elle pointe encore vers localhost et que la
+    requête arrive via un reverse-proxy (Host public), on dérive l’URL web.
+    On ignore un Host d’API directe (ex. :8001) pour ne pas encoder le mauvais port.
+    """
+    configured = get_settings().web_public_url.rstrip("/")
+    local = "localhost" in configured or "127.0.0.1" in configured
+    if request is not None and local:
+        host = (
+            request.headers.get("x-forwarded-host")
+            or request.headers.get("host")
+            or ""
+        )
+        host_l = host.lower()
+        api_like = (
+            not host
+            or ":8001" in host_l
+            or host_l.startswith("127.0.0.1")
+            or host_l.startswith("localhost")
+        )
+        if not api_like:
+            proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+            return f"{proto}://{host}".rstrip("/")
+    return configured
 
 
-def _frigo_out(row: Any) -> RefrigerateurOut:
+def _qr_payload(numero_serie: str, request: Request | None = None) -> str:
+    """Lien web scannable → ouvre la fiche conservateur (après connexion)."""
+    base = _public_web_base(request)
+    return f"{base}/q/frigo/{quote(str(numero_serie), safe='')}"
+
+
+def _frigo_out(row: Any, request: Request | None = None) -> RefrigerateurOut:
     data = dict(row)
-    return RefrigerateurOut(**data, qr_payload=_qr_payload(data["numero_serie"]))
+    return RefrigerateurOut(
+        **data, qr_payload=_qr_payload(data["numero_serie"], request)
+    )
 
 
 def _aff_row(row) -> AffectationOut:
@@ -99,6 +133,7 @@ async def list_modeles(user: Annotated[CurrentUser, Depends(get_current_user)]):
 
 @router.get("/refrigerateurs", response_model=list[RefrigerateurOut])
 async def list_refrigerateurs(
+    request: Request,
     user: Annotated[CurrentUser, Depends(get_current_user)],
     zone_id: UUID | None = Query(None),
     revendeur_gros_id: UUID | None = Query(None),
@@ -150,12 +185,14 @@ async def list_refrigerateurs(
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         rows = await conn.fetch(sql, *args)
-    return [_frigo_out(r) for r in rows]
+    return [_frigo_out(r, request) for r in rows]
 
 
 @router.get("/refrigerateurs/{frigo_id}", response_model=RefrigerateurOut)
 async def get_refrigerateur(
-    frigo_id: UUID, user: Annotated[CurrentUser, Depends(get_current_user)]
+    frigo_id: UUID,
+    request: Request,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
     async with acquire_with_context(
         pool_for_profil(user.profil),
@@ -165,7 +202,7 @@ async def get_refrigerateur(
         row = await conn.fetchrow(_FRIGO_SELECT + " WHERE r.id = $1", frigo_id)
     if row is None:
         raise HTTPException(404, "Réfrigérateur introuvable")
-    return _frigo_out(row)
+    return _frigo_out(row, request)
 
 
 @router.get(
@@ -267,7 +304,11 @@ async def historique_reparations(
 
 
 @router.get("/refrigerateurs/{frigo_id}/qr.png")
-async def qr_png(frigo_id: UUID, user: Annotated[CurrentUser, Depends(get_current_user)]):
+async def qr_png(
+    frigo_id: UUID,
+    request: Request,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+):
     import io
 
     import qrcode
@@ -282,7 +323,7 @@ async def qr_png(frigo_id: UUID, user: Annotated[CurrentUser, Depends(get_curren
         )
     if serie is None:
         raise HTTPException(404, "Réfrigérateur introuvable")
-    img = qrcode.make(_qr_payload(serie))
+    img = qrcode.make(_qr_payload(serie, request))
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return Response(content=buf.getvalue(), media_type="image/png")

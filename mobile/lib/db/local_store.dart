@@ -675,10 +675,23 @@ class LocalStore {
   Future<Map<String, dynamic>?> findFrigoByQr(String code) async {
     final d = await db;
     final q = code.trim();
+    // Legacy GLACETRACK:FRIGO:serie ou deep-link …/q/frigo/serie
+    var serie = q;
+    final legacy = RegExp(r'^GLACETRACK:FRIGO:(.+)$', caseSensitive: false)
+        .firstMatch(q);
+    if (legacy != null) {
+      serie = legacy.group(1)!.trim();
+    } else {
+      final path = RegExp(r'(?:^|/)q/frigo/([^/?#]+)', caseSensitive: false)
+          .firstMatch(q);
+      if (path != null) {
+        serie = Uri.decodeComponent(path.group(1)!).trim();
+      }
+    }
     final rows = await d.query(
       'refrigerateurs',
-      where: 'numero_serie = ? OR qr_payload = ? OR id = ?',
-      whereArgs: [q, q, q],
+      where: 'numero_serie = ? OR qr_payload = ? OR id = ? OR numero_serie = ?',
+      whereArgs: [q, q, q, serie],
     );
     return rows.isEmpty ? null : rowWithPayload(rows.first);
   }

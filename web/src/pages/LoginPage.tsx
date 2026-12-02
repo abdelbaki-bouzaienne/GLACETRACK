@@ -1,5 +1,5 @@
 import { FormEvent, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { login } from "../api";
 import { BrandLogo } from "../components/BrandLogo";
 import { ThemeToggle } from "../components/ThemeToggle";
@@ -18,6 +18,7 @@ const DEMO_PW = "gros123";
 export function LoginPage() {
   const { setSession } = useSession();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const saved = useMemo(() => lastLogin(), []);
   const [identifiant, setIdentifiant] = useState(saved?.identifiant ?? DEMO_ID);
   const [motDePasse, setMotDePasse] = useState(saved?.motDePasse ?? DEMO_PW);
@@ -51,7 +52,10 @@ export function LoginPage() {
         setHistorique(listIdentifiants());
       }
       setSession(data.access_token, data.utilisateur);
-      navigate("/", { replace: true });
+      const next = params.get("next");
+      const dest =
+        next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+      navigate(dest, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur de connexion");
     } finally {
