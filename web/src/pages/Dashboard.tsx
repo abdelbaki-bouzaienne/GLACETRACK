@@ -78,7 +78,7 @@ export function DashboardPage() {
           estResponsable
             ? fetchPointsVente(token).catch(() => [])
             : Promise.resolve([]),
-          estResponsable
+          estResponsable || estGros || estDetaille
             ? fetchRefrigerateurs(token).catch(() => null)
             : Promise.resolve(null),
         ])) as [
@@ -153,12 +153,6 @@ export function DashboardPage() {
   }, [pdvs]);
 
   const parc = useMemo(() => (frigos ? splitParc(frigos) : null), [frigos]);
-  const partsAff = partsPourcent(
-    parc
-      ? [parc.fonctionnel.n, parc.maintenance.n, parc.panne.n]
-      : [kpis.f, kpis.m, kpis.p],
-  );
-  const partsParc = parc ? partsPourcent([parc.affectes.n, parc.nonAffectes.n]) : null;
 
   const grosBoard = useMemo(() => {
     const actifs = clients.filter((c) => c.actif !== false).length;
@@ -313,171 +307,65 @@ export function DashboardPage() {
         </>
       )}
 
-      {estGros && (
-        <section className="kpi-board" aria-label="Indicateurs réseau">
-          <article className="kpi-card">
-            <p className="kpi-card-label">Réseau filtré</p>
-            <span className="kpi-card-ico" aria-hidden>
-              <KpiIcon name="people" />
-            </span>
-            <p className="kpi-card-value">
-              <strong>{pdvs ? grosBoard.actifs : "—"}</strong>
-              {pdvs ? ` / ${grosBoard.total} clients actifs` : ""}
-            </p>
-            <p className="kpi-card-sub">
-              {pdvs ? `${kpis.pdv} points de vente rattachés` : "Chargement…"}
-            </p>
-          </article>
-          <article className="kpi-card">
-            <p className="kpi-card-label">Parc conservateurs & volume</p>
-            <span className="kpi-card-ico" aria-hidden>
-              <KpiIcon name="fridge" />
-            </span>
-            <p className="kpi-card-value">
-              <strong>{pdvs ? kpis.total : "—"}</strong>
-              {pdvs ? " conservateurs déployés" : ""}
-            </p>
-            <p className="kpi-card-sub">
-              {pdvs ? `Capacité : ${kpis.litres.toLocaleString("fr-TN")} L` : "Chargement…"}
-            </p>
-          </article>
-          <article className="kpi-card alert">
-            <p className="kpi-card-label">Alertes froid & pannes</p>
-            <span className="kpi-card-ico" aria-hidden>
-              <KpiIcon name="alert" />
-            </span>
-            <p className="kpi-card-value">
-              <strong>{pdvs ? grosBoard.alertes : "—"}</strong>
-              {pdvs ? ` client${grosBoard.alertes > 1 ? "s" : ""} à traiter` : ""}
-            </p>
-            <button
-              type="button"
-              className="kpi-card-link"
-              onClick={() =>
-                document.getElementById("alertes-parc")?.scrollIntoView({ behavior: "smooth" })
-              }
-            >
-              Cliquer pour isoler les alertes →
-            </button>
-          </article>
-          <article className="kpi-card">
-            <p className="kpi-card-label">Conformité & audits</p>
-            <span className="kpi-card-ico" aria-hidden>
-              <KpiIcon name="shield" />
-            </span>
-            <p className="kpi-card-value">
-              <strong>{pdvs ? `${grosBoard.froid}%` : "—"}</strong>
-              {pdvs ? " chaîne du froid" : ""}
-            </p>
-            <p className="kpi-card-sub">
-              {grosBoard.aJour} / {grosBoard.contrats} contrats actifs à jour
-            </p>
-          </article>
-        </section>
-      )}
-
-      {estDetaille && (
-        <section className="kpi-strip" aria-label="Indicateurs parc">
-          <div className="kpi">
-            <span className="kpi-label">Points de vente</span>
-            <strong className="kpi-value">{pdvs ? kpis.pdv : "—"}</strong>
-          </div>
-          <div className="kpi">
-            <span className="kpi-label">Parc total</span>
-            <strong className="kpi-value">{pdvs ? kpis.total : "—"}</strong>
-          </div>
-          <div className="kpi ok">
-            <span className="kpi-label">Fonctionnels</span>
-            <strong className="kpi-value">{pdvs ? kpis.f : "—"}</strong>
-          </div>
-          <div className="kpi warn">
-            <span className="kpi-label">Maintenance</span>
-            <strong className="kpi-value">{pdvs ? kpis.m : "—"}</strong>
-          </div>
-          <div className="kpi bad">
-            <span className="kpi-label">En panne</span>
-            <strong className="kpi-value">{pdvs ? kpis.p : "—"}</strong>
-          </div>
-        </section>
-      )}
-
-      {estResponsable && (
-        <section className="societe-board" aria-label="Statistiques réseau">
-          <div className="parc-blocs">
-          <div className="parc-bloc">
-            <ParcEntete
-              n={parc ? parc.affectes.n : pdvs ? kpis.total : null}
-              titre="Parc total affecté"
-              litres={parc ? parc.affectes.litres : pdvs ? volumes.total : null}
-              part={partsParc ? partsParc[0] : null}
-              partTone="aff"
-            />
-            <div className="parc-details">
-              <ParcCarte
-                tone="ok"
-                bucket={parc ? parc.fonctionnel : { n: kpis.f, litres: volumes.ok }}
-                label="Fonctionnel"
-                lien="/frigos"
-                part={partsAff[0]}
-                pret={Boolean(parc || pdvs)}
-              />
-              <ParcCarte
-                tone="warn"
-                bucket={parc ? parc.maintenance : { n: kpis.m, litres: volumes.maint }}
-                label="Maintenance"
-                lien="/interventions"
-                part={partsAff[1]}
-                pret={Boolean(parc || pdvs)}
-              />
-              <ParcCarte
-                tone="bad"
-                bucket={parc ? parc.panne : { n: kpis.p, litres: volumes.panne }}
-                label="Panne"
-                lien="/reclamations"
-                part={partsAff[2]}
-                pret={Boolean(parc || pdvs)}
-              />
-            </div>
-          </div>
-          <div className="parc-bloc">
-            <ParcEntete
-              n={parc ? parc.nonAffectes.n : null}
-              titre="Parc non affecté"
-              litres={parc ? parc.nonAffectes.litres : null}
-              part={partsParc ? partsParc[1] : null}
-              partTone="libre"
-            />
-            {parc && parc.nonAffectes.n > 0 && (
-              <div className="parc-details">
-                {cartesStock(parc).map((carte) => (
-                  <ParcCarte
-                    key={carte.label}
-                    tone={carte.tone}
-                    bucket={carte.bucket}
-                    label={carte.label}
-                    lien={carte.lien}
-                    part={carte.part}
-                    etiquetteDabord
-                  />
-                ))}
+      {(estResponsable || estGros || estDetaille) && (
+        <section className="societe-board" aria-label="Statistiques parc">
+          <ParcBlocs
+            parc={parc}
+            kpis={kpis}
+            volumes={volumes}
+            pret={Boolean(parc || pdvs)}
+            showStock={estResponsable || estGros}
+          />
+          {estResponsable && (
+            <div className="kpi-strip societe-counts">
+              <div className="kpi">
+                <span className="kpi-label">Revendeurs gros</span>
+                <strong className="kpi-value">{grosList ? grosList.length : "—"}</strong>
               </div>
-            )}
-          </div>
-          </div>
-          <div className="kpi-strip societe-counts">
-            <div className="kpi">
-              <span className="kpi-label">Revendeurs gros</span>
-              <strong className="kpi-value">{grosList ? grosList.length : "—"}</strong>
+              <div className="kpi">
+                <span className="kpi-label">Clients</span>
+                <strong className="kpi-value">{grosList ? clients.length : "—"}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Points de vente</span>
+                <strong className="kpi-value">{pdvRegistre ? pdvRegistre.length : "—"}</strong>
+              </div>
             </div>
-            <div className="kpi">
-              <span className="kpi-label">Clients</span>
-              <strong className="kpi-value">{grosList ? clients.length : "—"}</strong>
+          )}
+          {estGros && (
+            <div className="kpi-strip societe-counts">
+              <div className="kpi">
+                <span className="kpi-label">Clients actifs</span>
+                <strong className="kpi-value">
+                  {pdvs ? `${grosBoard.actifs} / ${grosBoard.total}` : "—"}
+                </strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Points de vente</span>
+                <strong className="kpi-value">{pdvs ? kpis.pdv : "—"}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Chaîne du froid</span>
+                <strong className="kpi-value">{pdvs ? `${grosBoard.froid}%` : "—"}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Clients en alerte</span>
+                <strong className="kpi-value">{pdvs ? grosBoard.alertes : "—"}</strong>
+              </div>
             </div>
-            <div className="kpi">
-              <span className="kpi-label">Points de vente</span>
-              <strong className="kpi-value">{pdvRegistre ? pdvRegistre.length : "—"}</strong>
+          )}
+          {estDetaille && (
+            <div className="kpi-strip societe-counts">
+              <div className="kpi">
+                <span className="kpi-label">Points de vente</span>
+                <strong className="kpi-value">{pdvs ? kpis.pdv : "—"}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Réclamations ouvertes</span>
+                <strong className="kpi-value">{ouvertes.length}</strong>
+              </div>
             </div>
-          </div>
+          )}
         </section>
       )}
 
@@ -632,50 +520,6 @@ export function DashboardPage() {
   );
 }
 
-function KpiIcon({ name }: { name: "people" | "fridge" | "alert" | "shield" }) {
-  const common = {
-    viewBox: "0 0 24 24",
-    width: 16,
-    height: 16,
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.7,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-  };
-  if (name === "people") {
-    return (
-      <svg {...common}>
-        <circle cx="9" cy="8" r="2.2" />
-        <circle cx="15.5" cy="8.5" r="1.7" />
-        <path d="M4.8 17.5c.6-2.4 2.4-3.6 4.2-3.6s3.6 1.2 4.2 3.6M14 14.2c1.3-.3 2.6.2 3.3 1.6" />
-      </svg>
-    );
-  }
-  if (name === "fridge") {
-    return (
-      <svg {...common}>
-        <rect x="7" y="3.5" width="10" height="17" rx="1.4" />
-        <path d="M7 10.5h10M10 6.5v2" />
-      </svg>
-    );
-  }
-  if (name === "alert") {
-    return (
-      <svg {...common}>
-        <path d="M12 4.5 4.8 18h14.4L12 4.5z" />
-        <path d="M12 10v3.2M12 16.2h.01" />
-      </svg>
-    );
-  }
-  return (
-    <svg {...common}>
-      <path d="M12 3.8 6 6.2v5.2c0 3.4 2.4 5.6 6 7.3 3.6-1.7 6-3.9 6-7.3V6.2L12 3.8z" />
-      <path d="M9.2 12.1 11 13.8l3.8-3.8" />
-    </svg>
-  );
-}
-
 type Bucket = { n: number; litres: number };
 
 type ParcSplit = {
@@ -785,6 +629,93 @@ function cartesStock(parc: ParcSplit): { tone: string; bucket: Bucket; label: st
   if (parc.stockPanne.n) cartes.push({ tone: "bad", bucket: parc.stockPanne, label: "Panne", lien: "/reclamations", part: parts[2] });
   if (parc.horsService.n) cartes.push({ tone: "hors", bucket: parc.horsService, label: "Hors service", part: parts[3] });
   return cartes;
+}
+
+function ParcBlocs({
+  parc,
+  kpis,
+  volumes,
+  pret,
+  showStock,
+}: {
+  parc: ParcSplit | null;
+  kpis: { f: number; m: number; p: number; total: number };
+  volumes: { ok: number; maint: number; panne: number; total: number };
+  pret: boolean;
+  showStock: boolean;
+}) {
+  const partsAff = partsPourcent(
+    parc
+      ? [parc.fonctionnel.n, parc.maintenance.n, parc.panne.n]
+      : [kpis.f, kpis.m, kpis.p],
+  );
+  const partsParc =
+    showStock && parc ? partsPourcent([parc.affectes.n, parc.nonAffectes.n]) : null;
+  return (
+    <div className={`parc-blocs${showStock ? "" : " parc-blocs-solo"}`}>
+      <div className="parc-bloc">
+        <ParcEntete
+          n={parc ? parc.affectes.n : pret ? kpis.total : null}
+          titre="Parc total affecté"
+          litres={parc ? parc.affectes.litres : pret ? volumes.total : null}
+          part={partsParc ? partsParc[0] : showStock ? null : 100}
+          partTone="aff"
+        />
+        <div className="parc-details">
+          <ParcCarte
+            tone="ok"
+            bucket={parc ? parc.fonctionnel : { n: kpis.f, litres: volumes.ok }}
+            label="Fonctionnel"
+            lien="/frigos"
+            part={partsAff[0]}
+            pret={pret}
+          />
+          <ParcCarte
+            tone="warn"
+            bucket={parc ? parc.maintenance : { n: kpis.m, litres: volumes.maint }}
+            label="Maintenance"
+            lien="/interventions"
+            part={partsAff[1]}
+            pret={pret}
+          />
+          <ParcCarte
+            tone="bad"
+            bucket={parc ? parc.panne : { n: kpis.p, litres: volumes.panne }}
+            label="Panne"
+            lien="/reclamations"
+            part={partsAff[2]}
+            pret={pret}
+          />
+        </div>
+      </div>
+      {showStock && (
+        <div className="parc-bloc">
+          <ParcEntete
+            n={parc ? parc.nonAffectes.n : null}
+            titre="Parc non affecté"
+            litres={parc ? parc.nonAffectes.litres : null}
+            part={partsParc ? partsParc[1] : null}
+            partTone="libre"
+          />
+          {parc && parc.nonAffectes.n > 0 && (
+            <div className="parc-details">
+              {cartesStock(parc).map((carte) => (
+                <ParcCarte
+                  key={carte.label}
+                  tone={carte.tone}
+                  bucket={carte.bucket}
+                  label={carte.label}
+                  lien={carte.lien}
+                  part={carte.part}
+                  etiquetteDabord
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function ParcEntete({

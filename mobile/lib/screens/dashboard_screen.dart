@@ -114,7 +114,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           : Future.value(<Map<String, dynamic>>[]),
     ]);
     List<Map<String, dynamic>>? frigos;
-    if (societe) {
+    if (societe || gros || u.estDetaille) {
       try {
         frigos = await remoteOrLocal(
           remote: widget.api.listRefrigerateurs,
@@ -172,7 +172,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           today: today,
         );
         final alertes = pdvEnPanne(data.pdvs);
-        final litres = formatLitres(kpis.litres);
         return RefreshIndicator(
           onRefresh: () async => _reload(),
           child: ListView(
@@ -194,61 +193,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: const Text('Ouvrir la carte →'),
                   ),
                 ),
-              if (u?.estGros == true) ...[
-                _KpiCard(
-                  label: 'Réseau filtré',
-                  value: '${board.actifs}',
-                  detail: '/ ${board.totalClients} clients actifs',
-                  sub: '${kpis.pdv} points de vente rattachés',
-                ),
-                _KpiCard(
-                  label: 'Parc conservateurs & volume',
-                  value: '${kpis.total}',
-                  detail: ' conservateurs déployés',
-                  sub: 'Capacité : $litres L',
-                ),
-                _KpiCard(
-                  label: 'Alertes froid & pannes',
-                  value: '${board.alertes}',
-                  detail: board.alertes > 1 ? ' clients à traiter' : ' client à traiter',
-                  sub: 'Voir les points de vente en panne',
-                  alert: true,
-                  onTap: () {
-                    final ctx = _alertesKey.currentContext;
-                    if (ctx != null) {
-                      Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 250));
-                    }
-                  },
-                ),
-                _KpiCard(
-                  label: 'Conformité & audits',
-                  value: '${board.froid}%',
-                  detail: ' chaîne du froid',
-                  sub: '${board.aJour} / ${board.contrats} contrats actifs à jour',
-                ),
-                if (widget.onOpenArbre != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: widget.onOpenArbre,
-                      child: const Text('Ouvrir l’arbre du réseau →'),
-                    ),
-                  ),
-              ],
               if (u != null &&
-                  (u.estDetaille || (u.estSociete && !u.estResponsableSociete)))
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _Chip(label: 'Points de vente', value: '${kpis.pdv}'),
-                    _Chip(label: 'Parc', value: '${kpis.total}'),
-                    _Chip(label: 'Fonctionnels', value: '${kpis.fonctionnel}', tone: _Tone.ok),
-                    _Chip(label: 'Maintenance', value: '${kpis.maintenance}', tone: _Tone.warn),
-                    _Chip(label: 'En panne', value: '${kpis.panne}', tone: _Tone.bad),
-                  ],
-                ),
-              if (u?.estResponsableSociete == true) ...[
+                  (u.estResponsableSociete || u.estGros || u.estDetaille)) ...[
                 _ParcTotal(
                   fonctionnel: parc?.fonctionnel.count ?? kpis.fonctionnel,
                   litresOk: parc?.fonctionnel.litres ?? volumes.ok,
@@ -258,7 +204,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   litresPanne: parc?.panne.litres ?? volumes.panne,
                   affectes: parc?.affectes.count ?? kpis.total,
                   litresAffectes: parc?.affectes.litres ?? volumes.total,
-                  stockConnu: parc != null,
+                  stockConnu: parc != null && (u.estResponsableSociete || u.estGros),
+                  showStock: u.estResponsableSociete || u.estGros,
                   nouveau: parc?.nouveau.count ?? 0,
                   litresNouveau: parc?.nouveau.litres ?? 0,
                   horsService: parc?.horsService.count ?? 0,
@@ -273,16 +220,78 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   onFonctionnel: widget.onOpenFrigos,
                 ),
                 const SizedBox(height: 12),
+                if (u.estResponsableSociete)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _Chip(label: 'Revendeurs gros', value: '${data.gros.length}'),
+                      _Chip(label: 'Clients', value: '${data.clients.length}'),
+                      _Chip(label: 'Points de vente', value: '${data.points.length}'),
+                    ],
+                  ),
+                if (u.estGros)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _Chip(
+                        label: 'Clients actifs',
+                        value: '${board.actifs} / ${board.totalClients}',
+                      ),
+                      _Chip(label: 'Points de vente', value: '${kpis.pdv}'),
+                      _Chip(label: 'Chaîne du froid', value: '${board.froid}%'),
+                      _Chip(
+                        label: 'Clients en alerte',
+                        value: '${board.alertes}',
+                        tone: _Tone.bad,
+                        onTap: () {
+                          final ctx = _alertesKey.currentContext;
+                          if (ctx != null) {
+                            Scrollable.ensureVisible(
+                              ctx,
+                              duration: const Duration(milliseconds: 250),
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                if (u.estDetaille)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _Chip(label: 'Points de vente', value: '${kpis.pdv}'),
+                      _Chip(
+                        label: 'Réclamations ouvertes',
+                        value:
+                            '${countStatut(data.reclamations, 'OUVERTE') + countStatut(data.reclamations, 'EN_COURS')}',
+                        tone: _Tone.warn,
+                      ),
+                    ],
+                  ),
+                if (u.estGros && widget.onOpenArbre != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: widget.onOpenArbre,
+                      child: const Text('Ouvrir l’arbre du réseau →'),
+                    ),
+                  ),
+              ],
+              if (u != null && u.estSociete && !u.estResponsableSociete)
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _Chip(label: 'Revendeurs gros', value: '${data.gros.length}'),
-                    _Chip(label: 'Clients', value: '${data.clients.length}'),
-                    _Chip(label: 'Points de vente', value: '${data.points.length}'),
+                    _Chip(label: 'Points de vente', value: '${kpis.pdv}'),
+                    _Chip(label: 'Parc', value: '${kpis.total}'),
+                    _Chip(label: 'Fonctionnels', value: '${kpis.fonctionnel}', tone: _Tone.ok),
+                    _Chip(label: 'Maintenance', value: '${kpis.maintenance}', tone: _Tone.warn),
+                    _Chip(label: 'En panne', value: '${kpis.panne}', tone: _Tone.bad),
                   ],
                 ),
-              ],
               if (u?.estTechnicien == true)
                 Wrap(
                   spacing: 8,
@@ -399,6 +408,7 @@ class _ParcTotal extends StatelessWidget {
     required this.affectes,
     required this.litresAffectes,
     required this.stockConnu,
+    this.showStock = true,
     required this.nouveau,
     required this.litresNouveau,
     required this.horsService,
@@ -422,6 +432,7 @@ class _ParcTotal extends StatelessWidget {
   final int affectes;
   final int litresAffectes;
   final bool stockConnu;
+  final bool showStock;
   final int nouveau;
   final int litresNouveau;
   final int horsService;
@@ -558,6 +569,7 @@ class _ParcTotal extends StatelessWidget {
         ],
       ),
     );
+    if (!showStock) return affecte;
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= 720) {
@@ -744,11 +756,13 @@ class _Chip extends StatelessWidget {
     required this.label,
     required this.value,
     this.tone = _Tone.neutral,
+    this.onTap,
   });
 
   final String label;
   final String value;
   final _Tone tone;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -758,7 +772,7 @@ class _Chip extends StatelessWidget {
       _Tone.bad => const Color(0xFFD12323),
       _Tone.neutral => Theme.of(context).colorScheme.onSurface,
     };
-    return Container(
+    final child = Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
@@ -772,60 +786,8 @@ class _Chip extends StatelessWidget {
         ],
       ),
     );
+    if (onTap == null) return child;
+    return InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12), child: child);
   }
 }
 
-class _KpiCard extends StatelessWidget {
-  const _KpiCard({
-    required this.label,
-    required this.value,
-    required this.detail,
-    required this.sub,
-    this.alert = false,
-    this.onTap,
-  });
-
-  final String label;
-  final String value;
-  final String detail;
-  final String sub;
-  final bool alert;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final border = alert ? const Color(0xFFD12323) : const Color(0xFF0D6B6E);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: border.withValues(alpha: 0.35)),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: Theme.of(context).textTheme.labelMedium),
-              const SizedBox(height: 6),
-              Text.rich(
-                TextSpan(children: [
-                  TextSpan(
-                    text: value,
-                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
-                  ),
-                  TextSpan(text: detail),
-                ]),
-              ),
-              const SizedBox(height: 4),
-              Text(sub, style: TextStyle(color: alert ? const Color(0xFFD12323) : null)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
