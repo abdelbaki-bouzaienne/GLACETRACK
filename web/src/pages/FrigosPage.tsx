@@ -76,6 +76,14 @@ export function FrigosPage() {
     date_affectation: today(),
   });
 
+  async function loadPdvs(grosId?: string) {
+    const list = await fetchPointsVente(
+      token,
+      grosId && !estGros ? { revendeur_gros_id: grosId } : {}
+    );
+    return list.filter((x) => x.actif !== false);
+  }
+
   async function reload() {
     const filters = {
       zone_id: zoneF || undefined,
@@ -94,7 +102,14 @@ export function FrigosPage() {
       fetchGouvernorats(token).catch(() => [] as Gouvernorat[]),
       fetchDelegations(token).catch(() => [] as Delegation[]),
       fetchVilles(token).catch(() => [] as Ville[]),
-      fetchPointsVente(token).catch(() => [] as PointVente[]),
+      loadPdvs().catch((err) => {
+        setError(
+          err instanceof Error
+            ? `Points de vente indisponibles : ${err.message}`
+            : "Points de vente indisponibles"
+        );
+        return [] as PointVente[];
+      }),
     ]);
     setRows(r);
     setModeles(m);
@@ -103,7 +118,7 @@ export function FrigosPage() {
     setGouv(gv);
     setDels(d);
     setVilles(v);
-    setPdvs(p.filter((x) => x.actif !== false));
+    setPdvs(p);
   }
 
   useEffect(() => {
@@ -162,17 +177,27 @@ export function FrigosPage() {
   );
 
   useEffect(() => {
-    if (!open || editing || estGros || !form.revendeur_gros_id) {
+    if (!open || editing) return;
+    let cancelled = false;
+    const grosId = !estGros ? form.revendeur_gros_id || undefined : undefined;
+    if (!estGros && !grosId) {
       setPdvsFiltreGros(null);
       return;
     }
-    let cancelled = false;
-    fetchPointsVente(token, { revendeur_gros_id: form.revendeur_gros_id })
+    loadPdvs(grosId)
       .then((list) => {
-        if (!cancelled) setPdvsFiltreGros(list.filter((x) => x.actif !== false));
+        if (cancelled) return;
+        if (!estGros && grosId) setPdvsFiltreGros(list);
+        else setPdvs(list);
       })
-      .catch(() => {
-        if (!cancelled) setPdvsFiltreGros([]);
+      .catch((err) => {
+        if (cancelled) return;
+        if (!estGros && grosId) setPdvsFiltreGros([]);
+        setError(
+          err instanceof Error
+            ? `Points de vente indisponibles : ${err.message}`
+            : "Points de vente indisponibles"
+        );
       });
     return () => {
       cancelled = true;
@@ -186,6 +211,7 @@ export function FrigosPage() {
 
   function openCreate() {
     setEditing(null);
+    setError(null);
     setForm({
       numero_serie: "",
       modele_id: "",
@@ -668,7 +694,9 @@ export function FrigosPage() {
                     emptyLabel={
                       !estGros && !form.revendeur_gros_id
                         ? "Choisir d’abord le revendeur gros…"
-                        : "Choisir…"
+                        : pdvOptions.length === 0
+                          ? "Aucun PdV chargé — voir Points de vente"
+                          : "Choisir…"
                     }
                     options={pdvOptions.map((p) => ({
                       value: p.id,
@@ -676,6 +704,13 @@ export function FrigosPage() {
                     }))}
                   />
                 </label>
+                {pdvOptions.length === 0 && (
+                  <p className="muted">
+                    Liste PdV vide. Ouvrez « Points de vente » : si une erreur
+                    s’affiche (ex. HTTP 500), la base doit recevoir les migrations
+                    65/66 (ou redémarrer l’API qui les applique au boot).
+                  </p>
+                )}
               </>
             )}
             <footer className="drawer-foot">
