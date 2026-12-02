@@ -694,9 +694,7 @@ export function FrigosPage() {
                     emptyLabel={
                       !estGros && !form.revendeur_gros_id
                         ? "Choisir d’abord le revendeur gros…"
-                        : pdvOptions.length === 0
-                          ? "Aucun PdV chargé — voir Points de vente"
-                          : "Choisir…"
+                        : "Choisir…"
                     }
                     options={pdvOptions.map((p) => ({
                       value: p.id,

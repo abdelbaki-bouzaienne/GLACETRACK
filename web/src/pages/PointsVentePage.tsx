@@ -93,9 +93,9 @@ export function PointsVentePage() {
   async function reload() {
     const [pv, a, v, c, g, z, gv, d] = await Promise.all([
       fetchPointsVente(token, filters),
-      fetchPointsVenteArbre(token, filters),
-      fetchVilles(token),
-      fetchClients(token),
+      fetchPointsVenteArbre(token, filters).catch(() => [] as GrosArbrePdv[]),
+      fetchVilles(token).catch(() => [] as Ville[]),
+      fetchClients(token).catch(() => [] as RevendeurDetaille[]),
       fetchRevendeursGros(token).catch(() => [] as RevendeurGros[]),
       fetchZones(token).catch(() => [] as Zone[]),
       fetchGouvernorats(token).catch(() => [] as Gouvernorat[]),
