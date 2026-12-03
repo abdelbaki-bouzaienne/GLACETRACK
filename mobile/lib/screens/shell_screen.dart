@@ -171,6 +171,8 @@ class _ShellScreenState extends State<ShellScreen> {
           ? 'Rechargement complet depuis le serveur…'
           : 'Synchronisation…';
     });
+    // Affiche tout de suite la barre de progression.
+    await Future<void>.delayed(Duration.zero);
     try {
       final report = await widget.sync.syncAll(
         plateforme: _plateforme,
@@ -180,8 +182,10 @@ class _ShellScreenState extends State<ShellScreen> {
         },
       );
       await _refreshPending();
+      if (!mounted) return;
       setState(() => _syncStatus = 'OK — ${report.summary}');
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _syncStatus = isOfflineError(e)
             ? 'Hors ligne — impossible de synchroniser. '
@@ -499,7 +503,19 @@ class _ShellScreenState extends State<ShellScreen> {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
-        if (_syncStatus != null) ...[
+        if (_busy) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+          const SizedBox(height: 8),
+          Text(
+            _syncStatus ?? 'Synchronisation en cours…',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          Text(
+            'L’app reste utilisable ; ne fermez pas pendant le transfert.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ] else if (_syncStatus != null) ...[
           const SizedBox(height: 12),
           Text(_syncStatus!,
               style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -508,7 +524,9 @@ class _ShellScreenState extends State<ShellScreen> {
         FilledButton.icon(
           onPressed: _busy || offline ? null : () => _doSync(),
           icon: const Icon(Icons.cloud_sync),
-          label: const Text('Synchroniser (↑ push + ↓ pull)'),
+          label: Text(_busy
+              ? 'Synchronisation…'
+              : 'Synchroniser (↑ push + ↓ pull)'),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -575,6 +593,11 @@ class _ShellScreenState extends State<ShellScreen> {
               ),
             ),
           );
+        },
+        onDelete: (r) async {
+          final id = r['id']?.toString();
+          if (id == null || id.isEmpty) return;
+          await widget.sync.deleteFrigo(id);
         },
         titleOf: _frigoTitle,
         subtitleOf: _frigoSubtitle,
@@ -870,12 +893,16 @@ class _ShellScreenState extends State<ShellScreen> {
             const Text('GLACETRACK',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             Text(
-              u == null ? '' : '${u.displayName} · ${u.roleLabel}',
+              _busy && _syncStatus != null
+                  ? _syncStatus!
+                  : (u == null ? '' : '${u.displayName} · ${u.roleLabel}'),
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
                 color: scheme.onSurfaceVariant,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
@@ -891,11 +918,21 @@ class _ShellScreenState extends State<ShellScreen> {
                 ),
               ),
             ),
-          IconButton(
-            onPressed: _busy ? null : () => _doSync(),
-            icon: const Icon(Icons.sync),
-            tooltip: 'Synchroniser',
-          ),
+          if (_busy)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else
+            IconButton(
+              onPressed: () => _doSync(),
+              icon: const Icon(Icons.sync),
+              tooltip: 'Synchroniser',
+            ),
         ],
       ),
       drawer: Drawer(
@@ -970,9 +1007,46 @@ class _ShellScreenState extends State<ShellScreen> {
           ),
         ),
       ),
-      body: bottom.isEmpty
-          ? const SizedBox.shrink()
-          : _pageFor(bottom[safeIndex].id),
+      body: Column(
+        children: [
+          if (_busy)
+            Material(
+              color: scheme.secondaryContainer,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _syncStatus ?? 'Synchronisation…',
+                        style: TextStyle(
+                          color: scheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: bottom.isEmpty
+                ? const SizedBox.shrink()
+                : _pageFor(bottom[safeIndex].id),
+          ),
+        ],
+      ),
       bottomNavigationBar: bottom.isEmpty
           ? null
           : NavigationBar(

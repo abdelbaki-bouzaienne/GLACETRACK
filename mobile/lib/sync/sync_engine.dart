@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../api/client.dart';
 import '../db/local_store.dart';
+import '../net/offline.dart';
 
 class SyncReport {
   SyncReport({
@@ -108,22 +109,23 @@ class SyncEngine {
     await prefs.remove('pull_generation');
   }
 
-  Future<void> pull() async {
+  Future<void> pull({void Function(String step)? onStep}) async {
     try {
-      await _pullOnce();
+      await _pullOnce(onStep: onStep);
     } on ApiStatusException catch (e) {
       // L'UUID local ne correspond plus à une ligne (base recréée, ou autre compte).
       if (!e.appareilIntrouvable || appareilId == null) rethrow;
       final plateforme = prefs.getString('appareil_plateforme') ?? 'ANDROID';
       await _forgetAppareil();
       await ensureAppareil(plateforme: plateforme, force: true);
-      await _pullOnce();
+      await _pullOnce(onStep: onStep);
     }
   }
 
-  Future<void> _pullOnce() async {
+  Future<void> _pullOnce({void Function(String step)? onStep}) async {
     // Une fois : pull complet, pour récupérer lat/lon et les lignes déjà en cache.
     final full = (prefs.getInt('pull_generation') ?? 0) < 2;
+    onStep?.call('Téléchargement du parc…');
     final data = await api.syncPull(
       since: full ? null : lastCursor,
       appareilId: appareilId,
@@ -132,26 +134,57 @@ class SyncEngine {
 
     Future<void> apply(
       String key,
-      Future<void> Function(Map<String, dynamic>) upsert,
-    ) async {
-      for (final row in (tables[key] as List<dynamic>? ?? [])) {
+      Future<void> Function(Map<String, dynamic>) upsert, {
+      String? label,
+    }) async {
+      final list = tables[key] as List<dynamic>? ?? [];
+      if (list.isEmpty) return;
+      if (label != null) onStep?.call(label);
+      var i = 0;
+      for (final row in list) {
         await upsert(Map<String, dynamic>.from(row as Map));
+        i++;
+        // Laisse le thread UI peindre (évite l’impression de freeze).
+        if (i % 25 == 0) {
+          await Future<void>.delayed(Duration.zero);
+        }
       }
     }
 
-    await apply('point_vente', store.upsertPointVente);
-    await apply('refrigerateur', store.upsertRefrigerateur);
-    await apply('affectation_equipement', store.upsertAffectation);
-    await apply('reclamation', store.upsertReclamation);
-    await apply('intervention', store.upsertIntervention);
-    await apply('audit', store.upsertAudit);
+    // Référentiels d’abord : combos utilisables même si le reste est interrompu.
+    final modelesPull = tables['modele_refrigerateur'] as List<dynamic>? ?? [];
+    if (modelesPull.isNotEmpty) {
+      onStep?.call('Modèles frigo (${modelesPull.length})…');
+      await store.replaceModelesRefrigerateur([
+        for (final row in modelesPull) Map<String, dynamic>.from(row as Map),
+      ]);
+    }
+    final villesPull = tables['ville'] as List<dynamic>? ?? [];
+    if (villesPull.isNotEmpty) {
+      onStep?.call('Villes (${villesPull.length})…');
+      await store.replaceVilles([
+        for (final row in villesPull) Map<String, dynamic>.from(row as Map),
+      ]);
+    }
+
+    await apply('point_vente', store.upsertPointVente,
+        label: 'Points de vente…');
+    await apply('refrigerateur', store.upsertRefrigerateur,
+        label: 'Conservateurs…');
+    await apply('affectation_equipement', store.upsertAffectation,
+        label: 'Affectations…');
+    await apply('reclamation', store.upsertReclamation,
+        label: 'Réclamations…');
+    await apply('intervention', store.upsertIntervention,
+        label: 'Interventions…');
+    await apply('audit', store.upsertAudit, label: 'Audits…');
     await apply('resultat_audit', store.upsertResultatAudit);
     await apply('modele_audit', store.upsertModeleAudit);
     await apply('critere_audit', store.upsertCritereAudit);
-    await apply('contrat', store.upsertContrat);
+    await apply('contrat', store.upsertContrat, label: 'Contrats…');
     await apply('piece_jointe', store.upsertPieceJointe);
     try {
-      await store.backfillReferentiels();
+      await store.backfillReferentiels(forcePlaceholders: true);
     } catch (_) {}
 
     final cursor = data['curseur']?.toString();
@@ -267,31 +300,40 @@ class SyncEngine {
       if (pushedPhotos < 0) pushedPhotos = 0;
 
       step('Réception depuis le serveur…');
-      await pull();
+      await pull(onStep: step);
 
-      step('Référentiels (modèles, villes)…');
-      var modeles = 0;
-      var villes = 0;
+      // Complément API si le pull n’a pas encore les refs (API ancienne).
+      var modeles = await store.countRows('modeles_refrigerateur');
+      var villes = await store.countRows('villes');
       var frigos = 0;
       var carte = 0;
-      try {
-        modeles = await cacheModelesRefrigerateur();
-      } catch (e) {
-        warnings.add('Modèles non rechargés');
+      if (modeles == 0 || await store.modelesLookPlaceholder()) {
+        step('Complément modèles…');
+        try {
+          modeles = await cacheModelesRefrigerateur();
+        } catch (_) {
+          warnings.add('Modèles non rechargés');
+        }
       }
-      try {
-        villes = await cacheVilles();
-      } catch (e) {
-        warnings.add('Villes non rechargées');
+      if (villes == 0) {
+        step('Complément villes…');
+        try {
+          villes = await cacheVilles();
+        } catch (_) {
+          warnings.add('Villes non rechargées');
+        }
       }
+      step('Enrichissement conservateurs…');
       try {
         frigos = await cacheFrigosEnrichis();
-      } catch (e) {
+        await store.backfillReferentiels(forcePlaceholders: true);
+      } catch (_) {
         warnings.add('Conservateurs enrichis non rechargés');
       }
+      step('Carte…');
       try {
         carte = await cacheCarte();
-      } catch (e) {
+      } catch (_) {
         warnings.add('Carte non rechargée');
       }
 
@@ -518,11 +560,19 @@ class SyncEngine {
     String? dateAcquisition,
     String? revendeurGrosId,
   }) async {
+    final serie = numeroSerie.trim();
+    if (await store.hasLocalSerie(serie)) {
+      throw StateError(
+        'Le n° série « $serie » existe déjà en local. '
+        'Ouvrez la fiche existante ou supprimez le doublon '
+        '(glisser vers la gauche dans la liste).',
+      );
+    }
     final now = DateTime.now().toUtc();
     final id = _uuid.v4();
     final payload = <String, dynamic>{
       'id': id,
-      'numero_serie': numeroSerie,
+      'numero_serie': serie,
       'modele_id': modeleId,
       'etat': etat,
       if (dateAcquisition != null) 'date_acquisition': dateAcquisition,
@@ -541,6 +591,43 @@ class SyncEngine {
       'updated_at': now.toIso8601String(),
     });
     return id;
+  }
+
+  /// Supprime un conservateur : API si possible, sinon file + SQLite local.
+  Future<void> deleteFrigo(String id) async {
+    final pending = await store.pendingMutations();
+    var onlyLocalCreate = false;
+    for (final m in pending) {
+      final raw = m['payload_json'];
+      if (raw is! String) continue;
+      try {
+        final p = jsonDecode(raw);
+        if (p is Map &&
+            m['type'] == 'refrigerateur.create' &&
+            p['id']?.toString() == id) {
+          onlyLocalCreate = true;
+          break;
+        }
+      } catch (_) {}
+    }
+    if (onlyLocalCreate) {
+      await store.deleteRefrigerateurLocal(id);
+      return;
+    }
+    try {
+      await api.deleteRefrigerateur(id);
+      await store.deleteRefrigerateurLocal(id);
+    } catch (e) {
+      if (!isOfflineError(e)) rethrow;
+      final now = DateTime.now().toUtc();
+      await store.enqueueMutation(
+        cle: _uuid.v4(),
+        type: 'refrigerateur.delete',
+        payload: {'id': id},
+        clientCreeLe: now,
+      );
+      await store.deleteRefrigerateurLocal(id);
+    }
   }
 
   Future<void> queueFrigoUpdate({

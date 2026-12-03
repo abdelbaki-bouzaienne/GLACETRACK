@@ -13,6 +13,7 @@ class ApiListScreen extends StatefulWidget {
     this.icon = Icons.list_alt,
     this.onOpen,
     this.onAdd,
+    this.onDelete,
     this.onItineraire,
     this.phoneOf,
     this.addLabel = 'Ajouter',
@@ -24,6 +25,8 @@ class ApiListScreen extends StatefulWidget {
   final IconData icon;
   final Future<void> Function(Map<String, dynamic> row)? onOpen;
   final Future<void> Function()? onAdd;
+  /// Glisser pour supprimer (ex. doublons hors ligne).
+  final Future<void> Function(Map<String, dynamic> row)? onDelete;
   final void Function(Map<String, dynamic> row)? onItineraire;
   /// Téléphone du contact. Un bouton Appeler s'affiche s'il y a un numéro.
   final String? Function(Map<String, dynamic> row)? phoneOf;
@@ -125,6 +128,14 @@ class _ApiListScreenState extends State<ApiListScreen> {
                     onChanged: (v) => setState(() => _query = v),
                   ),
                 ),
+                if (widget.onDelete != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    child: Text(
+                      'Glisser une ligne vers la gauche pour supprimer un doublon.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: () async => _reload(),
@@ -143,7 +154,7 @@ class _ApiListScreenState extends State<ApiListScreen> {
                                 const Divider(height: 1),
                             itemBuilder: (context, i) {
                               final row = shown[i];
-                              return ListTile(
+                              final tile = ListTile(
                                 leading: Icon(widget.icon),
                                 title: Text(widget.titleOf(row)),
                                 subtitle: Text(widget.subtitleOf(row)),
@@ -174,6 +185,58 @@ class _ApiListScreenState extends State<ApiListScreen> {
                                         await widget.onOpen!(row);
                                         if (mounted) _reload();
                                       },
+                              );
+                              if (widget.onDelete == null) return tile;
+                              return Dismissible(
+                                key: ValueKey(
+                                  'row-${row['id'] ?? widget.titleOf(row)}-$i',
+                                ),
+                                direction: DismissDirection.endToStart,
+                                background: Container(
+                                  color: Theme.of(context).colorScheme.error,
+                                  alignment: Alignment.centerRight,
+                                  padding: const EdgeInsets.only(right: 20),
+                                  child: const Icon(
+                                    Icons.delete_outline,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                confirmDismiss: (_) async {
+                                  final ok = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('Supprimer ?'),
+                                      content: Text(
+                                        'Supprimer « ${widget.titleOf(row)} » ?',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, false),
+                                          child: const Text('Annuler'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          child: const Text('Supprimer'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  return ok == true;
+                                },
+                                onDismissed: (_) async {
+                                  try {
+                                    await widget.onDelete!(row);
+                                  } catch (e) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('$e')),
+                                    );
+                                  }
+                                  if (mounted) _reload();
+                                },
+                                child: tile,
                               );
                             },
                           ),

@@ -183,14 +183,26 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
 
   static String _modeleItemLabel(Map<String, dynamic> m) {
     final marque = m['marque']?.toString().trim() ?? '';
-    final modele = m['modele']?.toString().trim() ?? '';
-    final name = '$marque $modele'.trim();
+    var modele = m['modele']?.toString().trim() ?? '';
+    final modeleLower = modele.toLowerCase();
+    if (modeleLower == 'modèle' || modeleLower == 'modele') modele = '';
+    final libelle = m['libelle']?.toString().trim() ?? '';
+    final name = ('$marque $modele').trim().isNotEmpty
+        ? ('$marque $modele').trim()
+        : (libelle.toLowerCase() == 'modèle' || libelle.toLowerCase() == 'modele'
+            ? ''
+            : libelle);
     final vol = m['volume_litres'];
-    final volLabel = vol == null || '$vol' == 'null' ? null : '$vol';
+    final volLabel = vol == null || '$vol' == 'null' || '$vol'.isEmpty
+        ? null
+        : '$vol';
     if (name.isEmpty) {
+      final id = m['id']?.toString() ?? '';
+      final short =
+          id.length > 8 ? id.substring(0, 8).toUpperCase() : id.toUpperCase();
       return volLabel != null
-          ? 'Modèle ($volLabel L)'
-          : 'Modèle ${m['id'] ?? ''}'.trim();
+          ? 'Réf. $short ($volLabel L)'
+          : (short.isEmpty ? 'Référence inconnue' : 'Réf. $short');
     }
     return volLabel != null ? '$name ($volLabel L)' : name;
   }
@@ -230,6 +242,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
   }
 
   Future<void> _save() async {
+    if (_busy) return; // anti double-tap (setState async)
     if (_modeleId == null) {
       setState(() => _error = 'Choisissez un modèle');
       return;
@@ -252,8 +265,8 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
         return;
       }
     }
+    _busy = true;
     setState(() {
-      _busy = true;
       _error = null;
     });
     try {
@@ -281,9 +294,16 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
           },
         );
       } else {
+        final serie = _serie.text.trim();
+        if (await widget.sync.store.hasLocalSerie(serie)) {
+          throw StateError(
+            'Le n° série « $serie » existe déjà. '
+            'Supprimez le doublon (glisser à gauche) ou ouvrez la fiche.',
+          );
+        }
         final created = await onlineOrQueue(
           online: () => widget.api.createRefrigerateur({
-            'numero_serie': _serie.text.trim(),
+            'numero_serie': serie,
             'modele_id': _modeleId,
             'etat': _etat,
             if (date != null) 'date_acquisition': date,
@@ -291,7 +311,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
           }),
           queue: () async {
             final id = await widget.sync.queueFrigoCreate(
-              numeroSerie: _serie.text.trim(),
+              numeroSerie: serie,
               modeleId: _modeleId!,
               etat: _etat,
               dateAcquisition: date,
@@ -334,20 +354,24 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
   }
 
   Future<void> _delete() async {
+    if (_busy) return;
     final ok = await confirmAction(
       context,
-      'Supprimer le conservateur ${_serie.text.trim()} ? Impossible s’il est encore affecté.',
+      'Supprimer le conservateur ${_serie.text.trim()} ? '
+      'Les doublons créés hors ligne (file non synchronisée) sont retirés tout de suite.',
     );
     if (!ok) return;
-    setState(() => _busy = true);
+    _busy = true;
+    setState(() {});
     try {
-      await widget.api.deleteRefrigerateur(widget.existing!['id'].toString());
+      await widget.sync.deleteFrigo(widget.existing!['id'].toString());
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       setState(() => _error = formErrorMessage(
             e,
             offlineHint:
-                'Hors ligne — suppression impossible. Reconnectez-vous puis réessayez.',
+                'Suppression locale si la création était encore en file ; '
+                'sinon reconnectez-vous pour supprimer côté serveur.',
           ));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -463,6 +487,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
           SaveBar(
             busy: _busy,
             label: 'Enregistrer',
+            deleteLabel: 'Supprimer ce conservateur',
             onSave: _save,
             onDelete: _editing ? _delete : null,
           ),

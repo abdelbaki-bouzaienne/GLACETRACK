@@ -91,6 +91,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
   }
 
   Future<void> _save() async {
+    if (_busy) return;
     if (_raison.text.trim().isEmpty ||
         (!_editing && _code.text.trim().isEmpty)) {
       setState(() => _error = 'Code et raison sociale sont obligatoires');
@@ -100,8 +101,8 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
       setState(() => _error = 'Choisissez la ville du point de vente principal');
       return;
     }
+    _busy = true;
     setState(() {
-      _busy = true;
       _error = null;
     });
     try {

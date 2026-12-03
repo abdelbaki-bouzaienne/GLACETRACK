@@ -52,11 +52,17 @@ class ApiClient {
           'Authorization': 'Bearer $token',
       };
 
-  Future<T> _guard<T>(Future<T> Function() run) {
+  /// Enveloppe réseau : session offline → erreur locale ; sinon timeout court.
+  ///
+  /// Attention : ne jamais s’appeler soi-même (Stack Overflow).
+  Future<T> _guard<T>(
+    Future<T> Function() run, {
+    Duration timeout = const Duration(seconds: 8),
+  }) {
     if (isOfflineSession) {
       return Future<T>.error(OfflineException('session hors ligne'));
     }
-    return _guard(run);
+    return guardNetwork(run, timeout: timeout);
   }
 
   Future<Map<String, dynamic>> login(
@@ -148,7 +154,7 @@ class ApiClient {
         throw ApiStatusException('Pull', r.statusCode, r.body);
       }
       return jsonDecode(r.body) as Map<String, dynamic>;
-    });
+    }, timeout: const Duration(seconds: 120));
   }
 
   Future<Map<String, dynamic>> syncPush(Map<String, dynamic> body) async {
@@ -162,7 +168,7 @@ class ApiClient {
         throw ApiStatusException('Push', r.statusCode, r.body);
       }
       return jsonDecode(r.body) as Map<String, dynamic>;
-    });
+    }, timeout: const Duration(seconds: 120));
   }
 
   Future<Map<String, dynamic>> uploadPhoto({

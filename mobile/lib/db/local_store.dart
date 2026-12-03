@@ -688,6 +688,31 @@ class LocalStore {
     }
   }
 
+  static bool _isPlaceholderModeleName(String? marque, String? modele) {
+    final m = (modele ?? '').trim();
+    final b = (marque ?? '').trim();
+    final mLower = m.toLowerCase();
+    if (mLower == 'modèle' || mLower == 'modele') return true;
+    if (m.isNotEmpty || b.isNotEmpty) return false;
+    return true;
+  }
+
+  /// True si le cache modèles ne contient que des libellés génériques « Modèle ».
+  Future<bool> modelesLookPlaceholder() async {
+    final rows = await listModelesLocal(allowDerive: false);
+    if (rows.isEmpty) return true;
+    var placeholders = 0;
+    for (final r in rows) {
+      if (_isPlaceholderModeleName(
+        r['marque']?.toString(),
+        r['modele']?.toString(),
+      )) {
+        placeholders++;
+      }
+    }
+    return placeholders >= rows.length;
+  }
+
   List<Map<String, dynamic>> _modelesFromFrigos(
     List<Map<String, dynamic>> frigos,
   ) {
@@ -695,20 +720,33 @@ class LocalStore {
     for (final f in frigos) {
       final id = f['modele_id']?.toString() ?? '';
       if (id.isEmpty) continue;
-      byId.putIfAbsent(id, () {
-        final marque = '${f['marque'] ?? ''}'.trim();
-        final modele =
-            '${f['modele'] ?? f['modele_nom'] ?? ''}'.trim();
-        final volume = f['volume_litres'] ?? f['modele_volume_litres'];
-        return {
-          'id': id,
-          'marque': marque,
-          'modele': modele.isEmpty ? 'Modèle' : modele,
-          'libelle': f['modele_libelle'] ?? modele,
-          'volume_litres': volume,
-          'code': f['modele_code'] ?? id,
-        };
-      });
+      final marque = '${f['marque'] ?? f['modele_marque'] ?? ''}'.trim();
+      final modele =
+          '${f['modele'] ?? f['modele_nom'] ?? f['modele_libelle'] ?? ''}'
+              .trim();
+      final volume = f['volume_litres'] ?? f['modele_volume_litres'];
+      final next = {
+        'id': id,
+        'marque': marque,
+        // Ne jamais stocker le libellé générique « Modèle » : le form
+        // le réaffiche tel quel dans le combo.
+        'modele': (modele.toLowerCase() == 'modèle' ||
+                modele.toLowerCase() == 'modele')
+            ? ''
+            : modele,
+        'libelle': f['modele_libelle'] ?? modele,
+        'volume_litres': volume,
+        'code': f['modele_code'] ?? id,
+      };
+      final existing = byId[id];
+      if (existing == null ||
+          (_isPlaceholderModeleName(
+                existing['marque']?.toString(),
+                existing['modele']?.toString(),
+              ) &&
+              !_isPlaceholderModeleName(marque, next['modele']?.toString()))) {
+        byId[id] = next;
+      }
     }
     return byId.values.toList()
       ..sort((a, b) => '${a['marque']}${a['modele']}'
@@ -737,10 +775,20 @@ class LocalStore {
   }
 
   /// Remplit modèles / villes à partir du parc déjà en SQLite (sync ancien).
-  Future<void> backfillReferentiels() async {
-    if (await countRows('modeles_refrigerateur') == 0) {
+  ///
+  /// [forcePlaceholders] : remplace aussi les lignes dont le nom est encore
+  /// le générique « Modèle » (backfill trop tôt, avant enrichissement).
+  Future<void> backfillReferentiels({bool forcePlaceholders = false}) async {
+    final modelesCount = await countRows('modeles_refrigerateur');
+    final needModeles = modelesCount == 0 ||
+        (forcePlaceholders && await modelesLookPlaceholder());
+    if (needModeles) {
       final derived = _modelesFromFrigos(await listRefrigerateurs());
-      if (derived.isNotEmpty) await replaceModelesRefrigerateur(derived);
+      if (derived.isNotEmpty &&
+          (modelesCount == 0 ||
+              !_modelesListPlaceholder(derived))) {
+        await replaceModelesRefrigerateur(derived);
+      }
     }
     if (await countRows('villes') == 0) {
       final derived = _villesFromPdvs(await listPointsVente());
@@ -748,14 +796,34 @@ class LocalStore {
     }
   }
 
+  bool _modelesListPlaceholder(List<Map<String, dynamic>> rows) {
+    if (rows.isEmpty) return true;
+    return rows.every(
+      (r) => _isPlaceholderModeleName(
+        r['marque']?.toString(),
+        r['modele']?.toString(),
+      ),
+    );
+  }
+
   /// Cache dédié (rempli au sync / chargement online), sinon déduit des frigos.
-  Future<List<Map<String, dynamic>>> listModelesLocal() async {
+  Future<List<Map<String, dynamic>>> listModelesLocal({
+    bool allowDerive = true,
+  }) async {
     final d = await db;
     final cached =
         await d.query('modeles_refrigerateur', orderBy: 'marque, modele');
     if (cached.isNotEmpty) {
-      return rowsWithPayload(cached);
+      final rows = rowsWithPayload(cached);
+      if (!allowDerive || !_modelesListPlaceholder(rows)) return rows;
+      final derived = _modelesFromFrigos(await listRefrigerateurs());
+      if (derived.isNotEmpty && !_modelesListPlaceholder(derived)) {
+        await replaceModelesRefrigerateur(derived);
+        return derived;
+      }
+      return rows;
     }
+    if (!allowDerive) return const [];
     final derived = _modelesFromFrigos(await listRefrigerateurs());
     if (derived.isNotEmpty) {
       await replaceModelesRefrigerateur(derived);
@@ -922,6 +990,64 @@ class LocalStore {
       },
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
+  }
+
+  /// Annule les mutations en file qui concernent cet id (create/update).
+  Future<int> cancelPendingForEntity({
+    required String id,
+    String? alsoField,
+  }) async {
+    final d = await db;
+    final pending = await pendingMutations();
+    var n = 0;
+    for (final m in pending) {
+      final raw = m['payload_json'];
+      if (raw is! String) continue;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) continue;
+        final payload = Map<String, dynamic>.from(decoded);
+        final hit = payload['id']?.toString() == id ||
+            (alsoField != null && payload[alsoField]?.toString() == id);
+        if (!hit) continue;
+        await d.delete(
+          'pending_mutations',
+          where: 'cle = ?',
+          whereArgs: [m['cle']],
+        );
+        n++;
+      } catch (_) {}
+    }
+    return n;
+  }
+
+  Future<void> deleteLocalById(String table, String id) async {
+    final d = await db;
+    await d.delete(table, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Supprime un conservateur local + file associée (créations non poussées).
+  Future<void> deleteRefrigerateurLocal(String id) async {
+    await cancelPendingForEntity(id: id, alsoField: 'refrigerateur_id');
+    final d = await db;
+    await d.delete(
+      'affectations',
+      where: 'refrigerateur_id = ?',
+      whereArgs: [id],
+    );
+    await d.delete('refrigerateurs', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<bool> hasLocalSerie(String numeroSerie) async {
+    final needle = numeroSerie.trim().toUpperCase();
+    if (needle.isEmpty) return false;
+    for (final r in await listRefrigerateurs()) {
+      if ((r['numero_serie']?.toString() ?? '').trim().toUpperCase() ==
+          needle) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<List<Map<String, dynamic>>> pendingMutations() async {

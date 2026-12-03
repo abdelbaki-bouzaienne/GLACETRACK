@@ -56,6 +56,28 @@ async def _fetch_sync_table(conn, table: str, curseur_sql, overlap: int):
             curseur_sql,
             overlap,
         )
+    # Conservateurs : marque / modèle / volume joints (référentiel hors SYNC_TABLES
+    # incrémental — le mobile en a besoin hors ligne pour les combos).
+    if table == "refrigerateur":
+        sql = """
+            SELECT r.*,
+                   m.marque,
+                   m.modele,
+                   m.volume_litres
+            FROM refrigerateur r
+            LEFT JOIN modele_refrigerateur m ON m.id = r.modele_id
+        """
+        if curseur_sql is None:
+            return await conn.fetch(sql)
+        return await conn.fetch(
+            sql
+            + """
+            WHERE r.updated_at > ($1::timestamptz - make_interval(secs => $2))
+            ORDER BY r.updated_at, r.id
+            """,
+            curseur_sql,
+            overlap,
+        )
     if curseur_sql is None:
         return await conn.fetch(f"SELECT * FROM {table}")
     return await conn.fetch(
@@ -197,11 +219,21 @@ async def sync_pull(
             )
         tables["visite_equipement"] = [_serialize_row(r) for r in visites]
 
-        # Référentiels audit (pas de updated_at) — tirage complet à chaque pull
+        # Référentiels sans updated_at — tirage complet à chaque pull
         modeles = await conn.fetch("SELECT * FROM modele_audit WHERE actif = true")
         tables["modele_audit"] = [_serialize_row(r) for r in modeles]
         criteres = await conn.fetch("SELECT * FROM critere_audit ORDER BY ordre, code")
         tables["critere_audit"] = [_serialize_row(r) for r in criteres]
+        # Combos mobile hors ligne (marque/modèle réels, pas un libellé générique)
+        modeles_frigo = await conn.fetch(
+            "SELECT id, marque, modele, volume_litres FROM modele_refrigerateur "
+            "ORDER BY marque, modele"
+        )
+        tables["modele_refrigerateur"] = [_serialize_row(r) for r in modeles_frigo]
+        villes = await conn.fetch(
+            "SELECT id, code, nom, delegation_id FROM ville ORDER BY nom"
+        )
+        tables["ville"] = [_serialize_row(r) for r in villes]
 
         # Notifications destinées à l'utilisateur
         if curseur_sql is None:
@@ -330,20 +362,44 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
         )
         if gros_id is None:
             raise ValueError("revendeur_gros_id requis")
+        serie = payload["numero_serie"]
+        # Double tap / doublon offline : même id ou même n° série → no-op.
+        existing = await conn.fetchval(
+            "SELECT id FROM refrigerateur WHERE id = $1 OR numero_serie = $2",
+            rid,
+            serie,
+        )
+        if existing:
+            return {"id": str(existing)}
         await conn.execute(
             """
             INSERT INTO refrigerateur
               (id, numero_serie, modele_id, date_acquisition, etat, revendeur_gros_id)
             VALUES ($1,$2,$3,$4,$5,$6)
-            ON CONFLICT (id) DO NOTHING
             """,
             rid,
-            payload["numero_serie"],
+            serie,
             UUID(payload["modele_id"]),
             payload.get("date_acquisition"),
             payload.get("etat", "NOUVEAU"),
             UUID(str(gros_id)),
         )
+        return {"id": str(rid)}
+
+    if typ == "refrigerateur.delete":
+        rid = UUID(payload["id"])
+        active = await conn.fetchval(
+            """
+            SELECT 1 FROM affectation_equipement
+            WHERE refrigerateur_id = $1 AND periode @> CURRENT_DATE
+            """,
+            rid,
+        )
+        if active:
+            raise ValueError(
+                "Conservateur encore affecté — clôturez l'affectation d'abord"
+            )
+        await conn.execute("DELETE FROM refrigerateur WHERE id = $1", rid)
         return {"id": str(rid)}
 
     if typ == "refrigerateur.update":

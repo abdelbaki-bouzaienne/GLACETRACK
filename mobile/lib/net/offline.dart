@@ -38,9 +38,12 @@ bool isOfflineError(Object error) {
       text.contains('stack overflow');
 }
 
-Future<T> guardNetwork<T>(Future<T> Function() run) async {
+Future<T> guardNetwork<T>(
+  Future<T> Function() run, {
+  Duration timeout = const Duration(seconds: 8),
+}) async {
   try {
-    return await run().timeout(const Duration(seconds: 8));
+    return await run().timeout(timeout);
   } catch (e) {
     if (isOfflineError(e)) throw OfflineException(e);
     rethrow;

@@ -421,18 +421,31 @@ class SaveBar extends StatelessWidget {
     required this.label,
     required this.onSave,
     this.onDelete,
+    this.deleteLabel = 'Supprimer',
   });
 
   final bool busy;
   final String label;
   final VoidCallback onSave;
   final VoidCallback? onDelete;
+  final String deleteLabel;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (busy) ...[
+          const LinearProgressIndicator(),
+          const SizedBox(height: 8),
+          Text(
+            'Enregistrement en cours — ne retapez pas.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+        ],
         FilledButton(
           onPressed: busy ? null : onSave,
           child: Text(busy ? 'Enregistrement…' : label),
@@ -441,7 +454,11 @@ class SaveBar extends StatelessWidget {
           const SizedBox(height: 8),
           OutlinedButton(
             onPressed: busy ? null : onDelete,
-            child: const Text('Désactiver / supprimer'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: scheme.error,
+              side: BorderSide(color: scheme.error),
+            ),
+            child: Text(deleteLabel),
           ),
         ],
       ],

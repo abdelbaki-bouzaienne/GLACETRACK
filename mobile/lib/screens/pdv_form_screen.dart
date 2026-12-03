@@ -176,6 +176,7 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
   }
 
   Future<void> _save() async {
+    if (_busy) return;
     if (_nom.text.trim().isEmpty) {
       setState(() => _error = 'Le nom est obligatoire');
       return;
@@ -185,8 +186,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
       setState(() => _error = 'Code, ville et client sont obligatoires');
       return;
     }
+    _busy = true;
     setState(() {
-      _busy = true;
       _error = null;
     });
     try {

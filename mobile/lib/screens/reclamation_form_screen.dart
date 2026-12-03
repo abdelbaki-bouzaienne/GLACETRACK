@@ -89,11 +89,13 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     if (_affId == null || _desc.text.trim().isEmpty) {
       setState(() => _status = 'Choisir une affectation et décrire la panne');
       return;
     }
-    setState(() => _busy = true);
+    _busy = true;
+    setState(() {});
     try {
       var queued = false;
       final created = widget.api == null
