@@ -114,7 +114,13 @@ class _ShellScreenState extends State<ShellScreen> {
       case 'profil':
         return ProfilScreen(prefs: widget.prefs);
       case 'qr':
-        return _buildQrShortcut();
+        return QrLookupScreen(
+          store: widget.store,
+          api: widget.api,
+          sync: widget.sync,
+          user: _user,
+          embedded: true,
+        );
       default:
         return const Center(child: Text('Page indisponible'));
     }
@@ -610,27 +616,6 @@ class _ShellScreenState extends State<ShellScreen> {
           },
         );
       },
-    );
-  }
-
-  Widget _buildQrShortcut() {
-    return Center(
-      child: FilledButton.icon(
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => QrLookupScreen(
-                store: widget.store,
-                api: widget.api,
-                sync: widget.sync,
-                user: _user,
-              ),
-            ),
-          );
-        },
-        icon: const Icon(Icons.qr_code_scanner),
-        label: const Text('Ouvrir le scan QR'),
-      ),
     );
   }
 
