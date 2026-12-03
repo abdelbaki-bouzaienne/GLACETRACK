@@ -230,7 +230,7 @@ class _SearchablePickFieldState extends State<SearchablePickField> {
   void _onFocus() {
     if (_focus.hasFocus) {
       _openBrowse();
-    } else {
+    } else if (_menuOpen || _typing) {
       setState(() {
         _menuOpen = false;
         _typing = false;
@@ -243,6 +243,10 @@ class _SearchablePickFieldState extends State<SearchablePickField> {
   }
 
   void _openBrowse() {
+    if (_menuOpen && !_typing && identical(_options, widget.rows)) {
+      // Déjà ouvert avec la liste complète — évite setState en boucle (lent).
+      return;
+    }
     setState(() {
       _options = widget.rows;
       _menuOpen = true;
@@ -250,8 +254,9 @@ class _SearchablePickFieldState extends State<SearchablePickField> {
     });
     // Sélectionne tout le texte (« Tous… » / valeur) pour que la frappe remplace.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_focus.hasFocus) return;
+      if (!_focus.hasFocus || !mounted) return;
       final text = _controller.text;
+      if (text.isEmpty) return;
       _controller.selection =
           TextSelection(baseOffset: 0, extentOffset: text.length);
     });

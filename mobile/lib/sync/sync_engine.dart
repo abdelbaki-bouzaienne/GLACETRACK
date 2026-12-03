@@ -150,6 +150,9 @@ class SyncEngine {
     await apply('critere_audit', store.upsertCritereAudit);
     await apply('contrat', store.upsertContrat);
     await apply('piece_jointe', store.upsertPieceJointe);
+    try {
+      await store.backfillReferentiels();
+    } catch (_) {}
 
     final cursor = data['curseur']?.toString();
     if (cursor != null) await prefs.setString('sync_cursor', cursor);

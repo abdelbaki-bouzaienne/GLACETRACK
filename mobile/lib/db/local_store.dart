@@ -276,17 +276,27 @@ class LocalStore {
     );
   }
 
-  Future<void> upsertPointVente(Map<String, dynamic> row) => upsertGeneric(
-        'points_vente',
-        row,
-        columns: {
-          'id': row['id'],
-          'code': row['code'] ?? '',
-          'nom': row['nom'] ?? '',
-          'updated_at': row['updated_at']?.toString(),
-          'version': row['version'] ?? 1,
-        },
-      );
+  /// Retire les champs lourds / non JSON (geom PostGIS) avant cache SQLite.
+  Map<String, dynamic> _slimRow(Map<String, dynamic> row) {
+    final out = Map<String, dynamic>.from(row);
+    out.remove('geom');
+    return out;
+  }
+
+  Future<void> upsertPointVente(Map<String, dynamic> row) {
+    final slim = _slimRow(row);
+    return upsertGeneric(
+      'points_vente',
+      slim,
+      columns: {
+        'id': slim['id'],
+        'code': slim['code'] ?? '',
+        'nom': slim['nom'] ?? '',
+        'updated_at': slim['updated_at']?.toString(),
+        'version': slim['version'] ?? 1,
+      },
+    );
+  }
 
   Future<void> upsertRefrigerateur(Map<String, dynamic> row) => upsertGeneric(
         'refrigerateurs',
@@ -678,28 +688,22 @@ class LocalStore {
     }
   }
 
-  /// Cache dédié (rempli au sync / chargement online), sinon déduit des frigos.
-  Future<List<Map<String, dynamic>>> listModelesLocal() async {
-    final d = await db;
-    final cached =
-        await d.query('modeles_refrigerateur', orderBy: 'marque, modele');
-    if (cached.isNotEmpty) {
-      return rowsWithPayload(cached);
-    }
-    final frigos = await listRefrigerateurs();
+  List<Map<String, dynamic>> _modelesFromFrigos(
+    List<Map<String, dynamic>> frigos,
+  ) {
     final byId = <String, Map<String, dynamic>>{};
     for (final f in frigos) {
       final id = f['modele_id']?.toString() ?? '';
       if (id.isEmpty) continue;
       byId.putIfAbsent(id, () {
-        final marque = f['marque']?.toString() ?? '';
+        final marque = '${f['marque'] ?? ''}'.trim();
         final modele =
-            f['modele']?.toString() ?? f['modele_nom']?.toString() ?? '';
+            '${f['modele'] ?? f['modele_nom'] ?? ''}'.trim();
         final volume = f['volume_litres'] ?? f['modele_volume_litres'];
         return {
           'id': id,
           'marque': marque,
-          'modele': modele,
+          'modele': modele.isEmpty ? 'Modèle' : modele,
           'libelle': f['modele_libelle'] ?? modele,
           'volume_litres': volume,
           'code': f['modele_code'] ?? id,
@@ -711,12 +715,9 @@ class LocalStore {
           .compareTo('${b['marque']}${b['modele']}'));
   }
 
-  /// Villes du cache dédié, sinon déduites des PdV.
-  Future<List<Map<String, dynamic>>> listVillesLocal() async {
-    final d = await db;
-    final cached = await d.query('villes', orderBy: 'nom');
-    if (cached.isNotEmpty) return rowsWithPayload(cached);
-    final pdvs = await listPointsVente();
+  List<Map<String, dynamic>> _villesFromPdvs(
+    List<Map<String, dynamic>> pdvs,
+  ) {
     final byId = <String, Map<String, dynamic>>{};
     for (final pv in pdvs) {
       final id = pv['ville_id']?.toString() ?? '';
@@ -733,6 +734,43 @@ class LocalStore {
     }
     return byId.values.toList()
       ..sort((a, b) => '${a['nom']}'.compareTo('${b['nom']}'));
+  }
+
+  /// Remplit modèles / villes à partir du parc déjà en SQLite (sync ancien).
+  Future<void> backfillReferentiels() async {
+    if (await countRows('modeles_refrigerateur') == 0) {
+      final derived = _modelesFromFrigos(await listRefrigerateurs());
+      if (derived.isNotEmpty) await replaceModelesRefrigerateur(derived);
+    }
+    if (await countRows('villes') == 0) {
+      final derived = _villesFromPdvs(await listPointsVente());
+      if (derived.isNotEmpty) await replaceVilles(derived);
+    }
+  }
+
+  /// Cache dédié (rempli au sync / chargement online), sinon déduit des frigos.
+  Future<List<Map<String, dynamic>>> listModelesLocal() async {
+    final d = await db;
+    final cached =
+        await d.query('modeles_refrigerateur', orderBy: 'marque, modele');
+    if (cached.isNotEmpty) {
+      return rowsWithPayload(cached);
+    }
+    final derived = _modelesFromFrigos(await listRefrigerateurs());
+    if (derived.isNotEmpty) {
+      await replaceModelesRefrigerateur(derived);
+    }
+    return derived;
+  }
+
+  /// Villes du cache dédié, sinon déduites des PdV.
+  Future<List<Map<String, dynamic>>> listVillesLocal() async {
+    final d = await db;
+    final cached = await d.query('villes', orderBy: 'nom');
+    if (cached.isNotEmpty) return rowsWithPayload(cached);
+    final derived = _villesFromPdvs(await listPointsVente());
+    if (derived.isNotEmpty) await replaceVilles(derived);
+    return derived;
   }
 
   /// Clients détaillants déduits de l’arbre / PdV locaux.

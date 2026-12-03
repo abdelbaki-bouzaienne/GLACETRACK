@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -16,6 +17,7 @@ class OfflineException implements Exception {
 bool isOfflineError(Object error) {
   if (error is OfflineException) return true;
   if (error is SocketException) return true;
+  if (error is TimeoutException) return true;
   if (error is http.ClientException) return true;
   if (error is HttpException) return true;
   final text = error.toString().toLowerCase();
@@ -32,27 +34,30 @@ bool isOfflineError(Object error) {
       text.contains('failed to connect') ||
       text.contains('network_unreachable') ||
       text.contains('nodename nor servname') ||
-      text.contains('no address associated');
+      text.contains('no address associated') ||
+      text.contains('stack overflow');
 }
 
 Future<T> guardNetwork<T>(Future<T> Function() run) async {
   try {
-    return await run();
+    return await run().timeout(const Duration(seconds: 8));
   } catch (e) {
     if (isOfflineError(e)) throw OfflineException(e);
     rethrow;
   }
 }
 
-/// Tente l'API ; si le téléphone est hors ligne, lit le cache SQLite.
+/// Tente l'API (timeout court) ; en échec, lit toujours le cache SQLite.
+///
+/// Les lectures formulaire ne doivent jamais planter hors ligne (ex. Stack Overflow
+/// / timeout API) : on préfère des données locales partielles à une liste vide.
 Future<List<Map<String, dynamic>>> remoteOrLocal({
   required Future<List<Map<String, dynamic>>> Function() remote,
   required Future<List<Map<String, dynamic>>> Function() local,
 }) async {
   try {
-    return await remote();
-  } catch (e) {
-    if (!isOfflineError(e)) rethrow;
+    return await remote().timeout(const Duration(seconds: 6));
+  } catch (_) {
     return local();
   }
 }

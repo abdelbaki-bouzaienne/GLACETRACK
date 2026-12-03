@@ -137,6 +137,9 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Future<void> _refreshPending() async {
+    try {
+      await widget.store.backfillReferentiels();
+    } catch (_) {}
     final m = await widget.store.countPending();
     final p = await widget.store.countPendingPhotos();
     final inv = await widget.store.localInventory();
@@ -477,12 +480,22 @@ class _ShellScreenState extends State<ShellScreen> {
         Text('Modèles frigo : ${inv['modeles'] ?? 0}'),
         Text('Villes : ${inv['villes'] ?? 0}'),
         Text('Contrats : ${inv['contrats'] ?? 0}'),
-        if ((inv['modeles'] ?? 0) == 0 || (inv['refrigerateurs'] ?? 0) == 0)
+        if ((inv['refrigerateurs'] ?? 0) == 0 &&
+            (inv['points_vente'] ?? 0) == 0)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'Cache vide ou incomplet — synchronisez une fois en ligne '
+              'Cache parc vide — synchronisez une fois en ligne '
               '(bouton ci-dessous) avant de couper le réseau.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          )
+        else if ((inv['modeles'] ?? 0) == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Modèles frigo absents du cache dédié — rouvrez Conservateurs '
+              'ou faites « Tout recharger » en ligne pour les compléter.',
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),

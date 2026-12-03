@@ -66,6 +66,41 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
     _load();
   }
 
+  static bool _isActif(Map<String, dynamic> row) {
+    final a = row['actif'];
+    if (a == null) return true;
+    if (a is bool) return a;
+    if (a is num) return a != 0;
+    final s = a.toString().trim().toLowerCase();
+    return s != 'false' && s != '0' && s != 'f' && s != 'non' && s != 'off';
+  }
+
+  Future<void> _applyLists({
+    required List<Map<String, dynamic>> modeles,
+    required List<Map<String, dynamic>> gros,
+    required List<Map<String, dynamic>> pdvs,
+    String? loadError,
+  }) async {
+    if (!mounted) return;
+    final actifs = pdvs.where(_isActif).toList(growable: false);
+    final usable = actifs.isNotEmpty ? actifs : pdvs;
+    setState(() {
+      _modeles = modeles;
+      _gros = gros;
+      _pdvs = usable;
+      _pdvsFiltered = _filterPdvs(usable, _grosId);
+      _modeleLabel = _find(modeles, _modeleId, _modeleItemLabel);
+      _grosLabel = _find(
+          gros, _grosId, (g) => '${g['raison_sociale']} — ${g['code']}');
+      _error = loadError ??
+          (modeles.isEmpty
+              ? 'Aucun modèle en cache — synchronisez une fois en ligne.'
+              : (usable.isEmpty && _canAffectOnCreate
+                  ? 'Aucun point de vente en cache — synchronisez une fois en ligne.'
+                  : null));
+    });
+  }
+
   Future<void> _load() async {
     String? loadError;
     if (_editing) {
@@ -82,55 +117,67 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
         final serie = full['numero_serie']?.toString() ?? '';
         if (serie.isNotEmpty) _serie.text = serie;
       } catch (e) {
-        if (isOfflineError(e)) {
-          _loaded = widget.existing;
-        } else {
-          loadError = formErrorMessage(e);
-        }
+        _loaded = widget.existing;
+        if (!isOfflineError(e)) loadError = formErrorMessage(e);
       }
     }
+
+    // 1) Local d’abord — UI utilisable immédiatement hors ligne.
     try {
-      List<Map<String, dynamic>> modeles;
-      try {
-        modeles = await widget.api.listModeles();
-        await widget.sync.store.replaceModelesRefrigerateur(modeles);
-      } catch (e) {
-        if (!isOfflineError(e)) rethrow;
-        modeles = await widget.sync.store.listModelesLocal();
-      }
-      List<Map<String, dynamic>> gros = [];
-      if (!widget.user.estResponsableGros) {
-        gros = await remoteOrLocal(
-          remote: widget.api.listRevendeursGros,
-          local: widget.sync.store.listRevendeursGrosLocal,
-        );
-      }
-      List<Map<String, dynamic>> pdvs = [];
-      if (_canAffectOnCreate) {
-        pdvs = await remoteOrLocal(
-          remote: widget.api.listPointsVente,
-          local: widget.sync.store.listPointsVente,
-        );
-        pdvs = pdvs
-            .where((p) => p['actif'] != false)
-            .toList(growable: false);
-      }
-      if (!mounted) return;
-      setState(() {
-        _modeles = modeles;
-        _gros = gros;
-        _pdvs = pdvs;
-        _pdvsFiltered = _filterPdvs(pdvs, _grosId);
-        _modeleLabel = _find(modeles, _modeleId, _modeleItemLabel);
-        _grosLabel = _find(
-            gros, _grosId, (g) => '${g['raison_sociale']} — ${g['code']}');
-        _error = loadError ??
-            (modeles.isEmpty
-                ? 'Hors ligne — synchronisez une fois en ligne pour charger les modèles.'
-                : null);
-      });
+      await widget.sync.store.backfillReferentiels();
+      final modeles = await widget.sync.store.listModelesLocal();
+      final gros = widget.user.estResponsableGros
+          ? <Map<String, dynamic>>[]
+          : await widget.sync.store.listRevendeursGrosLocal();
+      final pdvs = _canAffectOnCreate
+          ? await widget.sync.store.listPointsVente()
+          : <Map<String, dynamic>>[];
+      await _applyLists(
+        modeles: modeles,
+        gros: gros,
+        pdvs: pdvs,
+        loadError: loadError,
+      );
     } catch (e) {
-      if (mounted) setState(() => _error = formErrorMessage(e));
+      if (mounted) {
+        setState(() => _error = formErrorMessage(
+              e,
+              offlineHint:
+                  'Cache local illisible — synchronisez une fois en ligne.',
+            ));
+      }
+    }
+
+    // 2) Rafraîchissement réseau optionnel (timeout court, ignore les erreurs).
+    try {
+      final modeles = await remoteOrLocal(
+        remote: () async {
+          final rows = await widget.api.listModeles();
+          await widget.sync.store.replaceModelesRefrigerateur(rows);
+          return rows;
+        },
+        local: widget.sync.store.listModelesLocal,
+      );
+      final gros = widget.user.estResponsableGros
+          ? <Map<String, dynamic>>[]
+          : await remoteOrLocal(
+              remote: widget.api.listRevendeursGros,
+              local: widget.sync.store.listRevendeursGrosLocal,
+            );
+      final pdvs = _canAffectOnCreate
+          ? await remoteOrLocal(
+              remote: widget.api.listPointsVente,
+              local: widget.sync.store.listPointsVente,
+            )
+          : <Map<String, dynamic>>[];
+      await _applyLists(
+        modeles: modeles,
+        gros: gros,
+        pdvs: pdvs,
+        loadError: loadError,
+      );
+    } catch (_) {
+      /* déjà affiché depuis le cache local */
     }
   }
 
