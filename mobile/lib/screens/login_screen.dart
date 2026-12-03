@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,15 +65,25 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
-  bool _peutOuvrirHorsLigne(String id, String pw) {
+  bool _motDePasseConnu(String id, String pw) {
     final known = passwordFor(widget.prefs, id);
-    if (known == null || known != pw) return false;
-    final token = widget.prefs.getString('access_token');
-    final user = widget.prefs.getString('utilisateur');
-    return token != null &&
-        token.isNotEmpty &&
-        user != null &&
-        user.isNotEmpty;
+    return known != null && known == pw;
+  }
+
+  Future<bool> _ouvrirHorsLigne(String id, String pw) async {
+    if (!_motDePasseConnu(id, pw)) return false;
+    // Session encore en prefs (app tuée sans déconnexion).
+    var user = widget.prefs.getString('utilisateur');
+    var token = widget.prefs.getString('access_token');
+    if (user == null || user.isEmpty) {
+      user = offlineUserJson(widget.prefs, id);
+      if (user == null || user.isEmpty) return false;
+      await widget.prefs.setString('utilisateur', user);
+    }
+    if (token == null || token.isEmpty) {
+      await widget.prefs.setString('access_token', ApiClient.offlineToken);
+    }
+    return true;
   }
 
   void _ouvrirShell() {
@@ -100,7 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
       try {
         await widget.api.login(id, pw);
       } catch (e) {
-        if (isOfflineError(e) && _peutOuvrirHorsLigne(id, pw)) {
+        if (isOfflineError(e) && await _ouvrirHorsLigne(id, pw)) {
           if (_memoriser) {
             await rememberLogin(widget.prefs, id, pw);
             _historique = listIdentifiants(widget.prefs);
@@ -111,6 +123,19 @@ class _LoginScreenState extends State<LoginScreen> {
         }
         rethrow;
       }
+      final rawUser = widget.prefs.getString('utilisateur');
+      if (rawUser != null && rawUser.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawUser);
+          if (decoded is Map) {
+            await rememberOfflineUser(
+              widget.prefs,
+              id,
+              Map<String, dynamic>.from(decoded),
+            );
+          }
+        } catch (_) {}
+      }
       if (_memoriser) {
         await rememberLogin(widget.prefs, id, pw);
         _historique = listIdentifiants(widget.prefs);
@@ -120,7 +145,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       setState(() {
         _error = isOfflineError(e)
-            ? 'Hors ligne — reconnectez-vous une fois en ligne, ou utilisez un compte déjà synchronisé sur cet appareil.'
+            ? 'Hors ligne — connectez-vous une fois en ligne (case « Mémoriser » cochée), puis vous pourrez rouvrir ce compte sans réseau.'
             : e.toString();
       });
     } finally {

@@ -17,14 +17,22 @@ bool isOfflineError(Object error) {
   if (error is OfflineException) return true;
   if (error is SocketException) return true;
   if (error is http.ClientException) return true;
+  if (error is HttpException) return true;
   final text = error.toString().toLowerCase();
   return text.contains('socketexception') ||
       text.contains('failed host lookup') ||
       text.contains('network is unreachable') ||
       text.contains('connection refused') ||
       text.contains('connection reset') ||
+      text.contains('connection abort') ||
+      text.contains('broken pipe') ||
       text.contains('timed out') ||
-      text.contains('clientexception');
+      text.contains('timeout') ||
+      text.contains('clientexception') ||
+      text.contains('failed to connect') ||
+      text.contains('network_unreachable') ||
+      text.contains('nodename nor servname') ||
+      text.contains('no address associated');
 }
 
 Future<T> guardNetwork<T>(Future<T> Function() run) async {

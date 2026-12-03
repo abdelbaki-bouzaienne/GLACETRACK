@@ -105,4 +105,50 @@ Future<void> forgetIdentifiant(SharedPreferences prefs, String identifiant) asyn
     prefs,
     _read(prefs).where((e) => e.identifiant.toLowerCase() != id).toList(),
   );
+  await forgetOfflineUser(prefs, identifiant);
+}
+
+const _offlineUsersKey = 'glacetrack_offline_users';
+
+Map<String, String> _readOfflineUsers(SharedPreferences prefs) {
+  final raw = prefs.getString(_offlineUsersKey);
+  if (raw == null || raw.isEmpty) return {};
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return {};
+    return {
+      for (final e in decoded.entries)
+        if (e.key is String && e.value is String) e.key as String: e.value as String,
+    };
+  } catch (_) {
+    return {};
+  }
+}
+
+/// Snapshot profil pour rouvrir l’app hors ligne après déconnexion.
+Future<void> rememberOfflineUser(
+  SharedPreferences prefs,
+  String identifiant,
+  Map<String, dynamic> utilisateur,
+) async {
+  final id = identifiant.trim().toLowerCase();
+  if (id.isEmpty) return;
+  final map = _readOfflineUsers(prefs);
+  map[id] = jsonEncode(utilisateur);
+  await prefs.setString(_offlineUsersKey, jsonEncode(map));
+}
+
+String? offlineUserJson(SharedPreferences prefs, String identifiant) {
+  final id = identifiant.trim().toLowerCase();
+  if (id.isEmpty) return null;
+  return _readOfflineUsers(prefs)[id];
+}
+
+Future<void> forgetOfflineUser(
+  SharedPreferences prefs,
+  String identifiant,
+) async {
+  final id = identifiant.trim().toLowerCase();
+  final map = _readOfflineUsers(prefs)..remove(id);
+  await prefs.setString(_offlineUsersKey, jsonEncode(map));
 }

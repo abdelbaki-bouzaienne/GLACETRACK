@@ -172,11 +172,22 @@ class SyncEngine {
     }
   }
 
+  /// Référentiel modèles (hors sync pull) — indispensable hors ligne.
+  Future<void> cacheModelesRefrigerateur() async {
+    final rows = await api.listModeles();
+    await store.replaceModelesRefrigerateur(rows);
+  }
+
   Future<void> syncAll({String plateforme = 'ANDROID'}) async {
     await ensureAppareil(plateforme: plateforme);
     try {
       await push();
       await pull();
+      try {
+        await cacheModelesRefrigerateur();
+      } catch (_) {
+        /* référentiel optionnel si le token expire en cours de sync */
+      }
     } on ApiStatusException catch (e) {
       if (!e.appareilIntrouvable) rethrow;
       await _forgetAppareil();

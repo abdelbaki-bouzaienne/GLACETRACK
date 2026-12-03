@@ -90,10 +90,14 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
       }
     }
     try {
-      final modeles = await remoteOrLocal(
-        remote: widget.api.listModeles,
-        local: widget.sync.store.listModelesLocal,
-      );
+      List<Map<String, dynamic>> modeles;
+      try {
+        modeles = await widget.api.listModeles();
+        await widget.sync.store.replaceModelesRefrigerateur(modeles);
+      } catch (e) {
+        if (!isOfflineError(e)) rethrow;
+        modeles = await widget.sync.store.listModelesLocal();
+      }
       List<Map<String, dynamic>> gros = [];
       if (!widget.user.estResponsableGros) {
         gros = await remoteOrLocal(
@@ -117,18 +121,31 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
         _gros = gros;
         _pdvs = pdvs;
         _pdvsFiltered = _filterPdvs(pdvs, _grosId);
-        _modeleLabel = _find(modeles, _modeleId,
-            (m) => '${m['marque']} ${m['modele']} (${m['volume_litres']} L)');
+        _modeleLabel = _find(modeles, _modeleId, _modeleItemLabel);
         _grosLabel = _find(
             gros, _grosId, (g) => '${g['raison_sociale']} — ${g['code']}');
         _error = loadError ??
             (modeles.isEmpty
-                ? 'Hors ligne — synchronisez une fois pour charger les modèles.'
+                ? 'Hors ligne — synchronisez une fois en ligne pour charger les modèles.'
                 : null);
       });
     } catch (e) {
       if (mounted) setState(() => _error = formErrorMessage(e));
     }
+  }
+
+  static String _modeleItemLabel(Map<String, dynamic> m) {
+    final marque = m['marque']?.toString().trim() ?? '';
+    final modele = m['modele']?.toString().trim() ?? '';
+    final name = '$marque $modele'.trim();
+    final vol = m['volume_litres'];
+    final volLabel = vol == null || '$vol' == 'null' ? null : '$vol';
+    if (name.isEmpty) {
+      return volLabel != null
+          ? 'Modèle ($volLabel L)'
+          : 'Modèle ${m['id'] ?? ''}'.trim();
+    }
+    return volLabel != null ? '$name ($volLabel L)' : name;
   }
 
   List<Map<String, dynamic>> _filterPdvs(
@@ -340,12 +357,10 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
             valueId: _modeleId,
             valueLabel: _modeleLabel,
             rows: _modeles,
-            itemLabel: (m) =>
-                '${m['marque']} ${m['modele']} · ${m['volume_litres']} L',
+            itemLabel: _modeleItemLabel,
             onSelected: (row) => setState(() {
               _modeleId = row['id'].toString();
-              _modeleLabel =
-                  '${row['marque']} ${row['modele']} (${row['volume_litres']} L)';
+              _modeleLabel = _modeleItemLabel(row);
             }),
           ),
           const SizedBox(height: 12),

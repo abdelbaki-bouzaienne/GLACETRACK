@@ -35,16 +35,29 @@ class ApiClient {
   final String baseUrl;
   final SharedPreferences prefs;
 
+  static const offlineToken = 'offline-local';
+
   String? get token => prefs.getString('access_token');
+
+  bool get isOfflineSession => token == offlineToken;
 
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
+        if (token != null && !isOfflineSession)
+          'Authorization': 'Bearer $token',
       };
 
   Map<String, String> get _authOnly => {
-        if (token != null) 'Authorization': 'Bearer $token',
+        if (token != null && !isOfflineSession)
+          'Authorization': 'Bearer $token',
       };
+
+  Future<T> _guard<T>(Future<T> Function() run) {
+    if (isOfflineSession) {
+      return Future<T>.error(OfflineException('session hors ligne'));
+    }
+    return _guard(run);
+  }
 
   Future<Map<String, dynamic>> login(
       String identifiant, String motDePasse) async {
@@ -89,7 +102,7 @@ class ApiClient {
     required String plateforme,
     String? libelle,
   }) async {
-    return guardNetwork(() async {
+    return _guard(() async {
       final r = await http.post(
         Uri.parse('$baseUrl/api/sync/appareils'),
         headers: _headers,
@@ -124,7 +137,7 @@ class ApiClient {
 
   Future<Map<String, dynamic>> syncPull(
       {String? since, String? appareilId}) async {
-    return guardNetwork(() async {
+    return _guard(() async {
       final params = <String, String>{};
       if (since != null) params['since'] = since;
       if (appareilId != null) params['appareil_id'] = appareilId;
@@ -139,7 +152,7 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> syncPush(Map<String, dynamic> body) async {
-    return guardNetwork(() async {
+    return _guard(() async {
       final r = await http.post(
         Uri.parse('$baseUrl/api/sync/push'),
         headers: _headers,
@@ -158,6 +171,7 @@ class ApiClient {
     required String linkField,
     required String linkId,
   }) async {
+    if (isOfflineSession) throw OfflineException('session hors ligne');
     final req = http.MultipartRequest(
       'POST',
       Uri.parse('$baseUrl/api/documents/upload'),
@@ -181,6 +195,7 @@ class ApiClient {
       _getList('/api/pieces-jointes?$linkField=$linkId');
 
   Future<Uint8List> downloadDocument(String documentId) async {
+    if (isOfflineSession) throw OfflineException('session hors ligne');
     final r = await http.get(
       Uri.parse('$baseUrl/api/documents/$documentId/download'),
       headers: _authOnly,
@@ -192,7 +207,7 @@ class ApiClient {
   }
 
   Future<List<Map<String, dynamic>>> _getList(String path) async {
-    return guardNetwork(() async {
+    return _guard(() async {
       final r = await http.get(Uri.parse('$baseUrl$path'), headers: _headers);
       if (r.statusCode != 200) {
         throw Exception('$path (${r.statusCode}) ${r.body}');
@@ -216,7 +231,7 @@ class ApiClient {
       _getList('/api/refrigerateurs');
 
   Future<Map<String, dynamic>> getRefrigerateur(String id) async {
-    return guardNetwork(() async {
+    return _guard(() async {
       final r = await http.get(
         Uri.parse('$baseUrl/api/refrigerateurs/$id'),
         headers: _headers,
@@ -346,7 +361,7 @@ class ApiClient {
     String path, [
     Map<String, dynamic>? body,
   ]) async {
-    return guardNetwork(() async {
+    return _guard(() async {
       final uri = Uri.parse('$baseUrl$path');
       final encoded = body == null ? null : jsonEncode(body);
       final http.Response r;

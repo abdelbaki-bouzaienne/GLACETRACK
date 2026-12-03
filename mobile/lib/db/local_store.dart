@@ -19,13 +19,17 @@ class LocalStore {
     final path = p.join(dir.path, 'glacetrack.sqlite');
     _db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await _createV2(db);
+        await _createV3(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createV2(db);
+        }
+        if (oldVersion < 3) {
+          await _createV3(db);
         }
       },
     );
@@ -174,6 +178,18 @@ class LocalStore {
         link_id TEXT NOT NULL,
         envoyee INTEGER NOT NULL DEFAULT 0,
         client_cree_le TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createV3(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS modeles_refrigerateur (
+        id TEXT PRIMARY KEY,
+        marque TEXT,
+        modele TEXT,
+        volume_litres INTEGER,
+        payload_json TEXT NOT NULL
       )
     ''');
   }
@@ -574,20 +590,58 @@ class LocalStore {
     return rowsWithPayload(await d.query('modeles_audit', orderBy: 'code'));
   }
 
-  /// Modèles déduits des conservateurs déjà synchronisés.
+  Future<void> upsertModeleRefrigerateur(Map<String, dynamic> row) async {
+    final id = row['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final d = await db;
+    final volume = row['volume_litres'];
+    await d.insert(
+      'modeles_refrigerateur',
+      {
+        'id': id,
+        'marque': row['marque']?.toString() ?? '',
+        'modele': row['modele']?.toString() ?? '',
+        'volume_litres': volume is num
+            ? volume.round()
+            : int.tryParse('${volume ?? ''}'),
+        'payload_json': jsonEncode(row),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> replaceModelesRefrigerateur(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    for (final row in rows) {
+      await upsertModeleRefrigerateur(row);
+    }
+  }
+
+  /// Cache dédié (rempli au sync / chargement online), sinon déduit des frigos.
   Future<List<Map<String, dynamic>>> listModelesLocal() async {
+    final d = await db;
+    final cached =
+        await d.query('modeles_refrigerateur', orderBy: 'marque, modele');
+    if (cached.isNotEmpty) {
+      return rowsWithPayload(cached);
+    }
     final frigos = await listRefrigerateurs();
     final byId = <String, Map<String, dynamic>>{};
     for (final f in frigos) {
       final id = f['modele_id']?.toString() ?? '';
       if (id.isEmpty) continue;
       byId.putIfAbsent(id, () {
+        final marque = f['marque']?.toString() ?? '';
+        final modele =
+            f['modele']?.toString() ?? f['modele_nom']?.toString() ?? '';
+        final volume = f['volume_litres'] ?? f['modele_volume_litres'];
         return {
           'id': id,
-          'marque': f['marque'] ?? '',
-          'modele': f['modele'] ?? f['modele_nom'] ?? '',
-          'libelle': f['modele_libelle'] ?? f['modele'] ?? '',
-          'volume_litres': f['volume_litres'],
+          'marque': marque,
+          'modele': modele,
+          'libelle': f['modele_libelle'] ?? modele,
+          'volume_litres': volume,
           'code': f['modele_code'] ?? id,
         };
       });

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client.dart';
 import '../db/local_store.dart';
+import '../login_memory.dart';
 import '../models/session_user.dart';
 import '../navigation/role_nav.dart';
 import '../net/offline.dart';
@@ -174,6 +176,20 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Future<void> _logout() async {
+    final id = _user?.identifiant;
+    final raw = widget.prefs.getString('utilisateur');
+    if (id != null && raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          await rememberOfflineUser(
+            widget.prefs,
+            id,
+            Map<String, dynamic>.from(decoded),
+          );
+        }
+      } catch (_) {}
+    }
     await widget.prefs.remove('access_token');
     await widget.prefs.remove('utilisateur');
     if (!mounted) return;
