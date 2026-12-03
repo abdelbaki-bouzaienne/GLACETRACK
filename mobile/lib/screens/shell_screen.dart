@@ -206,7 +206,7 @@ class _ShellScreenState extends State<ShellScreen> {
       api: widget.api,
       store: widget.store,
       user: u,
-      onOpenCarte: () => _openNavId('carte'),
+      onOpenCarte: u != null && !u.estAdmin ? () => _openNavId('carte') : null,
       onOpenArbre: u != null && (u.estGros || u.estResponsableSociete)
           ? () => _pushPage('Arbre', _buildArbre)
           : null,
@@ -221,7 +221,18 @@ class _ShellScreenState extends State<ShellScreen> {
           u != null && (u.estGros || u.estResponsableSociete || u.estDetaille)
               ? () => _openNavId('reclamations')
               : null,
-      onOpenFrigos: () => _openNavId('conservateurs'),
+      onOpenFrigos: u != null && !u.estAdmin
+          ? () => _openNavId('conservateurs')
+          : null,
+      onOpenAudits: u != null &&
+              (u.estResponsableSociete || u.estAuditeur || u.estGros)
+          ? () => _openNavId('audits')
+          : null,
+      onOpenUtilisateurs:
+          u?.estAdmin == true ? () => _openNavId('utilisateurs') : null,
+      onOpenReferentiels:
+          u?.estAdmin == true ? () => _openNavId('referentiels') : null,
+      onOpenConfig: u?.estAdmin == true ? () => _openNavId('config') : null,
     );
   }
 

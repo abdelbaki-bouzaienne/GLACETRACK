@@ -18,6 +18,10 @@ class DashboardScreen extends StatefulWidget {
     this.onOpenInterventions,
     this.onOpenReclamations,
     this.onOpenFrigos,
+    this.onOpenAudits,
+    this.onOpenUtilisateurs,
+    this.onOpenReferentiels,
+    this.onOpenConfig,
   });
 
   final ApiClient api;
@@ -29,6 +33,10 @@ class DashboardScreen extends StatefulWidget {
   final VoidCallback? onOpenInterventions;
   final VoidCallback? onOpenReclamations;
   final VoidCallback? onOpenFrigos;
+  final VoidCallback? onOpenAudits;
+  final VoidCallback? onOpenUtilisateurs;
+  final VoidCallback? onOpenReferentiels;
+  final VoidCallback? onOpenConfig;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -55,12 +63,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<_DashData> _load() async {
     final u = widget.user;
     if (u == null) return _DashData.empty();
+    if (u.estAdmin) {
+      final users = await _safe(widget.api.listUtilisateurs());
+      return _DashData.empty().copyWith(utilisateurs: users);
+    }
     final gros = u.estGros;
-    final parc = u.estGros || u.estSociete || u.estDetaille;
-    final recs = u.estGros || u.estSociete || u.estDetaille;
-    final inter = u.estTechnicien || u.estSociete;
-    final audits = u.estAuditeur || u.estGros || u.estSociete;
     final societe = u.estResponsableSociete;
+    final parc = gros || societe || u.estDetaille;
+    final recs = gros || societe || u.estDetaille;
+    final inter = u.estTechnicien || societe;
+    final audits = u.estAuditeur || gros || societe;
     final store = widget.store;
     final results = await Future.wait([
       parc
@@ -104,7 +116,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ))
           : Future.value(<Map<String, dynamic>>[]),
       societe
-          ? _safe(widget.api.listRevendeursGros())
+          ? _safe(remoteOrLocal(
+              remote: widget.api.listRevendeursGros,
+              local: store.listRevendeursGrosLocal,
+            ))
           : Future.value(<Map<String, dynamic>>[]),
       societe
           ? _safe(remoteOrLocal(
@@ -139,20 +154,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _reload() => setState(() => _future = _load());
 
+  String get _title {
+    final u = widget.user;
+    if (u == null) return 'Dashboard';
+    if (u.estAdmin) return 'Dashboard administration';
+    if (u.estResponsableSociete) return 'Dashboard pilotage';
+    if (u.estGros) return 'Dashboard réseau';
+    if (u.estDetaille) return 'Dashboard client';
+    if (u.estTechnicien) return 'Dashboard technicien';
+    if (u.estAuditeur) return 'Dashboard auditeur';
+    return 'Dashboard';
+  }
+
+  String get _lede {
+    final u = widget.user;
+    if (u == null) return 'Vue d’ensemble.';
+    if (u.estAdmin) {
+      return 'Utilisateurs, rôles, configuration et référentiels — hors pilotage parc.';
+    }
+    if (u.estResponsableSociete) {
+      return 'Gros, techniciens, contrats, interventions, audits — lecture du parc.';
+    }
+    if (u.estGros) return 'Santé du parc conservateurs sur votre périmètre.';
+    if (u.estDetaille) {
+      return 'Portail client : conservateurs, contrats, déclaration panne, suivi.';
+    }
+    if (u.estTechnicien) {
+      return 'Interventions, carte/itinéraire, diagnostic, pièces, clôture.';
+    }
+    if (u.estAuditeur) {
+      return 'Réalisation d’audits, photos critères, comparaison successive.';
+    }
+    return 'Vue d’ensemble.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final u = widget.user;
-    final title = u == null
-        ? 'Dashboard'
-        : u.estGros
-            ? 'Dashboard réseau'
-            : u.estDetaille
-                ? 'Dashboard client'
-                : u.estTechnicien
-                    ? 'Dashboard technicien'
-                    : u.estAuditeur
-                        ? 'Dashboard auditeur'
-                        : 'Dashboard pilotage';
     return FutureBuilder<_DashData>(
       future: _future,
       builder: (context, snap) {
@@ -172,20 +210,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
           today: today,
         );
         final alertes = pdvEnPanne(data.pdvs);
+        final ouvertes = data.reclamations
+            .where((r) => r['statut'] == 'OUVERTE' || r['statut'] == 'EN_COURS')
+            .toList();
+        final intervActives = data.interventions
+            .where((i) => i['statut'] == 'PLANIFIEE' || i['statut'] == 'EN_COURS')
+            .toList();
+        final auditsOuverts = data.audits
+            .where((a) => a['statut'] == 'PLANIFIE' || a['statut'] == 'EN_COURS')
+            .toList();
+        final affectesN = parc?.affectes.count ?? kpis.total;
+        final fonctionnelN = parc?.fonctionnel.count ?? kpis.fonctionnel;
+        final dispoFroid = affectesN <= 0
+            ? 0
+            : ((fonctionnelN / affectesN) * 100).round();
+        final clientsSansPdv =
+            data.clients.where((c) => asInt(c['nb_pdv']) == 0).length;
+        final pdvSansFrigo =
+            data.pdvs.where((p) => asInt(p['nb_total']) == 0).length;
+        final pdvSansContrat = data.points.where((p) {
+          final n = p['contrat_numero']?.toString().trim() ?? '';
+          return n.isEmpty;
+        }).length;
+        final intervRetard = intervActives.where((i) {
+          final d = i['date_planifiee']?.toString() ?? '';
+          return d.isNotEmpty && d.compareTo(today) < 0;
+        }).length;
+        final auditsRetard = auditsOuverts.where((a) {
+          final d = a['date_planifiee']?.toString() ?? '';
+          return d.isNotEmpty && d.compareTo(today) < 0;
+        }).length;
+
         return RefreshIndicator(
           onRefresh: () async => _reload(),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
-              Text(title, style: Theme.of(context).textTheme.headlineSmall),
+              Text(_title, style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 4),
-              Text(
-                u?.estGros == true
-                    ? 'Santé du parc conservateurs sur votre périmètre.'
-                    : 'Mêmes indicateurs que le pilotage web.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              if (widget.onOpenCarte != null)
+              Text(_lede, style: Theme.of(context).textTheme.bodyMedium),
+              if (widget.onOpenCarte != null && u?.estAdmin != true)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
@@ -193,16 +257,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: const Text('Ouvrir la carte →'),
                   ),
                 ),
+              if (u?.estAdmin == true) ..._adminBlocks(context, data),
               if (u != null &&
                   (u.estResponsableSociete || u.estGros || u.estDetaille)) ...[
                 _ParcTotal(
-                  fonctionnel: parc?.fonctionnel.count ?? kpis.fonctionnel,
+                  fonctionnel: fonctionnelN,
                   litresOk: parc?.fonctionnel.litres ?? volumes.ok,
                   maintenance: parc?.maintenance.count ?? kpis.maintenance,
                   litresMaint: parc?.maintenance.litres ?? volumes.maintenance,
                   panne: parc?.panne.count ?? kpis.panne,
                   litresPanne: parc?.panne.litres ?? volumes.panne,
-                  affectes: parc?.affectes.count ?? kpis.total,
+                  affectes: affectesN,
                   litresAffectes: parc?.affectes.litres ?? volumes.total,
                   stockConnu: parc != null && (u.estResponsableSociete || u.estGros),
                   showStock: u.estResponsableSociete || u.estGros,
@@ -228,6 +293,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _Chip(label: 'Revendeurs gros', value: '${data.gros.length}'),
                       _Chip(label: 'Clients', value: '${data.clients.length}'),
                       _Chip(label: 'Points de vente', value: '${data.points.length}'),
+                      _Chip(
+                        label: 'Dispo froid',
+                        value: '$dispoFroid%',
+                        tone: _Tone.ok,
+                      ),
+                      _Chip(
+                        label: 'Interventions actives',
+                        value: '${intervActives.length}',
+                        tone: _Tone.warn,
+                        onTap: widget.onOpenInterventions,
+                      ),
+                      _Chip(
+                        label: 'PdV sans contrat',
+                        value: '$pdvSansContrat',
+                      ),
                     ],
                   ),
                 if (u.estGros)
@@ -240,7 +320,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         value: '${board.actifs} / ${board.totalClients}',
                       ),
                       _Chip(label: 'Points de vente', value: '${kpis.pdv}'),
-                      _Chip(label: 'Chaîne du froid', value: '${board.froid}%'),
+                      _Chip(label: 'Clients sans PdV', value: '$clientsSansPdv'),
+                      _Chip(
+                        label: 'PdV sans conservateur',
+                        value: '$pdvSansFrigo',
+                      ),
+                      _Chip(
+                        label: 'Chaîne du froid',
+                        value: '${board.froid}%',
+                        tone: _Tone.ok,
+                      ),
                       _Chip(
                         label: 'Clients en alerte',
                         value: '${board.alertes}',
@@ -265,8 +354,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _Chip(label: 'Points de vente', value: '${kpis.pdv}'),
                       _Chip(
                         label: 'Réclamations ouvertes',
-                        value:
-                            '${countStatut(data.reclamations, 'OUVERTE') + countStatut(data.reclamations, 'EN_COURS')}',
+                        value: '${ouvertes.length}',
+                        tone: _Tone.warn,
+                        onTap: widget.onOpenReclamations,
+                      ),
+                      _Chip(
+                        label: 'En panne',
+                        value: '${kpis.panne}',
+                        tone: _Tone.bad,
+                      ),
+                      _Chip(
+                        label: 'Maintenance',
+                        value: '${kpis.maintenance}',
                         tone: _Tone.warn,
                       ),
                     ],
@@ -280,18 +379,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
               ],
-              if (u != null && u.estSociete && !u.estResponsableSociete)
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _Chip(label: 'Points de vente', value: '${kpis.pdv}'),
-                    _Chip(label: 'Parc', value: '${kpis.total}'),
-                    _Chip(label: 'Fonctionnels', value: '${kpis.fonctionnel}', tone: _Tone.ok),
-                    _Chip(label: 'Maintenance', value: '${kpis.maintenance}', tone: _Tone.warn),
-                    _Chip(label: 'En panne', value: '${kpis.panne}', tone: _Tone.bad),
-                  ],
-                ),
               if (u?.estTechnicien == true)
                 Wrap(
                   spacing: 8,
@@ -300,9 +387,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _Chip(label: 'Assignées', value: '${data.interventions.length}'),
                     _Chip(
                       label: 'À traiter',
-                      value: '${countStatut(data.interventions, 'PLANIFIEE') + countStatut(data.interventions, 'EN_COURS')}',
+                      value: '${intervActives.length}',
                       tone: _Tone.warn,
                     ),
+                    _Chip(label: 'En retard', value: '$intervRetard', tone: _Tone.bad),
                     _Chip(
                       label: 'Réalisées',
                       value: '${countStatut(data.interventions, 'REALISEE')}',
@@ -318,9 +406,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _Chip(label: 'Audits', value: '${data.audits.length}'),
                     _Chip(
                       label: 'À venir / en cours',
-                      value: '${countStatut(data.audits, 'PLANIFIE') + countStatut(data.audits, 'EN_COURS')}',
+                      value: '${auditsOuverts.length}',
                       tone: _Tone.warn,
                     ),
+                    _Chip(label: 'En retard', value: '$auditsRetard', tone: _Tone.bad),
                     _Chip(
                       label: 'Terminés',
                       value: '${countStatut(data.audits, 'TERMINE')}',
@@ -328,28 +417,83 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ],
                 ),
-              if (u != null && (u.estGros || u.estSociete || u.estDetaille)) ...[
+              if (u != null &&
+                  (u.estResponsableSociete || u.estGros || u.estDetaille)) ...[
                 const SizedBox(height: 16),
-                Row(
+                _Panel(
+                  title: 'Alertes parc',
+                  trailing: '${alertes.length} PdV avec panne',
+                  titleKey: _alertesKey,
+                  empty: 'Aucune panne signalée sur le parc.',
                   children: [
-                    Text('Alertes parc', style: Theme.of(context).textTheme.titleMedium, key: _alertesKey),
-                    const Spacer(),
-                    Text('${alertes.length} PdV avec panne', style: Theme.of(context).textTheme.bodySmall),
+                    for (final pdv in alertes.take(5))
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(pdv['nom']?.toString() ?? ''),
+                        subtitle: Text(
+                          '${pdv['code'] ?? ''} · ${asInt(pdv['nb_panne'])} en panne',
+                        ),
+                      ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                if (alertes.isEmpty)
-                  const Text('Aucune panne signalée sur le parc.')
-                else
-                  for (final pdv in alertes)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(pdv['nom']?.toString() ?? ''),
-                      subtitle: Text('${pdv['code'] ?? ''} · ${asInt(pdv['nb_panne'])} en panne'),
-                    ),
-                const SizedBox(height: 8),
-                Text(
-                  '${reclamationsATraiter(data.reclamations)} réclamation${reclamationsATraiter(data.reclamations) > 1 ? 's' : ''} ouverte${reclamationsATraiter(data.reclamations) > 1 ? 's' : ''} ou en cours',
+                const SizedBox(height: 12),
+                _Panel(
+                  title: 'Réclamations ouvertes',
+                  onSeeAll: widget.onOpenReclamations,
+                  empty: 'Aucune réclamation ouverte.',
+                  children: [
+                    for (final r in ouvertes.take(6))
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(r['reference']?.toString() ?? 'Réclamation'),
+                        subtitle: Text(
+                          (r['description']?.toString() ?? '').length > 72
+                              ? '${(r['description']?.toString() ?? '').substring(0, 72)}…'
+                              : (r['description']?.toString() ?? ''),
+                        ),
+                        trailing: Text(
+                          r['priorite']?.toString() ?? '',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+              if (u != null && (u.estResponsableSociete || u.estTechnicien)) ...[
+                const SizedBox(height: 12),
+                _Panel(
+                  title: 'Interventions',
+                  onSeeAll: widget.onOpenInterventions,
+                  empty: 'Aucune intervention active.',
+                  children: [
+                    for (final i in intervActives.take(6))
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(i['type_intervention']?.toString() ?? 'Intervention'),
+                        subtitle: Text(
+                          '${i['date_planifiee'] ?? '—'} · ${i['statut'] ?? ''}',
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+              if (u != null &&
+                  (u.estResponsableSociete || u.estAuditeur || u.estGros)) ...[
+                const SizedBox(height: 12),
+                _Panel(
+                  title: 'Audits',
+                  onSeeAll: widget.onOpenAudits,
+                  empty: 'Aucun audit à venir.',
+                  children: [
+                    for (final a in auditsOuverts.take(6))
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(a['reference']?.toString() ?? 'Audit'),
+                        subtitle: Text(
+                          '${a['date_planifiee'] ?? '—'} · ${a['statut'] ?? ''}',
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ],
@@ -358,6 +502,92 @@ class _DashboardScreenState extends State<DashboardScreen> {
       },
     );
   }
+
+  List<Widget> _adminBlocks(BuildContext context, _DashData data) {
+    final users = data.utilisateurs;
+    final actifs = users.where((u) => u['actif'] != false).length;
+    final byProfil = <String, int>{};
+    for (final u in users) {
+      final p = u['profil']?.toString() ?? '';
+      byProfil[p] = (byProfil[p] ?? 0) + 1;
+    }
+    final sorted = byProfil.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return [
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _Chip(label: 'Comptes', value: '${users.length}'),
+          _Chip(label: 'Actifs', value: '$actifs', tone: _Tone.ok),
+          _Chip(
+            label: 'Inactifs',
+            value: '${users.length - actifs}',
+            tone: _Tone.warn,
+          ),
+          _Chip(label: 'Profils distincts', value: '${byProfil.length}'),
+        ],
+      ),
+      const SizedBox(height: 16),
+      _Panel(
+        title: 'Répartition par rôle',
+        onSeeAll: widget.onOpenUtilisateurs,
+        empty: 'Aucun utilisateur chargé (hors ligne ?).',
+        children: [
+          for (final e in sorted)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_profilLabel(e.key)),
+              trailing: Text(
+                '${e.value}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      _Panel(
+        title: 'Raccourcis config',
+        empty: '',
+        children: [
+          if (widget.onOpenReferentiels != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Référentiels géo / zones →'),
+              onTap: widget.onOpenReferentiels,
+            ),
+          if (widget.onOpenConfig != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Configuration plateforme →'),
+              onTap: widget.onOpenConfig,
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Le pilotage parc (carte, interventions, KPIs) est réservé au responsable société.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+}
+
+String _profilLabel(String profil) {
+  const map = {
+    'ADMIN_SOCIETE': 'Admin société',
+    'RESPONSABLE_SOCIETE': 'Responsable société',
+    'RESPONSABLE_REVENDEUR_GROS': 'Responsable revendeur gros',
+    'AGENT_REVENDEUR_GROS': 'Agent revendeur gros',
+    'RESPONSABLE_REVENDEUR_DETAILLE': 'Revendeur détaillant',
+    'VENDEUR_DETAILLE': 'Vendeur détaillant',
+    'AUDITEUR': 'Auditeur',
+    'TECHNICIEN': 'Technicien',
+  };
+  return map[profil] ?? profil;
 }
 
 class _DashData {
@@ -371,6 +601,7 @@ class _DashData {
     required this.gros,
     required this.points,
     this.frigos,
+    this.utilisateurs = const [],
   });
 
   factory _DashData.empty() => _DashData(
@@ -393,6 +624,24 @@ class _DashData {
   final List<Map<String, dynamic>> gros;
   final List<Map<String, dynamic>> points;
   final List<Map<String, dynamic>>? frigos;
+  final List<Map<String, dynamic>> utilisateurs;
+
+  _DashData copyWith({
+    List<Map<String, dynamic>>? utilisateurs,
+  }) {
+    return _DashData(
+      pdvs: pdvs,
+      clients: clients,
+      contrats: contrats,
+      reclamations: reclamations,
+      interventions: interventions,
+      audits: audits,
+      gros: gros,
+      points: points,
+      frigos: frigos,
+      utilisateurs: utilisateurs ?? this.utilisateurs,
+    );
+  }
 }
 
 enum _Tone { neutral, ok, warn, bad }
@@ -747,6 +996,53 @@ class _PartPill extends StatelessWidget {
         '$part\u202f%',
         style: TextStyle(color: onPill, fontSize: 10, fontWeight: FontWeight.w800, height: 1.3),
       ),
+    );
+  }
+}
+
+class _Panel extends StatelessWidget {
+  const _Panel({
+    required this.title,
+    required this.children,
+    required this.empty,
+    this.trailing,
+    this.onSeeAll,
+    this.titleKey,
+  });
+
+  final String title;
+  final String empty;
+  final String? trailing;
+  final VoidCallback? onSeeAll;
+  final Key? titleKey;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                key: titleKey,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            if (trailing != null)
+              Text(trailing!, style: Theme.of(context).textTheme.bodySmall),
+            if (onSeeAll != null)
+              TextButton(onPressed: onSeeAll, child: const Text('Voir tout')),
+          ],
+        ),
+        const SizedBox(height: 4),
+        if (children.isEmpty && empty.isNotEmpty)
+          Text(empty, style: Theme.of(context).textTheme.bodyMedium)
+        else
+          ...children,
+      ],
     );
   }
 }
