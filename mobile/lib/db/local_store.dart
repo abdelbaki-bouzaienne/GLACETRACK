@@ -19,10 +19,11 @@ class LocalStore {
     final path = p.join(dir.path, 'glacetrack.sqlite');
     _db = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await _createV2(db);
         await _createV3(db);
+        await _createV4(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -30,6 +31,9 @@ class LocalStore {
         }
         if (oldVersion < 3) {
           await _createV3(db);
+        }
+        if (oldVersion < 4) {
+          await _createV4(db);
         }
       },
     );
@@ -192,6 +196,62 @@ class LocalStore {
         payload_json TEXT NOT NULL
       )
     ''');
+  }
+
+  Future<void> _createV4(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS villes (
+        id TEXT PRIMARY KEY,
+        nom TEXT,
+        code TEXT,
+        payload_json TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<int> countRows(String table) async {
+    final d = await db;
+    final r = await d.rawQuery('SELECT COUNT(*) AS c FROM $table');
+    return Sqflite.firstIntValue(r) ?? 0;
+  }
+
+  /// Inventaire SQLite pour l’écran Synchronisation.
+  Future<Map<String, int>> localInventory() async {
+    return {
+      'points_vente': await countRows('points_vente'),
+      'refrigerateurs': await countRows('refrigerateurs'),
+      'affectations': await countRows('affectations'),
+      'reclamations': await countRows('reclamations'),
+      'interventions': await countRows('interventions'),
+      'audits': await countRows('audits'),
+      'modeles': await countRows('modeles_refrigerateur'),
+      'villes': await countRows('villes'),
+      'contrats': await countRows('contrats'),
+      'mutations_en_file': await countPending(),
+      'photos_en_file': await countPendingPhotos(),
+    };
+  }
+
+  Future<void> upsertVille(Map<String, dynamic> row) async {
+    final id = row['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final d = await db;
+    await d.insert(
+      'villes',
+      {
+        'id': id,
+        'nom': row['nom']?.toString() ?? '',
+        'code': row['code']?.toString() ?? '',
+        'payload_json': jsonEncode(row),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> replaceVilles(List<Map<String, dynamic>> rows) async {
+    for (final row in rows) {
+      await upsertVille(row);
+    }
   }
 
   double? _asDouble(dynamic v) {
@@ -651,8 +711,11 @@ class LocalStore {
           .compareTo('${b['marque']}${b['modele']}'));
   }
 
-  /// Villes déduites du cache PdV (hors ligne — référentiel non synchronisé).
+  /// Villes du cache dédié, sinon déduites des PdV.
   Future<List<Map<String, dynamic>>> listVillesLocal() async {
+    final d = await db;
+    final cached = await d.query('villes', orderBy: 'nom');
+    if (cached.isNotEmpty) return rowsWithPayload(cached);
     final pdvs = await listPointsVente();
     final byId = <String, Map<String, dynamic>>{};
     for (final pv in pdvs) {

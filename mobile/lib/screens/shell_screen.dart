@@ -58,6 +58,8 @@ class _ShellScreenState extends State<ShellScreen> {
   bool _busy = false;
   int _pending = 0;
   int _pendingPhotos = 0;
+  Map<String, int> _inventory = const {};
+  String? _lastSyncAt;
   int _reclamationsOuvertes = 0;
 
   SessionUser? get _user => SessionUser.fromPrefs(widget.prefs);
@@ -137,10 +139,14 @@ class _ShellScreenState extends State<ShellScreen> {
   Future<void> _refreshPending() async {
     final m = await widget.store.countPending();
     final p = await widget.store.countPendingPhotos();
+    final inv = await widget.store.localInventory();
+    final last = widget.prefs.getString('last_sync_at');
     if (!mounted) return;
     setState(() {
       _pending = m;
       _pendingPhotos = p;
+      _inventory = inv;
+      _lastSyncAt = last;
     });
     final u = _user;
     if (u != null && (u.estGros || u.estSociete || u.estDetaille)) {
@@ -155,23 +161,46 @@ class _ShellScreenState extends State<ShellScreen> {
     }
   }
 
-  Future<void> _doSync() async {
+  Future<void> _doSync({bool fullPull = false}) async {
     setState(() {
       _busy = true;
-      _syncStatus = 'Synchronisation…';
+      _syncStatus = fullPull
+          ? 'Rechargement complet depuis le serveur…'
+          : 'Synchronisation…';
     });
     try {
-      await widget.sync.syncAll(plateforme: _plateforme);
+      final report = await widget.sync.syncAll(
+        plateforme: _plateforme,
+        fullPull: fullPull,
+        onStep: (s) {
+          if (mounted) setState(() => _syncStatus = s);
+        },
+      );
       await _refreshPending();
-      setState(() => _syncStatus = 'Synchronisé');
+      setState(() => _syncStatus = 'OK — ${report.summary}');
     } catch (e) {
       setState(() {
         _syncStatus = isOfflineError(e)
-            ? 'Hors ligne — sync impossible pour le moment'
+            ? 'Hors ligne — impossible de synchroniser. '
+                'Les saisies restent en file locale jusqu’au retour réseau.'
             : 'Erreur : $e';
       });
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _fmtSyncAt(String? iso) {
+    if (iso == null || iso.isEmpty) return 'jamais';
+    try {
+      final d = DateTime.parse(iso).toLocal();
+      final m = d.month.toString().padLeft(2, '0');
+      final day = d.day.toString().padLeft(2, '0');
+      final h = d.hour.toString().padLeft(2, '0');
+      final min = d.minute.toString().padLeft(2, '0');
+      return '$day/$m/${d.year} $h:$min';
+    } catch (_) {
+      return iso;
     }
   }
 
@@ -408,6 +437,8 @@ class _ShellScreenState extends State<ShellScreen> {
 
   Widget _buildSyncHome() {
     final u = _user;
+    final inv = _inventory;
+    final offline = widget.api.isOfflineSession;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -416,21 +447,61 @@ class _ShellScreenState extends State<ShellScreen> {
           style: Theme.of(context).textTheme.titleLarge,
         ),
         Text(u?.identifiant ?? ''),
-        const SizedBox(height: 12),
-        Text('Mutations en file : $_pending'),
-        Text('Photos en file : $_pendingPhotos'),
+        if (offline)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Session hors ligne — lecture / création locale uniquement. '
+              'Reconnectez-vous en ligne pour synchroniser.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        const SizedBox(height: 16),
+        Text('Dernière sync : ${_fmtSyncAt(_lastSyncAt)}',
+            style: Theme.of(context).textTheme.titleSmall),
         Text('Appareil : ${widget.prefs.getString('appareil_code') ?? '—'}'),
-        Text('Curseur : ${widget.prefs.getString('sync_cursor') ?? '—'}'),
+        const SizedBox(height: 16),
+        Text('↑ Vers le serveur (file locale)',
+            style: Theme.of(context).textTheme.titleMedium),
+        Text('Mutations en attente : $_pending'),
+        Text('Photos en attente : $_pendingPhotos'),
+        const SizedBox(height: 16),
+        Text('↓ Depuis le serveur (cache SQLite)',
+            style: Theme.of(context).textTheme.titleMedium),
+        Text('Conservateurs : ${inv['refrigerateurs'] ?? 0}'),
+        Text('Points de vente : ${inv['points_vente'] ?? 0}'),
+        Text('Affectations : ${inv['affectations'] ?? 0}'),
+        Text('Réclamations : ${inv['reclamations'] ?? 0}'),
+        Text('Interventions : ${inv['interventions'] ?? 0}'),
+        Text('Audits : ${inv['audits'] ?? 0}'),
+        Text('Modèles frigo : ${inv['modeles'] ?? 0}'),
+        Text('Villes : ${inv['villes'] ?? 0}'),
+        Text('Contrats : ${inv['contrats'] ?? 0}'),
+        if ((inv['modeles'] ?? 0) == 0 || (inv['refrigerateurs'] ?? 0) == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Cache vide ou incomplet — synchronisez une fois en ligne '
+              '(bouton ci-dessous) avant de couper le réseau.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         if (_syncStatus != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Text(_syncStatus!,
               style: const TextStyle(fontWeight: FontWeight.w600)),
         ],
         const SizedBox(height: 16),
         FilledButton.icon(
-          onPressed: _busy ? null : _doSync,
+          onPressed: _busy || offline ? null : () => _doSync(),
           icon: const Icon(Icons.cloud_sync),
-          label: const Text('Synchroniser maintenant'),
+          label: const Text('Synchroniser (↑ push + ↓ pull)'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _busy || offline ? null : () => _doSync(fullPull: true),
+          icon: const Icon(Icons.download),
+          label: const Text('Tout recharger depuis le serveur'),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -450,11 +521,13 @@ class _ShellScreenState extends State<ShellScreen> {
           label: const Text('Scan QR conservateur'),
         ),
         const SizedBox(height: 24),
-        const Text(
-          'Mode offline-first : les saisies restent locales jusqu’au push '
-          'idempotent (/api/sync/push). Photos uploadées au sync via '
-          '/api/documents/upload.',
-          style: TextStyle(color: Colors.black54),
+        Text(
+          'La sync est bien bidirectionnelle :\n'
+          '• ↑ push : vos créations / photos en file partent vers PostgreSQL\n'
+          '• ↓ pull : le parc (PdV, conservateurs, affectations…) et les '
+          'référentiels (modèles, villes) remplissent SQLite pour le hors ligne\n'
+          'Sans sync préalable, le téléphone n’a rien à lire hors réseau.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
     );
@@ -806,7 +879,7 @@ class _ShellScreenState extends State<ShellScreen> {
               ),
             ),
           IconButton(
-            onPressed: _busy ? null : _doSync,
+            onPressed: _busy ? null : () => _doSync(),
             icon: const Icon(Icons.sync),
             tooltip: 'Synchroniser',
           ),

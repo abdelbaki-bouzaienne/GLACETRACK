@@ -7,6 +7,44 @@ import 'package:uuid/uuid.dart';
 import '../api/client.dart';
 import '../db/local_store.dart';
 
+class SyncReport {
+  SyncReport({
+    required this.pushedMutations,
+    required this.pushedPhotos,
+    required this.modelesCached,
+    required this.villesCached,
+    required this.frigosCached,
+    required this.carteCached,
+    required this.inventory,
+    required this.fullPull,
+    this.warnings = const [],
+  });
+
+  final int pushedMutations;
+  final int pushedPhotos;
+  final int modelesCached;
+  final int villesCached;
+  final int frigosCached;
+  final int carteCached;
+  final Map<String, int> inventory;
+  final bool fullPull;
+  final List<String> warnings;
+
+  String get summary {
+    final parts = <String>[
+      '↑ $pushedMutations mutation(s), $pushedPhotos photo(s)',
+      '↓ SQLite : ${inventory['refrigerateurs'] ?? 0} conservateurs, '
+          '${inventory['points_vente'] ?? 0} PdV, '
+          '${inventory['modeles'] ?? 0} modèles, '
+          '${inventory['villes'] ?? 0} villes',
+    ];
+    if (warnings.isNotEmpty) {
+      parts.add('Attention : ${warnings.join(', ')}');
+    }
+    return parts.join('\n');
+  }
+}
+
 class SyncEngine {
   SyncEngine({required this.api, required this.store, required this.prefs});
 
@@ -173,27 +211,113 @@ class SyncEngine {
   }
 
   /// Référentiel modèles (hors sync pull) — indispensable hors ligne.
-  Future<void> cacheModelesRefrigerateur() async {
+  Future<int> cacheModelesRefrigerateur() async {
     final rows = await api.listModeles();
     await store.replaceModelesRefrigerateur(rows);
+    return rows.length;
   }
 
-  Future<void> syncAll({String plateforme = 'ANDROID'}) async {
+  Future<int> cacheVilles() async {
+    final rows = await api.listVilles();
+    await store.replaceVilles(rows);
+    return rows.length;
+  }
+
+  /// Enrichit le cache frigos avec marque/modèle (liste API jointe).
+  Future<int> cacheFrigosEnrichis() async {
+    final rows = await api.listRefrigerateurs();
+    for (final row in rows) {
+      await store.upsertRefrigerateur(row);
+    }
+    return rows.length;
+  }
+
+  Future<int> cacheCarte() async {
+    final rows = await api.cartePointsVente();
+    await store.cacheCartePoints(rows);
+    return rows.length;
+  }
+
+  /// Bidirectionnel : push file locale → serveur, puis pull serveur → SQLite.
+  Future<SyncReport> syncAll({
+    String plateforme = 'ANDROID',
+    bool fullPull = false,
+    void Function(String step)? onStep,
+  }) async {
+    void step(String s) => onStep?.call(s);
     await ensureAppareil(plateforme: plateforme);
+    if (fullPull) {
+      await prefs.remove('sync_cursor');
+      await prefs.setInt('pull_generation', 0);
+    }
+    var pushedMut = 0;
+    var pushedPhotos = 0;
+    final warnings = <String>[];
     try {
+      step('Envoi des saisies locales…');
+      final pendingBefore = await store.countPending();
+      final photosBefore = await store.countPendingPhotos();
       await push();
+      pushedMut = pendingBefore - await store.countPending();
+      pushedPhotos = photosBefore - await store.countPendingPhotos();
+      if (pushedMut < 0) pushedMut = 0;
+      if (pushedPhotos < 0) pushedPhotos = 0;
+
+      step('Réception depuis le serveur…');
       await pull();
+
+      step('Référentiels (modèles, villes)…');
+      var modeles = 0;
+      var villes = 0;
+      var frigos = 0;
+      var carte = 0;
       try {
-        await cacheModelesRefrigerateur();
-      } catch (_) {
-        /* référentiel optionnel si le token expire en cours de sync */
+        modeles = await cacheModelesRefrigerateur();
+      } catch (e) {
+        warnings.add('Modèles non rechargés');
       }
+      try {
+        villes = await cacheVilles();
+      } catch (e) {
+        warnings.add('Villes non rechargées');
+      }
+      try {
+        frigos = await cacheFrigosEnrichis();
+      } catch (e) {
+        warnings.add('Conservateurs enrichis non rechargés');
+      }
+      try {
+        carte = await cacheCarte();
+      } catch (e) {
+        warnings.add('Carte non rechargée');
+      }
+
+      await prefs.setString(
+        'last_sync_at',
+        DateTime.now().toUtc().toIso8601String(),
+      );
+      final inventory = await store.localInventory();
+      return SyncReport(
+        pushedMutations: pushedMut,
+        pushedPhotos: pushedPhotos,
+        modelesCached: modeles,
+        villesCached: villes,
+        frigosCached: frigos,
+        carteCached: carte,
+        inventory: inventory,
+        fullPull: fullPull || (prefs.getInt('pull_generation') ?? 0) < 2,
+        warnings: warnings,
+      );
     } on ApiStatusException catch (e) {
       if (!e.appareilIntrouvable) rethrow;
+      step('Réenregistrement appareil…');
       await _forgetAppareil();
       await ensureAppareil(plateforme: plateforme, force: true);
-      await push();
-      await pull();
+      return syncAll(
+        plateforme: plateforme,
+        fullPull: true,
+        onStep: onStep,
+      );
     }
   }
 

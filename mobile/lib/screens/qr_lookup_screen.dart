@@ -38,11 +38,9 @@ String _cameraErrorMessage(MobileScannerException error) {
     case MobileScannerErrorCode.controllerDisposed:
     case MobileScannerErrorCode.controllerUninitialized:
     case MobileScannerErrorCode.genericError:
-      final detail = error.errorDetails?.message?.trim();
-      if (detail != null && detail.isNotEmpty) {
-        return 'Caméra indisponible ($detail). Utilisez la saisie manuelle.';
-      }
-      return 'Caméra indisponible. Utilisez la saisie manuelle ci-dessous.';
+      // Ne pas afficher les NPE Java (getClass null…) — peu utiles terrain.
+      return 'Caméra indisponible sur cet appareil. '
+          'Utilisez la saisie manuelle ci-dessous.';
   }
 }
 
@@ -246,19 +244,14 @@ class _QrLookupScreenState extends State<QrLookupScreen>
   void _onCameraError(MobileScannerException error) {
     final msg = _cameraErrorMessage(error);
     if (!mounted) return;
-    // Permission / pas de caméra → bascule auto sur saisie manuelle.
-    if (error.errorCode == MobileScannerErrorCode.permissionDenied ||
-        error.errorCode == MobileScannerErrorCode.unsupported) {
-      _disposeScanner().then((_) {
-        if (!mounted) return;
-        setState(() {
-          _useCamera = false;
-          _cameraError = msg;
-        });
+    // Toute erreur caméra (permission, NPE ML Kit, etc.) → saisie manuelle.
+    _disposeScanner().then((_) {
+      if (!mounted) return;
+      setState(() {
+        _useCamera = false;
+        _cameraError = msg;
       });
-      return;
-    }
-    setState(() => _cameraError = msg);
+    });
   }
 
   @override
