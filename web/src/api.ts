@@ -455,6 +455,9 @@ export type Zone = {
   nom: string;
   description?: string | null;
   actif?: boolean;
+  revendeur_gros_id?: string | null;
+  revendeur_gros_code?: string | null;
+  revendeur_gros_nom?: string | null;
 };
 
 export type Gouvernorat = {

@@ -157,13 +157,29 @@ FROM point_vente pv
 """
 
 
+_ZONE_SELECT = """
+SELECT z.id, z.code, z.nom, z.description, z.actif,
+       azg.revendeur_gros_id,
+       g.code AS revendeur_gros_code,
+       g.raison_sociale AS revendeur_gros_nom
+FROM zone z
+LEFT JOIN affectation_zone_gros azg
+  ON azg.zone_id = z.id AND upper_inf(azg.periode)
+LEFT JOIN revendeur_gros g ON g.id = azg.revendeur_gros_id
+"""
+
+
+def _zone_out(row) -> ZoneOut:
+    return ZoneOut(**dict(row))
+
+
 @router.get("/zones", response_model=list[ZoneOut])
 async def list_zones(user: Annotated[CurrentUser, Depends(get_current_user)]):
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        rows = await conn.fetch("SELECT id, code, nom, description, actif FROM zone ORDER BY code")
-    return [ZoneOut(**dict(r)) for r in rows]
+        rows = await conn.fetch(f"{_ZONE_SELECT} ORDER BY z.code")
+    return [_zone_out(r) for r in rows]
 
 
 @router.post("/zones", response_model=ZoneOut, status_code=201)
@@ -176,15 +192,25 @@ async def create_zone(
                 """
                 INSERT INTO zone (code, nom, description)
                 VALUES ($1, $2, $3)
-                RETURNING id, code, nom, description, actif
+                RETURNING id
                 """,
                 body.code.strip(),
                 body.nom.strip(),
                 body.description,
             )
+            zone_id = row["id"]
+            if body.revendeur_gros_id:
+                motif = (body.motif or "").strip() or "Affectation zone gros (création)"
+                await conn.execute(
+                    "SELECT affecter_zone_gros($1, $2, $3)",
+                    zone_id,
+                    body.revendeur_gros_id,
+                    motif,
+                )
+            out = await conn.fetchrow(f"{_ZONE_SELECT} WHERE z.id = $1", zone_id)
         except Exception as exc:
             raise HTTPException(400, f"Création zone impossible : {exc}") from exc
-    return ZoneOut(**dict(row))
+    return _zone_out(out)
 
 
 @router.patch("/zones/{zone_id}", response_model=ZoneOut)
@@ -197,6 +223,9 @@ async def update_zone(
     if not data:
         raise HTTPException(400, "Aucune modification")
     ville_ids = data.pop("ville_ids", None)
+    gouvernorat_ids = data.pop("gouvernorat_ids", None)
+    revendeur_gros_id = data.pop("revendeur_gros_id", None)
+    motif = (data.pop("motif", None) or "").strip()
     async with acquire_with_context(_pool(user), user_id=user.id) as conn:
         cur = await conn.fetchrow("SELECT id FROM zone WHERE id = $1", zone_id)
         if cur is None:
@@ -210,6 +239,18 @@ async def update_zone(
             await conn.execute(
                 f"UPDATE zone SET {', '.join(fields)} WHERE id = $1", *args
             )
+        if gouvernorat_ids is not None:
+            vids = await conn.fetch(
+                """
+                SELECT v.id
+                FROM ville v
+                JOIN delegation d ON d.id = v.delegation_id
+                WHERE d.gouvernorat_id = ANY($1::uuid[])
+                """,
+                gouvernorat_ids,
+            )
+            extra = [r["id"] for r in vids]
+            ville_ids = list({*(ville_ids or []), *extra})
         if ville_ids is not None:
             for vid in ville_ids:
                 try:
@@ -217,16 +258,30 @@ async def update_zone(
                         "SELECT affecter_ville_zone($1, $2, $3)",
                         vid,
                         zone_id,
-                        "Réaffectation zone (admin référentiels)",
+                        motif or "Réaffectation zone (admin référentiels)",
                     )
                 except Exception as exc:
                     raise HTTPException(
                         400, f"Réaffectation ville {vid} impossible : {exc}"
                     ) from exc
-        row = await conn.fetchrow(
-            "SELECT id, code, nom, description, actif FROM zone WHERE id = $1", zone_id
-        )
-    return ZoneOut(**dict(row))
+        if "revendeur_gros_id" in body.model_fields_set:
+            if revendeur_gros_id is None:
+                raise HTTPException(
+                    400, "Pour retirer un gros, créez une nouvelle affectation via SQL"
+                )
+            try:
+                await conn.execute(
+                    "SELECT affecter_zone_gros($1, $2, $3)",
+                    zone_id,
+                    revendeur_gros_id,
+                    motif or "Affectation zone gros (admin référentiels)",
+                )
+            except Exception as exc:
+                raise HTTPException(
+                    400, f"Affectation gros impossible : {exc}"
+                ) from exc
+        row = await conn.fetchrow(f"{_ZONE_SELECT} WHERE z.id = $1", zone_id)
+    return _zone_out(row)
 
 
 @router.delete("/zones/{zone_id}", status_code=204)
