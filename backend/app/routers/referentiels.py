@@ -311,10 +311,29 @@ async def delete_zone(
 
 @router.get("/gouvernorats", response_model=list[GouvernoratOut])
 async def list_gouvernorats(user: Annotated[CurrentUser, Depends(get_current_user)]):
+    """Pour un gros : seulement les gouvernorats couverts par son périmètre zones."""
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        rows = await conn.fetch("SELECT id, code, nom FROM gouvernorat ORDER BY code")
+        if user.est_gros:
+            rows = await conn.fetch(
+                """
+                SELECT DISTINCT g.id, g.code, g.nom
+                FROM gouvernorat g
+                JOIN delegation d ON d.gouvernorat_id = g.id
+                JOIN ville v ON v.delegation_id = d.id
+                JOIN affectation_ville_zone avz
+                  ON avz.ville_id = v.id AND avz.periode @> CURRENT_DATE
+                JOIN affectation_zone_gros azg
+                  ON azg.zone_id = avz.zone_id AND azg.periode @> CURRENT_DATE
+                WHERE azg.revendeur_gros_id = app_gros_id()
+                ORDER BY g.code
+                """
+            )
+        else:
+            rows = await conn.fetch(
+                "SELECT id, code, nom FROM gouvernorat ORDER BY code"
+            )
     return [GouvernoratOut(**dict(r)) for r in rows]
 
 
@@ -385,10 +404,31 @@ async def list_delegations(
     user: Annotated[CurrentUser, Depends(get_current_user)],
     gouvernorat_id: UUID | None = None,
 ):
+    """Pour un gros : seulement les délégations couvertes par son périmètre zones."""
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        if gouvernorat_id:
+        if user.est_gros:
+            args: list[Any] = []
+            gouv_clause = ""
+            if gouvernorat_id:
+                args.append(gouvernorat_id)
+                gouv_clause = f" AND d.gouvernorat_id = ${len(args)}"
+            rows = await conn.fetch(
+                f"""
+                SELECT DISTINCT d.id, d.code, d.nom, d.gouvernorat_id
+                FROM delegation d
+                JOIN ville v ON v.delegation_id = d.id
+                JOIN affectation_ville_zone avz
+                  ON avz.ville_id = v.id AND avz.periode @> CURRENT_DATE
+                JOIN affectation_zone_gros azg
+                  ON azg.zone_id = avz.zone_id AND azg.periode @> CURRENT_DATE
+                WHERE azg.revendeur_gros_id = app_gros_id(){gouv_clause}
+                ORDER BY d.code
+                """,
+                *args,
+            )
+        elif gouvernorat_id:
             rows = await conn.fetch(
                 """
                 SELECT id, code, nom, gouvernorat_id FROM delegation
@@ -473,50 +513,73 @@ async def list_villes(
     delegation_id: UUID | None = None,
     gouvernorat_id: UUID | None = None,
 ):
-    """Liste des villes. Pour un revendeur gros : uniquement son périmètre
-    (`gros_courant`), sinon la création de PdV est refusée par la RLS.
+    """Liste des villes. Pour un revendeur gros : uniquement les villes dont
+    la zone courante est affectée à son revendeur (jointure explicite).
     """
     if user.est_gros and user.revendeur_gros_id is None:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             "Compte revendeur gros sans périmètre (revendeur_gros_id manquant)",
         )
-    perimetre_gros = (
-        " AND gros_courant(v.id) = app_gros_id()" if user.est_gros else ""
-    )
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        if delegation_id:
+        if user.est_gros:
+            args: list[Any] = []
+            clauses = [
+                "azg.revendeur_gros_id = app_gros_id()",
+                "avz.periode @> CURRENT_DATE",
+                "azg.periode @> CURRENT_DATE",
+            ]
+            if delegation_id:
+                args.append(delegation_id)
+                clauses.append(f"v.delegation_id = ${len(args)}")
+            if gouvernorat_id:
+                args.append(gouvernorat_id)
+                clauses.append(f"d.gouvernorat_id = ${len(args)}")
+            where = " AND ".join(clauses)
             rows = await conn.fetch(
                 f"""
+                SELECT DISTINCT v.id, v.code, v.nom, v.delegation_id,
+                       avz.zone_id AS zone_id
+                FROM ville v
+                JOIN delegation d ON d.id = v.delegation_id
+                JOIN affectation_ville_zone avz ON avz.ville_id = v.id
+                JOIN affectation_zone_gros azg ON azg.zone_id = avz.zone_id
+                WHERE {where}
+                ORDER BY v.code
+                """,
+                *args,
+            )
+        elif delegation_id:
+            rows = await conn.fetch(
+                """
                 SELECT v.id, v.code, v.nom, v.delegation_id,
                        zone_de_ville(v.id) AS zone_id
                 FROM ville v
-                WHERE v.delegation_id = $1{perimetre_gros}
+                WHERE v.delegation_id = $1
                 ORDER BY v.code
                 """,
                 delegation_id,
             )
         elif gouvernorat_id:
             rows = await conn.fetch(
-                f"""
+                """
                 SELECT v.id, v.code, v.nom, v.delegation_id,
                        zone_de_ville(v.id) AS zone_id
                 FROM ville v
                 JOIN delegation d ON d.id = v.delegation_id
-                WHERE d.gouvernorat_id = $1{perimetre_gros}
+                WHERE d.gouvernorat_id = $1
                 ORDER BY v.code
                 """,
                 gouvernorat_id,
             )
         else:
             rows = await conn.fetch(
-                f"""
+                """
                 SELECT v.id, v.code, v.nom, v.delegation_id,
                        zone_de_ville(v.id) AS zone_id
                 FROM ville v
-                WHERE TRUE{perimetre_gros}
                 ORDER BY v.code
                 """
             )

@@ -144,15 +144,55 @@ _PATCHES: list[tuple[str, str]] = [
         """,
     ),
     (
-        "67_nord_ouest_rg_nc_01_kasserine",
+        "67_gros_courant_security_definer",
+        """
+        CREATE OR REPLACE FUNCTION gros_courant(p_ville_id UUID, p_date DATE DEFAULT CURRENT_DATE)
+        RETURNS UUID
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = public, pg_temp
+        AS $$
+            SELECT azg.revendeur_gros_id
+            FROM affectation_ville_zone avz
+            JOIN affectation_zone_gros azg
+              ON azg.zone_id = avz.zone_id AND azg.periode @> p_date
+            WHERE avz.ville_id = p_ville_id AND avz.periode @> p_date
+            ORDER BY lower(avz.periode) DESC
+            LIMIT 1
+        $$;
+
+        CREATE OR REPLACE FUNCTION zone_de_ville(p_ville_id UUID, p_date DATE DEFAULT CURRENT_DATE)
+        RETURNS UUID
+        LANGUAGE sql
+        STABLE
+        SECURITY DEFINER
+        SET search_path = public, pg_temp
+        AS $$
+            SELECT zone_id FROM affectation_ville_zone
+            WHERE ville_id = p_ville_id AND periode @> p_date
+            ORDER BY lower(periode) DESC
+            LIMIT 1
+        $$;
+        """,
+    ),
+    (
+        "67_nord_ouest_cinq_gouvernorats_rg_nc_01",
         """
         UPDATE zone
-        SET description = 'Béja, Jendouba, Le Kef, Siliana, Kasserine'
-        WHERE code = 'Z-NORD-OUEST' AND actif;
+        SET description = 'Béja, Jendouba, Le Kef, Siliana, Kasserine',
+            nom = 'Nord-Ouest',
+            actif = TRUE
+        WHERE code = 'Z-NORD-OUEST';
 
         UPDATE zone
         SET description = 'Kairouan, Sidi Bouzid'
         WHERE code = 'Z-CENTRE-OUEST' AND actif;
+
+        UPDATE zone
+        SET actif = FALSE,
+            description = coalesce(description, '') || ' (migrée vers Z-NORD-OUEST)'
+        WHERE code = 'Z-SECGG' AND actif;
 
         DO $body$
         DECLARE
@@ -180,13 +220,14 @@ _PATCHES: list[tuple[str, str]] = [
             RETURN;
           END IF;
 
-          -- Kasserine → Nord-Ouest
           FOR v_ville IN
-            SELECT v.id
+            SELECT DISTINCT v.id
             FROM ville v
             JOIN delegation d ON d.id = v.delegation_id
             JOIN gouvernorat g ON g.id = d.gouvernorat_id
-            WHERE g.code = '42' OR lower(g.nom) = 'kasserine'
+            WHERE g.code IN ('21', '22', '23', '24', '42')
+               OR lower(g.nom) IN ('beja', 'béja', 'jendouba', 'le kef', 'siliana', 'kasserine')
+               OR v.code ~ '^(21|22|23|24|42)'
           LOOP
             SELECT * INTO v_courant
             FROM affectation_ville_zone
@@ -209,7 +250,7 @@ _PATCHES: list[tuple[str, str]] = [
             INSERT INTO affectation_ville_zone (ville_id, zone_id, periode, autorise_par, motif)
             VALUES (
               v_ville, v_zone, daterange(CURRENT_DATE, NULL, '[)'), v_admin,
-              'Ajout Kasserine → Nord-Ouest (RG-NC-01)'
+              'Remapping Nord-Ouest (Béja/Jendouba/Le Kef/Siliana/Kasserine)'
             );
           END LOOP;
 
