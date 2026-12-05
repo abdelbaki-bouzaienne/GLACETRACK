@@ -1187,8 +1187,10 @@ code {
   padding: 1.25rem 1.35rem 2rem;
   overflow: auto;
   border-radius: 18px 0 0 18px;
-  background: var(--glass-strong);
+  /* Opaque : évite de voir les filtres « Toutes les villes » à travers le formulaire. */
+  background: var(--surface);
   animation: slide 0.28s ease both;
+  box-shadow: var(--shadow);
 }
 
 .drawer-head {
@@ -3419,6 +3421,15 @@ code {
   border-radius: 8px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+/* Portal fixed : hors overflow des drawers (sinon la liste Ville est invisible). */
+.searchable-select-menu-fixed {
+  position: fixed;
+  left: auto;
+  right: auto;
+  top: auto;
+  z-index: 80;
 }
 
 .searchable-select-menu li.is-empty {

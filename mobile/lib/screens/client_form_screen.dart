@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../api/client.dart';
 import '../gestion/fields.dart';
@@ -31,6 +32,10 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
   late final TextEditingController _telephone;
   late final TextEditingController _email;
   late final TextEditingController _pdvCode;
+  late final TextEditingController _contratNumero;
+  late final TextEditingController _contratDate;
+  late final TextEditingController _lon;
+  late final TextEditingController _lat;
   late bool _actif;
   bool _avecPdv = true;
   String _pdvType = 'EPICERIE';
@@ -55,18 +60,45 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     _telephone = TextEditingController(text: e?['telephone']?.toString() ?? '');
     _email = TextEditingController(text: e?['email']?.toString() ?? '');
     _pdvCode = TextEditingController();
+    _contratNumero = TextEditingController();
+    _contratDate = TextEditingController();
+    _lon = TextEditingController();
+    _lat = TextEditingController();
     _actif = e?['actif'] != false;
     if (!_editing) _loadVilles();
   }
 
   Future<void> _loadVilles() async {
     try {
-      final villes = await remoteOrLocal(
-        remote: widget.api.listVilles,
-        local: widget.sync.store.listVillesLocal,
-      );
+      // Local d’abord (évite timeout / listes vides hors ligne).
+      await widget.sync.store.backfillReferentiels(forcePlaceholders: true);
+      var villes = await widget.sync.store.listVillesLocal();
+      if (villes.isEmpty) {
+        villes = await remoteOrLocal(
+          remote: widget.api.listVilles,
+          local: widget.sync.store.listVillesLocal,
+        );
+      } else {
+        // Enrichissement silencieux en ligne.
+        try {
+          final remote = await widget.api.listVilles().timeout(
+                const Duration(seconds: 6),
+              );
+          if (remote.isNotEmpty) {
+            await widget.sync.store.replaceVilles(remote);
+            villes = remote;
+          }
+        } catch (_) {}
+      }
       if (!mounted) return;
-      setState(() => _villes = villes);
+      setState(() {
+        _villes = villes;
+        if (villes.isEmpty) {
+          _error =
+              'Aucune ville en cache — synchronisez une fois en ligne '
+              '(menu Synchronisation) pour remplir le combo Ville.';
+        }
+      });
     } catch (e) {
       if (mounted) {
         setState(() => _error = formErrorMessage(
@@ -74,6 +106,36 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
               offlineHint:
                   'Hors ligne — synchronisez une fois pour charger les villes.',
             ));
+      }
+    }
+  }
+
+  Future<void> _gps() async {
+    try {
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) {
+        setState(() => _error = 'Activez la localisation de l’appareil');
+        return;
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        setState(() => _error = 'Permission localisation refusée');
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition();
+      if (!mounted) return;
+      setState(() {
+        _lon.text = pos.longitude.toStringAsFixed(6);
+        _lat.text = pos.latitude.toStringAsFixed(6);
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = formErrorMessage(e));
       }
     }
   }
@@ -87,6 +149,10 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     _telephone.dispose();
     _email.dispose();
     _pdvCode.dispose();
+    _contratNumero.dispose();
+    _contratDate.dispose();
+    _lon.dispose();
+    _lat.dispose();
     super.dispose();
   }
 
@@ -162,6 +228,12 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
           final pdvCode =
               rawCode.length <= 30 ? rawCode : rawCode.substring(0, 30);
           if (clientId != null && clientId.isNotEmpty) {
+            final lon =
+                double.tryParse(_lon.text.trim().replaceAll(',', '.'));
+            final lat =
+                double.tryParse(_lat.text.trim().replaceAll(',', '.'));
+            final contratNumero = blankToNull(_contratNumero.text);
+            final contratDate = blankToNull(_contratDate.text);
             await onlineOrQueue(
               online: () => widget.api.createPointVente({
                 'code': pdvCode,
@@ -171,6 +243,10 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                 'revendeur_detaille_id': clientId,
                 'adresse': blankToNull(_adresse.text),
                 'telephone': blankToNull(_telephone.text),
+                if (contratNumero != null) 'contrat_numero': contratNumero,
+                if (contratDate != null) 'contrat_date': contratDate,
+                if (lon != null && lat != null)
+                  'position': {'lon': lon, 'lat': lat},
               }),
               queue: () async {
                 await widget.sync.queuePointVenteCreate(
@@ -181,6 +257,10 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   clientId: clientId,
                   adresse: blankToNull(_adresse.text),
                   telephone: blankToNull(_telephone.text),
+                  contratNumero: contratNumero,
+                  contratDate: contratDate,
+                  lon: lon,
+                  lat: lat,
                   villeLabel: _villeLabel,
                   clientLabel: _raison.text.trim(),
                 );
@@ -326,6 +406,67 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   _villeId = row['id'].toString();
                   _villeLabel = '${row['nom']} — ${row['code']}';
                 }),
+              ),
+              if (_villes.isEmpty)
+                TextButton(
+                  onPressed: _busy ? null : _loadVilles,
+                  child: const Text('Recharger les villes'),
+                ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _contratNumero,
+                decoration: const InputDecoration(
+                  labelText: 'Numéro contrat',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _contratDate,
+                decoration: const InputDecoration(
+                  labelText: 'Date contrat (AAAA-MM-JJ)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _lon,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Longitude',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _lat,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Latitude',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _gps,
+                  icon: const Icon(Icons.my_location),
+                  label: const Text('Position actuelle (GPS)'),
+                ),
               ),
             ],
           ],

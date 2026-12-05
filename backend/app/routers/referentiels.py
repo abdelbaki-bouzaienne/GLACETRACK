@@ -421,6 +421,11 @@ async def list_villes(
     """Liste des villes. Pour un revendeur gros : uniquement son périmètre
     (`gros_courant`), sinon la création de PdV est refusée par la RLS.
     """
+    if user.est_gros and user.revendeur_gros_id is None:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Compte revendeur gros sans périmètre (revendeur_gros_id manquant)",
+        )
     perimetre_gros = (
         " AND gros_courant(v.id) = app_gros_id()" if user.est_gros else ""
     )

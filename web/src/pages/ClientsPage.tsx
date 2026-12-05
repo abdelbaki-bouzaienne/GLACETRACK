@@ -23,6 +23,7 @@ import { FilterBar, FilterField } from "../components/FilterBar";
 import { exportXls, ViewSwitch } from "../components/listTools";
 import { ClientArbres } from "../components/ReseauTree";
 import { SearchableSelect } from "../components/SearchableSelect";
+import { geocodeAdresseTunisie } from "../geocode";
 import { useSession } from "../session";
 
 const TYPES_PDV = ["EPICERIE", "SUPERETTE", "SUPERMARCHE", "GRANDE_SURFACE", "AUTRE"];
@@ -42,6 +43,10 @@ const emptyPdv = {
   code: "",
   type_point_vente: "EPICERIE",
   ville_id: "",
+  contrat_numero: "",
+  contrat_date: "",
+  lon: "",
+  lat: "",
 };
 
 type ViewMode = "table" | "arbre";
@@ -69,6 +74,11 @@ export function ClientsPage() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [villesWarn, setVillesWarn] = useState<string | null>(null);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoMsg, setGeoMsg] = useState<string | null>(null);
+  const [pdvGouvF, setPdvGouvF] = useState("");
+  const [pdvDelF, setPdvDelF] = useState("");
 
   const filters = useMemo(
     () => ({
@@ -83,6 +93,7 @@ export function ClientsPage() {
   );
 
   async function reload() {
+    let villesErr: string | null = null;
     const [r, a, g, z, gv, d, v] = await Promise.all([
       fetchClients(token, filters),
       fetchClientsArbre(token, filters),
@@ -90,7 +101,10 @@ export function ClientsPage() {
       fetchZones(token).catch(() => [] as Zone[]),
       fetchGouvernorats(token).catch(() => [] as Gouvernorat[]),
       fetchDelegations(token).catch(() => [] as Delegation[]),
-      fetchVilles(token).catch(() => [] as Ville[]),
+      fetchVilles(token).catch((e) => {
+        villesErr = e instanceof Error ? e.message : "Chargement des villes impossible";
+        return [] as Ville[];
+      }),
     ]);
     setRows(r);
     setArbre(a);
@@ -99,6 +113,65 @@ export function ClientsPage() {
     setGouv(gv);
     setDels(d);
     setVilles(v);
+    if (villesErr) {
+      setVillesWarn(villesErr);
+    } else if (v.length === 0) {
+      setVillesWarn(
+        "Aucune ville dans votre périmètre. Vérifiez les zones du revendeur gros (admin) ou réessayez."
+      );
+    } else {
+      setVillesWarn(null);
+    }
+  }
+
+  const pdvVilles = useMemo(
+    () =>
+      villes.filter((v) => {
+        if (pdvDelF) return v.delegation_id === pdvDelF;
+        if (pdvGouvF) {
+          const del = dels.find((d) => d.id === v.delegation_id);
+          return del?.gouvernorat_id === pdvGouvF;
+        }
+        return true;
+      }),
+    [villes, dels, pdvGouvF, pdvDelF]
+  );
+
+  const pdvDels = useMemo(
+    () =>
+      dels.filter((d) => (pdvGouvF ? d.gouvernorat_id === pdvGouvF : true)),
+    [dels, pdvGouvF]
+  );
+
+  async function localiserPdv() {
+    const ville = villes.find((x) => x.id === pdvForm.ville_id);
+    const adresse = form.adresse.trim();
+    if (!adresse) {
+      setGeoMsg("Saisissez l’adresse du client pour localiser le PdV.");
+      return;
+    }
+    setGeoBusy(true);
+    setGeoMsg(null);
+    try {
+      const hit = await geocodeAdresseTunisie({
+        adresse,
+        ville: ville?.nom,
+      });
+      if (!hit) {
+        setGeoMsg("Adresse introuvable — saisissez lon/lat à la main.");
+        return;
+      }
+      setPdvForm((f) => ({
+        ...f,
+        lon: hit.lon.toFixed(6),
+        lat: hit.lat.toFixed(6),
+      }));
+      setGeoMsg(`Localisé : ${hit.label}`);
+    } catch (e) {
+      setGeoMsg(e instanceof Error ? e.message : "Géocodage impossible");
+    } finally {
+      setGeoBusy(false);
+    }
   }
 
   useEffect(() => {
@@ -212,7 +285,24 @@ export function ClientsPage() {
         });
         if (pdvForm.avecPdv) {
           const pdvCode = (pdvForm.code.trim() || `${form.code}-PV`).slice(0, 30);
-          await createPointVente(token, {
+          let lon = pdvForm.lon;
+          let lat = pdvForm.lat;
+          if (form.adresse.trim() && (!lon || !lat)) {
+            const ville = villes.find((x) => x.id === pdvForm.ville_id);
+            try {
+              const hit = await geocodeAdresseTunisie({
+                adresse: form.adresse,
+                ville: ville?.nom,
+              });
+              if (hit) {
+                lon = hit.lon.toFixed(6);
+                lat = hit.lat.toFixed(6);
+              }
+            } catch {
+              /* lon/lat manuels */
+            }
+          }
+          const body: Parameters<typeof createPointVente>[1] = {
             code: pdvCode,
             nom: form.raison_sociale,
             type_point_vente: pdvForm.type_point_vente,
@@ -220,7 +310,13 @@ export function ClientsPage() {
             revendeur_detaille_id: created.id,
             adresse: form.adresse || null,
             telephone: form.telephone || null,
-          });
+            contrat_numero: pdvForm.contrat_numero || null,
+            contrat_date: pdvForm.contrat_date || null,
+          };
+          if (lon && lat) {
+            body.position = { lon: Number(lon), lat: Number(lat) };
+          }
+          await createPointVente(token, body);
         }
       }
       setForm(empty);
@@ -549,6 +645,39 @@ export function ClientsPage() {
                       />
                     </label>
                     <label>
+                      Gouvernorat (filtre)
+                      <SearchableSelect
+                        value={pdvGouvF}
+                        onChange={(v) => {
+                          setPdvGouvF(v);
+                          setPdvDelF("");
+                          setPdvForm({ ...pdvForm, ville_id: "" });
+                        }}
+                        allowEmpty
+                        emptyLabel="Tous les gouvernorats"
+                        options={gouv.map((g) => ({
+                          value: g.id,
+                          label: `${g.nom} — ${g.code}`,
+                        }))}
+                      />
+                    </label>
+                    <label>
+                      Délégation (filtre)
+                      <SearchableSelect
+                        value={pdvDelF}
+                        onChange={(v) => {
+                          setPdvDelF(v);
+                          setPdvForm({ ...pdvForm, ville_id: "" });
+                        }}
+                        allowEmpty
+                        emptyLabel="Toutes les délégations"
+                        options={pdvDels.map((d) => ({
+                          value: d.id,
+                          label: `${d.nom} — ${d.code}`,
+                        }))}
+                      />
+                    </label>
+                    <label>
                       Ville
                       <SearchableSelect
                         required
@@ -556,12 +685,78 @@ export function ClientsPage() {
                         onChange={(v) => setPdvForm({ ...pdvForm, ville_id: v })}
                         allowEmpty
                         emptyLabel="Choisir…"
-                        options={villes.map((v) => ({
+                        noOptionsLabel={
+                          villesWarn ??
+                          "Aucune ville — tapez un nom ou élargissez le filtre"
+                        }
+                        options={pdvVilles.map((v) => ({
                           value: v.id,
                           label: `${v.nom} — ${v.code}`,
                         }))}
                       />
                     </label>
+                    {villesWarn && (
+                      <p className="muted" style={{ color: "var(--danger, #b00020)" }}>
+                        {villesWarn}{" "}
+                        <button
+                          type="button"
+                          className="btn-link"
+                          onClick={() => void reload()}
+                        >
+                          Réessayer
+                        </button>
+                      </p>
+                    )}
+                    <label>
+                      Numéro contrat
+                      <input
+                        value={pdvForm.contrat_numero}
+                        onChange={(e) =>
+                          setPdvForm({ ...pdvForm, contrat_numero: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Date contrat
+                      <input
+                        type="date"
+                        value={pdvForm.contrat_date}
+                        onChange={(e) =>
+                          setPdvForm({ ...pdvForm, contrat_date: e.target.value })
+                        }
+                      />
+                    </label>
+                    <div className="row-actions" style={{ marginTop: "0.35rem" }}>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        disabled={geoBusy || !form.adresse.trim()}
+                        onClick={() => void localiserPdv()}
+                      >
+                        {geoBusy ? "Localisation…" : "Localiser depuis l’adresse"}
+                      </button>
+                    </div>
+                    {geoMsg && <p className="muted">{geoMsg}</p>}
+                    <div className="form-row">
+                      <label>
+                        Longitude
+                        <input
+                          value={pdvForm.lon}
+                          onChange={(e) =>
+                            setPdvForm({ ...pdvForm, lon: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Latitude
+                        <input
+                          value={pdvForm.lat}
+                          onChange={(e) =>
+                            setPdvForm({ ...pdvForm, lat: e.target.value })
+                          }
+                        />
+                      </label>
+                    </div>
                   </>
                 )}
               </>

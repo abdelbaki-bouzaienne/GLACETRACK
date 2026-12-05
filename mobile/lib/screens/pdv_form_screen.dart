@@ -79,14 +79,38 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
 
   Future<void> _loadRefs() async {
     try {
-      final villes = await remoteOrLocal(
-        remote: widget.api.listVilles,
-        local: widget.sync.store.listVillesLocal,
-      );
-      final clients = await remoteOrLocal(
-        remote: widget.api.listClients,
-        local: widget.sync.store.listClientsLocal,
-      );
+      await widget.sync.store.backfillReferentiels(forcePlaceholders: true);
+      var villes = await widget.sync.store.listVillesLocal();
+      var clients = await widget.sync.store.listClientsLocal();
+      try {
+        final remoteV = await widget.api.listVilles().timeout(
+              const Duration(seconds: 6),
+            );
+        if (remoteV.isNotEmpty) {
+          await widget.sync.store.replaceVilles(remoteV);
+          villes = remoteV;
+        }
+      } catch (_) {
+        if (villes.isEmpty) {
+          villes = await remoteOrLocal(
+            remote: widget.api.listVilles,
+            local: widget.sync.store.listVillesLocal,
+          );
+        }
+      }
+      try {
+        final remoteC = await widget.api.listClients().timeout(
+              const Duration(seconds: 6),
+            );
+        if (remoteC.isNotEmpty) clients = remoteC;
+      } catch (_) {
+        if (clients.isEmpty) {
+          clients = await remoteOrLocal(
+            remote: widget.api.listClients,
+            local: widget.sync.store.listClientsLocal,
+          );
+        }
+      }
       if (!mounted) return;
       setState(() {
         _villes = villes;
@@ -97,7 +121,8 @@ class _PdvFormScreenState extends State<PdvFormScreen> {
             clients, _clientId, (c) => c['raison_sociale']?.toString() ?? '');
         if (villes.isEmpty || clients.isEmpty) {
           _error =
-              'Hors ligne — synchronisez une fois pour charger villes et clients.';
+              'Villes ou clients absents du cache — synchronisez une fois '
+              'en ligne (menu Synchronisation), puis rouvrez ce formulaire.';
         }
       });
     } catch (e) {

@@ -1,11 +1,14 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
 } from "react";
+import { createPortal } from "react-dom";
 
 export type SearchableOption = {
   value: string;
@@ -20,6 +23,8 @@ type Props = {
   /** Affiche une option vide en tête (filtres « Tous », etc.). */
   allowEmpty?: boolean;
   emptyLabel?: string;
+  /** Message si la liste options est vide (ex. villes hors périmètre). */
+  noOptionsLabel?: string;
   required?: boolean;
   disabled?: boolean;
   className?: string;
@@ -46,7 +51,7 @@ function matches(label: string, query: string) {
 /**
  * Combo box saisissable : taper filtre la liste ; Entrée sélectionne
  * s’il ne reste qu’un résultat (ou une correspondance exacte).
- * À l’ouverture, le libellé courant est sélectionné pour être remplacé au premier caractère.
+ * Menu en portal `position: fixed` pour ne pas être coupé par overflow des drawers.
  */
 export function SearchableSelect({
   value,
@@ -55,6 +60,7 @@ export function SearchableSelect({
   placeholder = "Taper pour rechercher…",
   allowEmpty = false,
   emptyLabel = "—",
+  noOptionsLabel = "Aucune option disponible",
   required = false,
   disabled = false,
   className,
@@ -65,11 +71,13 @@ export function SearchableSelect({
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   /** true dès que l’utilisateur a modifié le texte (sinon on affiche toute la liste). */
   const [typing, setTyping] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
 
   const selectedLabel = useMemo(() => {
     if (!value) return allowEmpty ? emptyLabel : "";
@@ -91,9 +99,39 @@ export function SearchableSelect({
     }
   }, [open, selectedLabel]);
 
+  useLayoutEffect(() => {
+    if (!open || !inputRef.current) return;
+    function place() {
+      const el = inputRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - r.bottom;
+      const maxH = Math.min(224, Math.max(120, spaceBelow - 12));
+      const openUp = spaceBelow < 160 && r.top > spaceBelow;
+      setMenuStyle({
+        position: "fixed",
+        left: r.left,
+        width: r.width,
+        top: openUp ? undefined : r.bottom + 4,
+        bottom: openUp ? window.innerHeight - r.top + 4 : undefined,
+        maxHeight: openUp ? Math.min(224, r.top - 12) : maxH,
+        zIndex: 80,
+      });
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, filtered.length]);
+
   useEffect(() => {
     function onDoc(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (rootRef.current?.contains(t) || menuRef.current?.contains(t)) return;
+      setOpen(false);
     }
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
@@ -102,7 +140,6 @@ export function SearchableSelect({
   function selectAll() {
     const el = inputRef.current;
     if (!el) return;
-    // Après le rendu de la valeur affichée
     requestAnimationFrame(() => {
       el.select();
     });
@@ -183,6 +220,51 @@ export function SearchableSelect({
     }
   }
 
+  const emptyMsg =
+    options.length === 0
+      ? noOptionsLabel
+      : filtered.length === 0
+        ? "Aucun résultat"
+        : null;
+
+  const menu =
+    open && !disabled
+      ? createPortal(
+          <ul
+            id={listId}
+            ref={menuRef}
+            role="listbox"
+            className="searchable-select-menu searchable-select-menu-fixed"
+            style={menuStyle}
+          >
+            {emptyMsg ? (
+              <li className="is-empty">{emptyMsg}</li>
+            ) : (
+              filtered.map((opt, index) => (
+                <li key={`${opt.value}-${opt.label}`}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={opt.value === value}
+                    className={
+                      index === active || opt.value === value
+                        ? "is-active"
+                        : undefined
+                    }
+                    onMouseEnter={() => setActive(index)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => commit(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>,
+          document.body
+        )
+      : null;
+
   return (
     <div
       className={`searchable-select${open ? " is-open" : ""}${className ? ` ${className}` : ""}`}
@@ -226,31 +308,7 @@ export function SearchableSelect({
       >
         ▾
       </button>
-      {open && !disabled && (
-        <ul id={listId} role="listbox" className="searchable-select-menu">
-          {filtered.length === 0 ? (
-            <li className="is-empty">Aucun résultat</li>
-          ) : (
-            filtered.map((opt, index) => (
-              <li key={`${opt.value}-${opt.label}`}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={opt.value === value}
-                  className={
-                    index === active || opt.value === value ? "is-active" : undefined
-                  }
-                  onMouseEnter={() => setActive(index)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => commit(opt.value)}
-                >
-                  {opt.label}
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      )}
+      {menu}
     </div>
   );
 }

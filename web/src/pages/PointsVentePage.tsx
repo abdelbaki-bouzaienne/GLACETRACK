@@ -91,10 +91,15 @@ export function PointsVentePage() {
   );
 
   async function reload() {
+    let villesLoadErr: string | null = null;
     const [pv, a, v, c, g, z, gv, d] = await Promise.all([
       fetchPointsVente(token, filters),
       fetchPointsVenteArbre(token, filters).catch(() => [] as GrosArbrePdv[]),
-      fetchVilles(token).catch(() => [] as Ville[]),
+      fetchVilles(token).catch((e) => {
+        villesLoadErr =
+          e instanceof Error ? e.message : "Chargement des villes impossible";
+        return [] as Ville[];
+      }),
       fetchClients(token).catch(() => [] as RevendeurDetaille[]),
       fetchRevendeursGros(token).catch(() => [] as RevendeurGros[]),
       fetchZones(token).catch(() => [] as Zone[]),
@@ -109,6 +114,12 @@ export function PointsVentePage() {
     setZones(z.filter((x) => x.actif !== false));
     setGouv(gv);
     setDels(d);
+    if (villesLoadErr) setError(villesLoadErr);
+    else if (v.length === 0) {
+      setError(
+        "Aucune ville dans votre périmètre — impossible de créer un PdV tant que les zones ne sont pas rattachées."
+      );
+    }
   }
 
   useEffect(() => {
@@ -563,12 +574,29 @@ export function PointsVentePage() {
                     onChange={(v) => setForm({ ...form, ville_id: v })}
                     allowEmpty
                     emptyLabel="Choisir…"
+                    noOptionsLabel={
+                      villes.length === 0
+                        ? "Aucune ville dans votre périmètre — contactez l’admin ou réessayez"
+                        : "Aucune ville"
+                    }
                     options={villes.map((v) => ({
                       value: v.id,
                       label: `${v.nom} — ${v.code}`,
                     }))}
                   />
                 </label>
+                {villes.length === 0 && (
+                  <p className="muted" style={{ color: "var(--danger, #b00020)" }}>
+                    Liste des villes vide.{" "}
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => void reload()}
+                    >
+                      Recharger
+                    </button>
+                  </p>
+                )}
                 <label>
                   Client détaillant
                   <SearchableSelect
