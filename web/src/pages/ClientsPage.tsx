@@ -124,23 +124,47 @@ export function ClientsPage() {
     }
   }
 
+  // Gouvernorats / délégations dérivés des villes du périmètre (pas toute la TN) :
+  // sinon on sélectionne Siliana/Kesra alors qu’aucune ville n’est autorisée → liste vide.
+  const pdvDelIdsInScope = useMemo(() => {
+    const ids = new Set<string>();
+    for (const v of villes) {
+      const id = v.delegation_id?.toString();
+      if (id) ids.add(id);
+    }
+    return ids;
+  }, [villes]);
+
+  const pdvGouv = useMemo(() => {
+    const gouvIds = new Set<string>();
+    for (const d of dels) {
+      if (pdvDelIdsInScope.has(d.id)) gouvIds.add(d.gouvernorat_id);
+    }
+    return gouv.filter((g) => gouvIds.has(g.id));
+  }, [gouv, dels, pdvDelIdsInScope]);
+
+  const pdvDels = useMemo(
+    () =>
+      dels.filter((d) => {
+        if (!pdvDelIdsInScope.has(d.id)) return false;
+        if (pdvGouvF) return d.gouvernorat_id === pdvGouvF;
+        return true;
+      }),
+    [dels, pdvDelIdsInScope, pdvGouvF]
+  );
+
   const pdvVilles = useMemo(
     () =>
       villes.filter((v) => {
-        if (pdvDelF) return v.delegation_id === pdvDelF;
+        const delId = v.delegation_id?.toString() ?? "";
+        if (pdvDelF) return delId === pdvDelF;
         if (pdvGouvF) {
-          const del = dels.find((d) => d.id === v.delegation_id);
+          const del = dels.find((d) => d.id === delId);
           return del?.gouvernorat_id === pdvGouvF;
         }
         return true;
       }),
     [villes, dels, pdvGouvF, pdvDelF]
-  );
-
-  const pdvDels = useMemo(
-    () =>
-      dels.filter((d) => (pdvGouvF ? d.gouvernorat_id === pdvGouvF : true)),
-    [dels, pdvGouvF]
   );
 
   async function localiserPdv() {
@@ -177,6 +201,16 @@ export function ClientsPage() {
   useEffect(() => {
     reload().catch((e) => setError(e instanceof Error ? e.message : "Erreur"));
   }, [token, filters]);
+
+  // Si un ancien filtre hors périmètre reste sélectionné, on le nettoie.
+  useEffect(() => {
+    if (pdvGouvF && !pdvGouv.some((g) => g.id === pdvGouvF)) {
+      setPdvGouvF("");
+      setPdvDelF("");
+    } else if (pdvDelF && !pdvDels.some((d) => d.id === pdvDelF)) {
+      setPdvDelF("");
+    }
+  }, [pdvGouv, pdvDels, pdvGouvF, pdvDelF]);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -655,7 +689,8 @@ export function ClientsPage() {
                         }}
                         allowEmpty
                         emptyLabel="Tous les gouvernorats"
-                        options={gouv.map((g) => ({
+                        noOptionsLabel="Aucun gouvernorat dans votre périmètre"
+                        options={pdvGouv.map((g) => ({
                           value: g.id,
                           label: `${g.nom} — ${g.code}`,
                         }))}
@@ -671,6 +706,7 @@ export function ClientsPage() {
                         }}
                         allowEmpty
                         emptyLabel="Toutes les délégations"
+                        noOptionsLabel="Aucune délégation dans votre périmètre"
                         options={pdvDels.map((d) => ({
                           value: d.id,
                           label: `${d.nom} — ${d.code}`,
@@ -687,7 +723,9 @@ export function ClientsPage() {
                         emptyLabel="Choisir…"
                         noOptionsLabel={
                           villesWarn ??
-                          "Aucune ville — tapez un nom ou élargissez le filtre"
+                          (pdvDelF || pdvGouvF
+                            ? "Aucune ville pour ce filtre dans votre périmètre — choisissez « Tous »"
+                            : "Aucune ville — synchronisez ou contactez l’admin")
                         }
                         options={pdvVilles.map((v) => ({
                           value: v.id,
@@ -695,6 +733,13 @@ export function ClientsPage() {
                         }))}
                       />
                     </label>
+                    {villes.length > 0 && pdvVilles.length === 0 && (pdvDelF || pdvGouvF) && (
+                      <p className="muted">
+                        Filtre trop étroit : vos villes autorisées ne sont pas dans
+                        cette délégation. Remettez « Tous les gouvernorats » ou
+                        choisissez un gouvernorat de votre zone.
+                      </p>
+                    )}
                     {villesWarn && (
                       <p className="muted" style={{ color: "var(--danger, #b00020)" }}>
                         {villesWarn}{" "}
