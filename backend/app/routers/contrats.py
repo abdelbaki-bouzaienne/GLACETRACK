@@ -5,11 +5,13 @@ from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID, uuid4
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 
 from ..db import acquire_with_context, pool_for_profil
 from ..deps import CurrentUser, get_current_user, require_gros_or_societe
+from ..write_errors import http_from_postgres
 from ..schemas import (
     ContratCreate,
     ContratOut,
@@ -91,8 +93,15 @@ async def create_contrat(
                 body.date_fin,
                 body.statut,
             )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Création du contrat") from exc
         except Exception as exc:
             raise HTTPException(400, str(exc)) from exc
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Création refusée : hors de votre périmètre réseau",
+        )
     return ContratOut(**dict(row))
 
 

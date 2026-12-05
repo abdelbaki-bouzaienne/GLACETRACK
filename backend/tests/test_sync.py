@@ -34,6 +34,14 @@ async def test_sync_pull(client: AsyncClient, token_gros: str):
     assert "curseur" in data
     assert "point_vente" in data["tables"]
     assert len(data["tables"]["point_vente"]) == 2
+    assert "modele_refrigerateur" in data["tables"]
+    assert len(data["tables"]["modele_refrigerateur"]) >= 1
+    assert data["tables"]["modele_refrigerateur"][0].get("marque")
+    assert "ville" in data["tables"]
+    assert len(data["tables"]["ville"]) >= 1
+    if data["tables"].get("refrigerateur"):
+        sample = data["tables"]["refrigerateur"][0]
+        assert "marque" in sample or sample.get("modele_id")
 
 
 @pytest.mark.asyncio

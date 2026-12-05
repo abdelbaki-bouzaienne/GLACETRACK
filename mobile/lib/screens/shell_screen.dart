@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -5,15 +6,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client.dart';
 import '../db/local_store.dart';
+import '../login_memory.dart';
 import '../models/session_user.dart';
+import '../navigation/role_nav.dart';
+import '../net/offline.dart';
 import '../sync/sync_engine.dart';
+import '../theme/app_theme.dart';
+import '../widgets/brand_logo.dart';
+import '../pilotage/indicateurs.dart';
+import 'affectations_screen.dart';
 import 'api_list_screen.dart';
+import 'arbre_screen.dart';
+import 'dashboard_screen.dart';
 import 'audit_detail_screen.dart';
+import 'audits_gestion_screen.dart';
 import 'carte_screen.dart';
+import 'client_form_screen.dart';
+import 'config_screen.dart';
+import 'contrats_screen.dart';
+import 'frigo_form_screen.dart';
 import 'intervention_detail_screen.dart';
+import 'interventions_gestion_screen.dart';
 import 'login_screen.dart';
+import 'pdv_form_screen.dart';
+import 'profil_screen.dart';
 import 'qr_lookup_screen.dart';
-import 'reclamation_form_screen.dart';
+import 'reclamations_screen.dart';
+import 'referentiels_screen.dart';
 
 class ShellScreen extends StatefulWidget {
   const ShellScreen({
@@ -39,6 +58,9 @@ class _ShellScreenState extends State<ShellScreen> {
   bool _busy = false;
   int _pending = 0;
   int _pendingPhotos = 0;
+  Map<String, int> _inventory = const {};
+  String? _lastSyncAt;
+  int _reclamationsOuvertes = 0;
 
   SessionUser? get _user => SessionUser.fromPrefs(widget.prefs);
 
@@ -51,57 +73,61 @@ class _ShellScreenState extends State<ShellScreen> {
     return 'ANDROID';
   }
 
-  List<_TabSpec> get _tabs {
-    final u = _user;
-    final carte = _TabSpec('Carte', Icons.map_outlined, _buildCarte);
-    final frigos = _TabSpec('Frigos', Icons.kitchen_outlined, _buildFrigos);
-    final interventions =
-        _TabSpec('Interventions', Icons.build_circle_outlined, _buildInterventions);
-    final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
-    final qr = _TabSpec('QR', Icons.qr_code_scanner, _buildQrShortcut);
-    if (u == null) return [carte];
-    if (u.estTechnicien) return [carte, interventions, frigos, qr];
-    if (u.estAuditeur) return [carte, audits, qr];
-    if (u.estDetaille) {
-      return [
-        carte,
-        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
-        frigos,
-        _TabSpec('Pannes', Icons.report_problem_outlined, _buildReclamations),
-        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
-      ];
-    }
-    if (u.estGros) {
-      return [
-        carte,
-        _TabSpec('Clients', Icons.storefront_outlined, _buildClients),
-        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
-        frigos,
-        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
-      ];
-    }
-    return [carte, frigos, interventions, audits];
+  List<NavDest> get _drawerItems => drawerNavFor(_user);
+
+  List<NavDest> get _bottomItems {
+    final byId = {for (final d in _drawerItems) d.id: d};
+    return [
+      for (final id in bottomNavIdsFor(_user))
+        if (byId[id] != null) byId[id]!,
+    ];
   }
 
-  /// Entrées du menu absentes de la barre du bas (même périmètre que le web).
-  List<_TabSpec> get _menuExtras {
-    final u = _user;
-    final affectations =
-        _TabSpec('Affectations', Icons.link, _buildAffectations);
-    final reclamations =
-        _TabSpec('Réclamations', Icons.report_problem_outlined, _buildReclamationsLive);
-    final audits = _TabSpec('Audits', Icons.fact_check_outlined, _buildAudits);
-    if (u != null && u.estGros) return [affectations, reclamations, audits];
-    if (u != null && u.estSociete) {
-      return [
-        _TabSpec('Clients', Icons.storefront_outlined, _buildClients),
-        _TabSpec('PDV', Icons.place_outlined, _buildPdv),
-        affectations,
-        reclamations,
-        _TabSpec('Contrats', Icons.description_outlined, _buildContratsLive),
-      ];
+  Widget _pageFor(String id) {
+    switch (id) {
+      case 'accueil':
+        return _buildDashboard();
+      case 'carte':
+        return _buildCarte();
+      case 'clients':
+        return _buildClients();
+      case 'pdv':
+        return _buildPdv();
+      case 'conservateurs':
+        return _buildFrigos();
+      case 'affectations':
+        return _buildAffectations();
+      case 'reclamations':
+        return _buildReclamationsLive();
+      case 'interventions':
+        return _buildInterventions();
+      case 'audits':
+        return _buildAudits();
+      case 'contrats':
+        return _buildContratsLive();
+      case 'gros':
+        return _buildGros();
+      case 'techniciens':
+        return _buildTechniciens();
+      case 'utilisateurs':
+        return _buildUtilisateurs();
+      case 'referentiels':
+        return ReferentielsScreen(api: widget.api);
+      case 'config':
+        return ConfigScreen(api: widget.api, user: _user);
+      case 'profil':
+        return ProfilScreen(prefs: widget.prefs);
+      case 'qr':
+        return QrLookupScreen(
+          store: widget.store,
+          api: widget.api,
+          sync: widget.sync,
+          user: _user,
+          embedded: true,
+        );
+      default:
+        return const Center(child: Text('Page indisponible'));
     }
-    return [];
   }
 
   @override
@@ -111,32 +137,95 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Future<void> _refreshPending() async {
+    try {
+      await widget.store.backfillReferentiels();
+    } catch (_) {}
     final m = await widget.store.countPending();
     final p = await widget.store.countPendingPhotos();
+    final inv = await widget.store.localInventory();
+    final last = widget.prefs.getString('last_sync_at');
     if (!mounted) return;
     setState(() {
       _pending = m;
       _pendingPhotos = p;
+      _inventory = inv;
+      _lastSyncAt = last;
     });
+    final u = _user;
+    if (u != null && (u.estGros || u.estSociete || u.estDetaille)) {
+      try {
+        final rows = await remoteOrLocal(
+          remote: widget.api.listReclamations,
+          local: widget.store.listReclamations,
+        );
+        if (!mounted) return;
+        setState(() => _reclamationsOuvertes = reclamationsATraiter(rows));
+      } catch (_) {}
+    }
   }
 
-  Future<void> _doSync() async {
+  Future<void> _doSync({bool fullPull = false}) async {
     setState(() {
       _busy = true;
-      _syncStatus = 'Synchronisation…';
+      _syncStatus = fullPull
+          ? 'Rechargement complet depuis le serveur…'
+          : 'Synchronisation…';
     });
+    // Affiche tout de suite la barre de progression.
+    await Future<void>.delayed(Duration.zero);
     try {
-      await widget.sync.syncAll(plateforme: _plateforme);
+      final report = await widget.sync.syncAll(
+        plateforme: _plateforme,
+        fullPull: fullPull,
+        onStep: (s) {
+          if (mounted) setState(() => _syncStatus = s);
+        },
+      );
       await _refreshPending();
-      setState(() => _syncStatus = 'Synchronisé');
+      if (!mounted) return;
+      setState(() => _syncStatus = 'OK — ${report.summary}');
     } catch (e) {
-      setState(() => _syncStatus = 'Erreur : $e');
+      if (!mounted) return;
+      setState(() {
+        _syncStatus = isOfflineError(e)
+            ? 'Hors ligne — impossible de synchroniser. '
+                'Les saisies restent en file locale jusqu’au retour réseau.'
+            : 'Erreur : $e';
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  String _fmtSyncAt(String? iso) {
+    if (iso == null || iso.isEmpty) return 'jamais';
+    try {
+      final d = DateTime.parse(iso).toLocal();
+      final m = d.month.toString().padLeft(2, '0');
+      final day = d.day.toString().padLeft(2, '0');
+      final h = d.hour.toString().padLeft(2, '0');
+      final min = d.minute.toString().padLeft(2, '0');
+      return '$day/$m/${d.year} $h:$min';
+    } catch (_) {
+      return iso;
+    }
+  }
+
   Future<void> _logout() async {
+    final id = _user?.identifiant;
+    final raw = widget.prefs.getString('utilisateur');
+    if (id != null && raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          await rememberOfflineUser(
+            widget.prefs,
+            id,
+            Map<String, dynamic>.from(decoded),
+          );
+        }
+      } catch (_) {}
+    }
     await widget.prefs.remove('access_token');
     await widget.prefs.remove('utilisateur');
     if (!mounted) return;
@@ -147,83 +236,216 @@ class _ShellScreenState extends State<ShellScreen> {
     );
   }
 
+  void _openNavId(String id, {bool popDrawer = false}) {
+    if (popDrawer && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+    final bottom = _bottomItems;
+    final i = bottom.indexWhere((d) => d.id == id);
+    if (i >= 0) {
+      setState(() => _index = i);
+      return;
+    }
+    NavDest? dest;
+    for (final d in _drawerItems) {
+      if (d.id == id) {
+        dest = d;
+        break;
+      }
+    }
+    final found = dest;
+    if (found == null) return;
+    _pushPage(found.label, () => _pageFor(found.id));
+  }
+
+  Widget _buildDashboard() {
+    final u = _user;
+    return DashboardScreen(
+      api: widget.api,
+      store: widget.store,
+      user: u,
+      onOpenCarte: u != null && !u.estAdmin ? () => _openNavId('carte') : null,
+      onOpenArbre: u != null && (u.estGros || u.estResponsableSociete)
+          ? () => _pushPage('Arbre', _buildArbre)
+          : null,
+      onOpenAffectations: u != null && (u.estGros || u.estResponsableSociete)
+          ? () => _openNavId('affectations')
+          : null,
+      onOpenInterventions:
+          u != null && (u.estResponsableSociete || u.estTechnicien)
+              ? () => _openNavId('interventions')
+              : null,
+      onOpenReclamations:
+          u != null && (u.estGros || u.estResponsableSociete || u.estDetaille)
+              ? () => _openNavId('reclamations')
+              : null,
+      onOpenFrigos: u != null && !u.estAdmin
+          ? () => _openNavId('conservateurs')
+          : null,
+      onOpenAudits: u != null &&
+              (u.estResponsableSociete || u.estAuditeur || u.estGros)
+          ? () => _openNavId('audits')
+          : null,
+      onOpenUtilisateurs:
+          u?.estAdmin == true ? () => _openNavId('utilisateurs') : null,
+      onOpenReferentiels:
+          u?.estAdmin == true ? () => _openNavId('referentiels') : null,
+      onOpenConfig: u?.estAdmin == true ? () => _openNavId('config') : null,
+    );
+  }
+
+  Widget _buildArbre() {
+    final u = _user;
+    final title = u == null ? null : '${u.displayName} — réseau';
+    return ArbreScreen(
+      api: widget.api,
+      store: widget.store,
+      bannerTitle: title,
+      onItineraire: _ouvrirItineraire,
+    );
+  }
+
+  void _ouvrirItineraire(String pdvId) {
+    if (pdvId.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Itinéraire')),
+          body: CarteScreen(
+            api: widget.api,
+            store: widget.store,
+            versId: pdvId,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildCarte() {
     return CarteScreen(api: widget.api, store: widget.store);
   }
 
   Widget _buildClients() {
+    final write = _user?.canWriteReseau == true;
     return ApiListScreen(
       icon: Icons.storefront_outlined,
-      load: widget.api.listClients,
+      load: () => remoteOrLocal(
+        remote: widget.api.listClients,
+        local: () async {
+          final tree = await widget.store.listClientsArbreLocal();
+          return [
+            for (final c in tree)
+              {
+                ...c,
+                'nb_pdv': c['nb_pdv'],
+                'nb_frigos': c['nb_frigos'],
+              },
+          ];
+        },
+      ),
+      addLabel: 'Client',
+      onAdd: write
+          ? () async {
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => ClientFormScreen(
+                    api: widget.api,
+                    sync: widget.sync,
+                  ),
+                ),
+              );
+            }
+          : null,
+      onOpen: write
+          ? (r) async {
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      ClientFormScreen(
+                        api: widget.api,
+                        sync: widget.sync,
+                        existing: r,
+                      ),
+                ),
+              );
+            }
+          : null,
       titleOf: (r) => r['raison_sociale']?.toString() ?? '',
       subtitleOf: (r) =>
-          '${r['code'] ?? ''} · ${r['nb_pdv'] ?? 0} PDV · ${r['nb_frigos'] ?? 0} frigos',
+          '${r['code'] ?? ''} · ${r['nb_pdv'] ?? 0} PDV · ${r['nb_frigos'] ?? 0} conservateurs',
+      phoneOf: (r) => r['telephone']?.toString(),
     );
   }
 
   Widget _buildPdv() {
+    final write = _user?.canWriteReseau == true;
     return ApiListScreen(
       icon: Icons.place_outlined,
-      load: widget.api.listPointsVente,
+      load: () => remoteOrLocal(
+        remote: widget.api.listPointsVente,
+        local: widget.store.listPointsVente,
+      ),
+      addLabel: 'Point de vente',
+      onAdd: write
+          ? () async {
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      PdvFormScreen(api: widget.api, sync: widget.sync),
+                ),
+              );
+            }
+          : null,
+      onOpen: write
+          ? (r) async {
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => PdvFormScreen(
+                    api: widget.api,
+                    sync: widget.sync,
+                    existing: r,
+                  ),
+                ),
+              );
+            }
+          : null,
+      onItineraire: (r) => _ouvrirItineraire(r['id']?.toString() ?? ''),
       titleOf: (r) => r['nom']?.toString() ?? '',
       subtitleOf: (r) {
         final adresse = r['adresse']?.toString() ?? '';
         final n = r['nb_frigos'] ?? 0;
-        return '${r['code'] ?? ''}${adresse.isEmpty ? '' : ' · $adresse'} · $n frigos';
+        return '${r['code'] ?? ''}${adresse.isEmpty ? '' : ' · $adresse'} · $n conservateurs';
       },
     );
   }
 
   Widget _buildAffectations() {
-    return ApiListScreen(
-      icon: Icons.link,
-      load: () async {
-        final aff = await widget.api.listAffectations();
-        final pvs = await widget.api.listPointsVente();
-        final frigos = await widget.api.listRefrigerateurs();
-        final pvNom = {
-          for (final p in pvs) p['id'].toString(): p['nom']?.toString() ?? '',
-        };
-        final serie = {
-          for (final f in frigos)
-            f['id'].toString(): f['numero_serie']?.toString() ?? '',
-        };
-        return [
-          for (final a in aff)
-            {
-              ...a,
-              '_frigo': serie[a['refrigerateur_id'].toString()] ?? 'Frigo',
-              '_pdv': pvNom[a['point_vente_id'].toString()] ?? 'Point de vente',
-            },
-        ];
-      },
-      titleOf: (r) => r['_frigo']?.toString() ?? '',
-      subtitleOf: (r) =>
-          '${r['_pdv']} · depuis ${r['periode_debut'] ?? '—'}',
+    final u = _user;
+    if (u == null) return const SizedBox.shrink();
+    return AffectationsScreen(
+      api: widget.api,
+      store: widget.store,
+      sync: widget.sync,
+      user: u,
     );
   }
 
   Widget _buildReclamationsLive() {
-    return ApiListScreen(
-      icon: Icons.report_problem_outlined,
-      load: widget.api.listReclamations,
-      titleOf: (r) => r['reference']?.toString() ?? '',
-      subtitleOf: (r) => '${r['statut'] ?? ''} · ${r['priorite'] ?? ''}',
-    );
+    final u = _user;
+    if (u == null) return const SizedBox.shrink();
+    return ReclamationsScreen(api: widget.api, sync: widget.sync, user: u);
   }
 
   Widget _buildContratsLive() {
-    return ApiListScreen(
-      icon: Icons.description_outlined,
-      load: widget.api.listContrats,
-      titleOf: (r) => r['reference']?.toString() ?? '',
-      subtitleOf: (r) =>
-          '${typeContratLabel(r['type_contrat']?.toString())} · ${r['statut'] ?? ''} · ${r['date_signature'] ?? '—'} → ${r['date_fin'] ?? '—'}',
-    );
+    final u = _user;
+    if (u == null) return const SizedBox.shrink();
+    return ContratsScreen(api: widget.api, sync: widget.sync, user: u);
   }
 
   Widget _buildSyncHome() {
     final u = _user;
+    final inv = _inventory;
+    final offline = widget.api.isOfflineSession;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -232,45 +454,155 @@ class _ShellScreenState extends State<ShellScreen> {
           style: Theme.of(context).textTheme.titleLarge,
         ),
         Text(u?.identifiant ?? ''),
-        const SizedBox(height: 12),
-        Text('Mutations en file : $_pending'),
-        Text('Photos en file : $_pendingPhotos'),
+        if (offline)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Session hors ligne — lecture / création locale uniquement. '
+              'Reconnectez-vous en ligne pour synchroniser.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        const SizedBox(height: 16),
+        Text('Dernière sync : ${_fmtSyncAt(_lastSyncAt)}',
+            style: Theme.of(context).textTheme.titleSmall),
         Text('Appareil : ${widget.prefs.getString('appareil_code') ?? '—'}'),
-        Text('Curseur : ${widget.prefs.getString('sync_cursor') ?? '—'}'),
-        if (_syncStatus != null) ...[
+        const SizedBox(height: 16),
+        Text('↑ Vers le serveur (file locale)',
+            style: Theme.of(context).textTheme.titleMedium),
+        Text('Mutations en attente : $_pending'),
+        Text('Photos en attente : $_pendingPhotos'),
+        const SizedBox(height: 16),
+        Text('↓ Depuis le serveur (cache SQLite)',
+            style: Theme.of(context).textTheme.titleMedium),
+        Text('Conservateurs : ${inv['refrigerateurs'] ?? 0}'),
+        Text('Points de vente : ${inv['points_vente'] ?? 0}'),
+        Text('Affectations : ${inv['affectations'] ?? 0}'),
+        Text('Réclamations : ${inv['reclamations'] ?? 0}'),
+        Text('Interventions : ${inv['interventions'] ?? 0}'),
+        Text('Audits : ${inv['audits'] ?? 0}'),
+        Text('Modèles frigo : ${inv['modeles'] ?? 0}'),
+        Text('Villes : ${inv['villes'] ?? 0}'),
+        Text('Contrats : ${inv['contrats'] ?? 0}'),
+        if ((inv['refrigerateurs'] ?? 0) == 0 &&
+            (inv['points_vente'] ?? 0) == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Cache parc vide — synchronisez une fois en ligne '
+              '(bouton ci-dessous) avant de couper le réseau.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          )
+        else if ((inv['modeles'] ?? 0) == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Modèles frigo absents du cache dédié — rouvrez Conservateurs '
+              'ou faites « Tout recharger » en ligne pour les compléter.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        if (_busy) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
           const SizedBox(height: 8),
-          Text(_syncStatus!, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(
+            _syncStatus ?? 'Synchronisation en cours…',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          Text(
+            'L’app reste utilisable ; ne fermez pas pendant le transfert.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ] else if (_syncStatus != null) ...[
+          const SizedBox(height: 12),
+          Text(_syncStatus!,
+              style: const TextStyle(fontWeight: FontWeight.w600)),
         ],
         const SizedBox(height: 16),
         FilledButton.icon(
-          onPressed: _busy ? null : _doSync,
+          onPressed: _busy || offline ? null : () => _doSync(),
           icon: const Icon(Icons.cloud_sync),
-          label: const Text('Synchroniser maintenant'),
+          label: Text(_busy
+              ? 'Synchronisation…'
+              : 'Synchroniser (↑ push + ↓ pull)'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _busy || offline ? null : () => _doSync(fullPull: true),
+          icon: const Icon(Icons.download),
+          label: const Text('Tout recharger depuis le serveur'),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: () {
             Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => QrLookupScreen(store: widget.store),
+                builder: (_) => QrLookupScreen(
+                  store: widget.store,
+                  api: widget.api,
+                  sync: widget.sync,
+                  user: _user,
+                ),
               ),
             );
           },
           icon: const Icon(Icons.qr_code_scanner),
-          label: const Text('Scan QR frigo'),
+          label: const Text('Scan QR conservateur'),
         ),
         const SizedBox(height: 24),
-        const Text(
-          'Mode offline-first : les saisies restent locales jusqu’au push '
-          'idempotent (/api/sync/push). Photos uploadées au sync via '
-          '/api/documents/upload.',
-          style: TextStyle(color: Colors.black54),
+        Text(
+          'La sync est bien bidirectionnelle :\n'
+          '• ↑ push : vos créations / photos en file partent vers PostgreSQL\n'
+          '• ↓ pull : le parc (PdV, conservateurs, affectations…) et les '
+          'référentiels (modèles, villes) remplissent SQLite pour le hors ligne\n'
+          'Sans sync préalable, le téléphone n’a rien à lire hors réseau.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
     );
   }
 
   Widget _buildFrigos() {
+    final u = _user;
+    if (u != null && u.canWriteParc) {
+      return ApiListScreen(
+        icon: Icons.kitchen_outlined,
+        load: () => _frigosVisibles(widget.api, widget.store),
+        addLabel: 'Conservateur',
+        onAdd: () async {
+          await Navigator.of(context).push<bool>(
+            MaterialPageRoute(
+              builder: (_) => FrigoFormScreen(
+                api: widget.api,
+                sync: widget.sync,
+                user: u,
+              ),
+            ),
+          );
+        },
+        onOpen: (r) async {
+          await Navigator.of(context).push<bool>(
+            MaterialPageRoute(
+              builder: (_) => FrigoFormScreen(
+                api: widget.api,
+                sync: widget.sync,
+                user: u,
+                existing: r,
+              ),
+            ),
+          );
+        },
+        onDelete: (r) async {
+          final id = r['id']?.toString();
+          if (id == null || id.isEmpty) return;
+          await widget.sync.deleteFrigo(id);
+        },
+        titleOf: _frigoTitle,
+        subtitleOf: _frigoSubtitle,
+      );
+    }
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: widget.store.listRefrigerateurs(),
       builder: (context, snap) {
@@ -296,7 +628,8 @@ class _ShellScreenState extends State<ShellScreen> {
                   ),
                   title: Text(f['numero_serie'] as String? ?? ''),
                   trailing: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: color.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(999),
@@ -320,6 +653,13 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget _buildInterventions() {
+    if (_user?.canWriteSociete == true) {
+      return InterventionsGestionScreen(
+        api: widget.api,
+        store: widget.store,
+        sync: widget.sync,
+      );
+    }
     final uid = _user?.estTechnicien == true ? _user!.id : null;
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: widget.store.listInterventions(technicienId: uid),
@@ -360,6 +700,13 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget _buildAudits() {
+    if (_user?.canPlanAudit == true && _user?.estAuditeur != true) {
+      return AuditsGestionScreen(
+        api: widget.api,
+        store: widget.store,
+        sync: widget.sync,
+      );
+    }
     final uid = _user?.estAuditeur == true ? _user!.id : null;
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: widget.store.listAudits(auditeurId: uid),
@@ -397,104 +744,145 @@ class _ShellScreenState extends State<ShellScreen> {
     );
   }
 
-  Widget _buildReclamations() {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: widget.store.listReclamations(),
-      builder: (context, snap) {
-        final rows = snap.data ?? [];
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: FilledButton.icon(
-                onPressed: () async {
-                  final ok = await Navigator.of(context).push<bool>(
-                    MaterialPageRoute(
-                      builder: (_) => ReclamationFormScreen(
-                        store: widget.store,
-                        sync: widget.sync,
-                      ),
-                    ),
-                  );
-                  if (ok == true) {
-                    setState(() {});
-                    await _refreshPending();
-                  }
-                },
-                icon: const Icon(Icons.add),
-                label: const Text('Déclarer une panne'),
-              ),
-            ),
-            Expanded(
-              child: rows.isEmpty
-                  ? const Center(child: Text('Aucune réclamation locale'))
-                  : ListView.builder(
-                      itemCount: rows.length,
-                      itemBuilder: (context, i) {
-                        final r = rows[i];
-                        return ListTile(
-                          title: Text(r['reference'] as String? ?? ''),
-                          subtitle: Text(r['statut'] as String? ?? ''),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        );
+  Widget _buildGros() {
+    return ApiListScreen(
+      icon: Icons.apartment_outlined,
+      load: () => remoteOrLocal(
+        remote: widget.api.listRevendeursGros,
+        local: widget.store.listRevendeursGrosLocal,
+      ),
+      titleOf: (r) => r['raison_sociale']?.toString() ?? '',
+      subtitleOf: (r) =>
+          '${r['code'] ?? ''} · ${r['nb_clients'] ?? 0} clients · ${r['nb_frigos'] ?? 0} conservateurs',
+      phoneOf: (r) => r['telephone']?.toString(),
+    );
+  }
+
+  Widget _buildTechniciens() {
+    return ApiListScreen(
+      icon: Icons.engineering_outlined,
+      load: () async {
+        try {
+          final users = await widget.api.listUtilisateurs();
+          return users
+              .where((u) => u['profil']?.toString() == 'TECHNICIEN')
+              .toList();
+        } catch (e) {
+          if (isOfflineError(e)) {
+            throw OfflineException(
+              'Hors ligne — liste techniciens non mise en cache. Synchronisez en ligne.',
+            );
+          }
+          rethrow;
+        }
       },
+      titleOf: (r) =>
+          r['nom_complet']?.toString() ?? r['identifiant']?.toString() ?? '',
+      subtitleOf: (r) =>
+          '${r['identifiant'] ?? ''} · ${r['actif'] == false ? 'Inactif' : 'Actif'}',
+      phoneOf: (r) => r['telephone']?.toString(),
     );
   }
 
-  Widget _buildQrShortcut() {
-    return Center(
-      child: FilledButton.icon(
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => QrLookupScreen(store: widget.store),
+  Widget _buildUtilisateurs() {
+    return ApiListScreen(
+      icon: Icons.manage_accounts_outlined,
+      load: () async {
+        try {
+          return await widget.api.listUtilisateurs();
+        } catch (e) {
+          if (isOfflineError(e)) {
+            throw OfflineException(
+              'Hors ligne — utilisateurs non mis en cache. Synchronisez en ligne.',
+            );
+          }
+          rethrow;
+        }
+      },
+      titleOf: (r) =>
+          r['nom_complet']?.toString() ?? r['identifiant']?.toString() ?? '',
+      subtitleOf: (r) =>
+          '${r['identifiant'] ?? ''} · ${r['profil'] ?? ''}',
+      phoneOf: (r) => r['telephone']?.toString(),
+    );
+  }
+
+  void _pushPage(String title, Widget Function() builder) {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: Text(title)),
+              body: builder(),
             ),
-          );
-        },
-        icon: const Icon(Icons.qr_code_scanner),
-        label: const Text('Ouvrir le scan QR'),
-      ),
-    );
-  }
-
-  void _go(int i) {
-    setState(() => _index = i);
-    Navigator.of(context).pop();
-  }
-
-  void _openExtra(_TabSpec spec) {
-    Navigator.of(context).pop();
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(spec.label)),
-          body: spec.builder(),
-        ),
-      ),
-    );
+          ),
+        )
+        .then((_) => _refreshPending());
   }
 
   void _openSync() {
-    Navigator.of(context).pop();
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Synchronisation')),
-          body: _buildSyncHome(),
+    if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+    _pushPage('Synchronisation', _buildSyncHome);
+  }
+
+  List<Widget> _drawerTiles(ColorScheme scheme, List<NavDest> bottom) {
+    final selectedId =
+        bottom.isEmpty ? null : bottom[_index.clamp(0, bottom.length - 1)].id;
+    final bottomIds = {for (final d in bottom) d.id};
+    final tiles = <Widget>[];
+    String? lastGroup;
+    for (final dest in _drawerItems) {
+      if (dest.group != null && dest.group != lastGroup) {
+        tiles.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              dest.group!,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        );
+        lastGroup = dest.group;
+      }
+      tiles.add(
+        ListTile(
+          leading: Icon(dest.icon),
+          iconColor: scheme.primary,
+          title: Text(dest.label),
+          selected: dest.id == selectedId,
+          trailing: dest.id == 'reclamations' && _reclamationsOuvertes > 0
+              ? CircleAvatar(
+                  radius: 12,
+                  backgroundColor: const Color(0xFFD12323),
+                  child: Text(
+                    '$_reclamationsOuvertes',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                )
+              : null,
+          onTap: () {
+            if (bottomIds.contains(dest.id)) {
+              final i = bottom.indexWhere((d) => d.id == dest.id);
+              setState(() => _index = i);
+              Navigator.of(context).pop();
+            } else {
+              _openNavId(dest.id, popDrawer: true);
+            }
+          },
         ),
-      ),
-    );
+      );
+    }
+    return tiles;
   }
 
   @override
   Widget build(BuildContext context) {
-    final tabs = _tabs;
-    final extras = _menuExtras;
-    final safeIndex = _index.clamp(0, tabs.length - 1);
+    final bottom = _bottomItems;
+    final safeIndex = bottom.isEmpty ? 0 : _index.clamp(0, bottom.length - 1);
     final u = _user;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
@@ -502,18 +890,24 @@ class _ShellScreenState extends State<ShellScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('GLACETRACK', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            const Text('GLACETRACK',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             Text(
-              u == null ? '' : '${u.displayName} · ${u.roleLabel}',
+              _busy && _syncStatus != null
+                  ? _syncStatus!
+                  : (u == null ? '' : '${u.displayName} · ${u.roleLabel}'),
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
                 color: scheme.onSurfaceVariant,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
         actions: [
+          const ThemeModeButton(),
           if (_pending + _pendingPhotos > 0)
             Center(
               child: Padding(
@@ -524,11 +918,21 @@ class _ShellScreenState extends State<ShellScreen> {
                 ),
               ),
             ),
-          IconButton(
-            onPressed: _busy ? null : _doSync,
-            icon: const Icon(Icons.sync),
-            tooltip: 'Synchroniser',
-          ),
+          if (_busy)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else
+            IconButton(
+              onPressed: () => _doSync(),
+              icon: const Icon(Icons.sync),
+              tooltip: 'Synchroniser',
+            ),
         ],
       ),
       drawer: Drawer(
@@ -542,11 +946,16 @@ class _ShellScreenState extends State<ShellScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const BrandLogo(),
+                    const SizedBox(height: 16),
                     CircleAvatar(
                       radius: 24,
                       backgroundColor: scheme.primary,
                       child: Text(
-                        (u?.displayName.isNotEmpty == true ? u!.displayName[0] : '?').toUpperCase(),
+                        (u?.displayName.isNotEmpty == true
+                                ? u!.displayName[0]
+                                : '?')
+                            .toUpperCase(),
                         style: TextStyle(
                           color: scheme.onPrimary,
                           fontWeight: FontWeight.w700,
@@ -572,23 +981,11 @@ class _ShellScreenState extends State<ShellScreen> {
               Expanded(
                 child: ListView(
                   children: [
-                    for (var i = 0; i < tabs.length; i++)
-                      ListTile(
-                        leading: Icon(tabs[i].icon),
-                        title: Text(tabs[i].label),
-                        selected: i == safeIndex,
-                        onTap: () => _go(i),
-                      ),
-                    if (extras.isNotEmpty) const Divider(),
-                    for (final extra in extras)
-                      ListTile(
-                        leading: Icon(extra.icon),
-                        title: Text(extra.label),
-                        onTap: () => _openExtra(extra),
-                      ),
+                    ..._drawerTiles(scheme, bottom),
                     const Divider(),
                     ListTile(
-                      leading: const Icon(Icons.cloud_sync_outlined),
+                      leading: Icon(Icons.cloud_sync_outlined,
+                          color: scheme.primary),
                       title: const Text('Synchronisation'),
                       subtitle: Text(
                         _pending + _pendingPhotos == 0
@@ -602,29 +999,151 @@ class _ShellScreenState extends State<ShellScreen> {
               ),
               ListTile(
                 leading: Icon(Icons.logout, color: scheme.error),
-                title: Text('Déconnexion', style: TextStyle(color: scheme.error)),
+                title:
+                    Text('Déconnexion', style: TextStyle(color: scheme.error)),
                 onTap: _logout,
               ),
             ],
           ),
         ),
       ),
-      body: tabs[safeIndex].builder(),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: safeIndex,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: [
-          for (final t in tabs)
-            NavigationDestination(icon: Icon(t.icon), label: t.label),
+      body: Column(
+        children: [
+          if (_busy)
+            Material(
+              color: scheme.secondaryContainer,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _syncStatus ?? 'Synchronisation…',
+                        style: TextStyle(
+                          color: scheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: bottom.isEmpty
+                ? const SizedBox.shrink()
+                : _pageFor(bottom[safeIndex].id),
+          ),
         ],
       ),
+      bottomNavigationBar: bottom.isEmpty
+          ? null
+          : NavigationBar(
+              selectedIndex: safeIndex,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              destinations: [
+                for (final t in bottom)
+                  NavigationDestination(icon: Icon(t.icon), label: t.label),
+              ],
+            ),
     );
   }
 }
 
-class _TabSpec {
-  _TabSpec(this.label, this.icon, this.builder);
-  final String label;
-  final IconData icon;
-  final Widget Function() builder;
+/// Même ensemble que l'arbre : la liste API, complétée par les frigos
+/// déjà visibles sous chaque point de vente. Hors ligne : cache SQLite.
+Future<List<Map<String, dynamic>>> _frigosVisibles(
+  ApiClient api,
+  LocalStore store,
+) async {
+  Object? apiError;
+  var apiRows = <Map<String, dynamic>>[];
+  try {
+    apiRows = await api.listRefrigerateurs();
+  } catch (e) {
+    apiError = e;
+  }
+  final fromTree = <Map<String, dynamic>>[];
+  try {
+    final clients = await remoteOrLocal(
+      remote: api.listClientsArbre,
+      local: store.listClientsArbreLocal,
+    );
+    for (final client in clients) {
+      final pdvs = client['points_vente'];
+      if (pdvs is! List) continue;
+      for (final pdv in pdvs) {
+        if (pdv is! Map) continue;
+        final frigos = pdv['frigos'];
+        if (frigos is! List) continue;
+        for (final raw in frigos) {
+          if (raw is Map) fromTree.add(Map<String, dynamic>.from(raw));
+        }
+      }
+    }
+  } catch (_) {}
+
+  final byId = <String, Map<String, dynamic>>{};
+  for (final row in fromTree) {
+    final id = row['id']?.toString() ?? '';
+    if (id.isEmpty) continue;
+    byId[id] = row;
+  }
+  for (final row in apiRows) {
+    final id = row['id']?.toString() ?? '';
+    if (id.isEmpty) continue;
+    final merged = Map<String, dynamic>.from(byId[id] ?? {});
+    row.forEach((key, value) {
+      final empty = value == null || (value is String && value.trim().isEmpty);
+      if (!empty || !merged.containsKey(key)) merged[key] = value;
+    });
+    byId[id] = merged;
+  }
+  if (byId.isEmpty) {
+    final local = await store.listRefrigerateurs();
+    for (final row in local) {
+      final id = row['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      byId[id] = row;
+    }
+  }
+  if (byId.isEmpty && apiError != null) {
+    if (isOfflineError(apiError)) throw OfflineException(apiError);
+    throw apiError;
+  }
+  final out = byId.values.toList()
+    ..sort(
+      (a, b) => (a['numero_serie'] ?? '')
+          .toString()
+          .compareTo((b['numero_serie'] ?? '').toString()),
+    );
+  return out;
+}
+
+String _frigoTitle(Map<String, dynamic> r) {
+  final serie = r['numero_serie']?.toString().trim() ?? '';
+  return serie.isEmpty ? 'Conservateur' : serie;
+}
+
+String _frigoSubtitle(Map<String, dynamic> r) {
+  final nom = '${r['marque'] ?? ''} ${r['modele'] ?? ''}'.trim();
+  final etat = r['etat']?.toString();
+  final vol = r['volume_litres'];
+  final parts = <String>[
+    if (nom.isNotEmpty) nom,
+    if (etat != null && etat.isNotEmpty) etatLabel(etat),
+    if (vol != null) '$vol L',
+  ];
+  return parts.join(' · ');
 }

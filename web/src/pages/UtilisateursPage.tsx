@@ -12,6 +12,7 @@ import {
 } from "../api";
 import { PROFILS_OPTIONS, profilLabel } from "../auth";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 export function UtilisateursPage() {
@@ -174,7 +175,16 @@ export function UtilisateursPage() {
       </header>
       {error && <div className="error banner">{error}</div>}
 
-      <FilterBar resultCount={filtered.length} resultLabel="utilisateurs">
+      <FilterBar
+        resultCount={filtered.length}
+        resultLabel="utilisateurs"
+        filtersActive={Boolean(q || profilF || actifF)}
+        onReset={() => {
+          setQ("");
+          setProfilF("");
+          setActifF("");
+        }}
+      >
         <FilterField label="Recherche">
           <input
             value={q}
@@ -183,21 +193,25 @@ export function UtilisateursPage() {
           />
         </FilterField>
         <FilterField label="Profil">
-          <select value={profilF} onChange={(e) => setProfilF(e.target.value)}>
-            <option value="">Tous</option>
-            {PROFILS_OPTIONS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={profilF}
+            onChange={setProfilF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={PROFILS_OPTIONS.map((p) => ({ value: p.value, label: p.label }))}
+          />
         </FilterField>
         <FilterField label="Actif">
-          <select value={actifF} onChange={(e) => setActifF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="1">Oui</option>
-            <option value="0">Non</option>
-          </select>
+          <SearchableSelect
+            value={actifF}
+            onChange={setActifF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "1", label: "Oui" },
+              { value: "0", label: "Non" },
+            ]}
+          />
         </FilterField>
       </FilterBar>
 
@@ -288,51 +302,42 @@ export function UtilisateursPage() {
             </label>
             <label>
               Profil / rôle
-              <select
+              <SearchableSelect
                 value={form.profil}
-                onChange={(e) => setForm({ ...form, profil: e.target.value })}
-              >
-                {PROFILS_OPTIONS.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setForm({ ...form, profil: v })}
+                options={PROFILS_OPTIONS.map((p) => ({ value: p.value, label: p.label }))}
+              />
             </label>
             {needsGros && (
               <label>
                 Revendeur gros
-                <select
+                <SearchableSelect
                   required
                   value={form.revendeur_gros_id}
-                  onChange={(e) => setForm({ ...form, revendeur_gros_id: e.target.value })}
-                >
-                  <option value="">Choisir…</option>
-                  {gros.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.code} — {g.raison_sociale}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setForm({ ...form, revendeur_gros_id: v })}
+                  allowEmpty
+                  emptyLabel="Choisir…"
+                  options={gros.map((g) => ({
+                    value: g.id,
+                    label: `${g.raison_sociale} — ${g.code}`,
+                  }))}
+                />
               </label>
             )}
             {needsDet && (
               <label>
                 Revendeur détaillant
-                <select
+                <SearchableSelect
                   required
                   value={form.revendeur_detaille_id}
-                  onChange={(e) =>
-                    setForm({ ...form, revendeur_detaille_id: e.target.value })
-                  }
-                >
-                  <option value="">Choisir…</option>
-                  {dets.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.code} — {d.raison_sociale}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setForm({ ...form, revendeur_detaille_id: v })}
+                  allowEmpty
+                  emptyLabel="Choisir…"
+                  options={dets.map((d) => ({
+                    value: d.id,
+                    label: `${d.raison_sociale} — ${d.code}`,
+                  }))}
+                />
               </label>
             )}
             <label>

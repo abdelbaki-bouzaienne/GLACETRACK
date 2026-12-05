@@ -101,7 +101,7 @@ export function scopeHint(profil: string): string {
     case "admin":
       return "Utilisateurs · rôles · config · référentiels";
     case "responsable":
-      return "Gros · techniciens · contrats · interventions · audits · CRUD frigos/affectations";
+      return "Gros · techniciens · interventions · audits · CRUD conservateurs/affectations";
     case "gros":
       return "CRUD réseau · validation pannes";
     case "detaille":
@@ -116,7 +116,25 @@ export function scopeHint(profil: string): string {
 }
 
 /** Matrice navigation métier — pages visibles par rôle */
-export type NavItem = { to: string; label: string; end?: boolean };
+export type NavIconName =
+  | "dashboard"
+  | "carte"
+  | "clients"
+  | "pdv"
+  | "frigos"
+  | "affectations"
+  | "reclamations"
+  | "audits"
+  | "contrats"
+  | "profil"
+  | "gros"
+  | "techniciens"
+  | "interventions"
+  | "utilisateurs"
+  | "referentiels"
+  | "config";
+
+export type NavItem = { to: string; label: string; end?: boolean; icon: NavIconName };
 export type NavGroup = { label: string; items: NavItem[] };
 export type NavEntry = NavItem | NavGroup;
 
@@ -130,22 +148,22 @@ export function flattenNav(entries: NavEntry[]): NavItem[] {
 
 export function navForRole(profil: string): NavEntry[] {
   const all: Record<string, NavItem> = {
-    dash: { to: "/", label: "Dashboard", end: true },
-    carte: { to: "/carte", label: "Carte" },
-    clients: { to: "/clients", label: "Clients" },
-    pdv: { to: "/points-vente", label: "Points de vente" },
-    frigos: { to: "/frigos", label: "Frigos" },
-    aff: { to: "/affectations", label: "Affectations" },
-    rec: { to: "/reclamations", label: "Réclamations" },
-    gros: { to: "/revendeurs-gros", label: "Revendeurs gros" },
-    tech: { to: "/techniciens", label: "Techniciens" },
-    interv: { to: "/interventions", label: "Interventions" },
-    audits: { to: "/audits", label: "Audits" },
-    contrats: { to: "/contrats", label: "Contrats" },
-    users: { to: "/utilisateurs", label: "Utilisateurs" },
-    refs: { to: "/referentiels", label: "Référentiels" },
-    config: { to: "/config", label: "Configuration" },
-    profil: { to: "/profil", label: "Mon profil" },
+    dash: { to: "/", label: "Dashboard", end: true, icon: "dashboard" },
+    carte: { to: "/carte", label: "Carte", icon: "carte" },
+    clients: { to: "/clients", label: "Clients", icon: "clients" },
+    pdv: { to: "/points-vente", label: "Points de vente", icon: "pdv" },
+    frigos: { to: "/frigos", label: "Conservateurs", icon: "frigos" },
+    aff: { to: "/affectations", label: "Affectations", icon: "affectations" },
+    rec: { to: "/reclamations", label: "Réclamations", icon: "reclamations" },
+    gros: { to: "/revendeurs-gros", label: "Revendeurs gros", icon: "gros" },
+    tech: { to: "/techniciens", label: "Techniciens", icon: "techniciens" },
+    interv: { to: "/interventions", label: "Interventions", icon: "interventions" },
+    audits: { to: "/audits", label: "Audits", icon: "audits" },
+    contrats: { to: "/contrats", label: "Contrats", icon: "contrats" },
+    users: { to: "/utilisateurs", label: "Utilisateurs", icon: "utilisateurs" },
+    refs: { to: "/referentiels", label: "Référentiels", icon: "referentiels" },
+    config: { to: "/config", label: "Configuration", icon: "config" },
+    profil: { to: "/profil", label: "Mon profil", icon: "profil" },
   };
 
   const reseau: NavGroup = {
@@ -165,7 +183,6 @@ export function navForRole(profil: string): NavEntry[] {
         all.tech,
         all.interv,
         all.audits,
-        all.contrats,
         all.profil,
       ];
     case "gros":
@@ -178,7 +195,6 @@ export function navForRole(profil: string): NavEntry[] {
         all.aff,
         all.rec,
         all.audits,
-        all.contrats,
         all.profil,
       ];
     case "detaille":
@@ -188,7 +204,6 @@ export function navForRole(profil: string): NavEntry[] {
         all.pdv,
         all.frigos,
         all.rec,
-        all.contrats,
         all.profil,
       ];
     case "technicien":

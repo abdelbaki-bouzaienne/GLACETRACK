@@ -3,8 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../db/local_store.dart';
+import '../net/form_errors.dart';
 import '../sync/sync_engine.dart';
-import '../widgets/photo_queue_button.dart';
+import '../widgets/existing_photos.dart';
 
 class AuditDetailScreen extends StatefulWidget {
   const AuditDetailScreen({
@@ -68,7 +69,7 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
         _status = 'Critère enregistré (offline)';
       });
     } catch (e) {
-      setState(() => _status = '$e');
+      setState(() => _status = formErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -88,7 +89,7 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
       await _load();
       setState(() => _status = 'Audit clôturé (file sync)');
     } catch (e) {
-      setState(() => _status = '$e');
+      setState(() => _status = formErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -114,7 +115,7 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
           Text('Statut : ${_payload!['statut']}'),
           Text('Planifié : ${_payload!['date_planifiee'] ?? '—'}'),
           const SizedBox(height: 8),
-          PhotoQueueButton(
+          PhotoSlot(
             sync: widget.sync,
             categorie: 'AUDIT',
             linkField: 'audit_id',
@@ -138,7 +139,7 @@ class _AuditDetailScreenState extends State<AuditDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${c['code']} — ${c['libelle']}',
+                    Text('${c['libelle']} — ${c['code']}',
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     Wrap(

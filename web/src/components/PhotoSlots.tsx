@@ -8,7 +8,7 @@ type Props = {
   readOnly?: boolean;
 };
 
-/** Emplacements photo typés (façade, intérieur, frigo, plaque, avant/après…). */
+/** Emplacements photo typés (façade, intérieur, conservateur, plaque, avant/après…). */
 export function PhotoSlots({ link, slots, readOnly }: Props) {
   return (
     <div className="photo-slots">
@@ -30,17 +30,18 @@ export function PhotoSlots({ link, slots, readOnly }: Props) {
 export const SLOTS_PDV: PhotoSlot[] = [
   { categorie: "FACADE", label: "Façade" },
   { categorie: "INTERIEUR", label: "Vue intérieure" },
+  { categorie: "CONTRAT", label: "Scan contrat" },
 ];
 
 export const SLOTS_FRIGO: PhotoSlot[] = [
-  { categorie: "EMPLACEMENT", label: "Emplacement frigo" },
-  { categorie: "REFRIGERATEUR", label: "Vue du frigo" },
+  { categorie: "EMPLACEMENT", label: "Emplacement conservateur" },
+  { categorie: "REFRIGERATEUR", label: "Vue du conservateur" },
   { categorie: "PLAQUE", label: "Plaque signalétique" },
 ];
 
 export const SLOTS_RECLAMATION: PhotoSlot[] = [
   { categorie: "REPARATION", label: "Photo panne" },
-  { categorie: "REFRIGERATEUR", label: "Vue frigo concerné" },
+  { categorie: "REFRIGERATEUR", label: "Vue conservateur concerné" },
 ];
 
 export const SLOTS_INTERVENTION: PhotoSlot[] = [

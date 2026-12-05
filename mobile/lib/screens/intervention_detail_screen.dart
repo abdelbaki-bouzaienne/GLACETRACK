@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../db/local_store.dart';
+import '../net/form_errors.dart';
 import '../sync/sync_engine.dart';
-import '../widgets/photo_queue_button.dart';
+import '../widgets/existing_photos.dart';
 
 class InterventionDetailScreen extends StatefulWidget {
   const InterventionDetailScreen({
@@ -43,8 +44,8 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
   Future<void> _load() async {
     final row = await widget.store.getIntervention(widget.interventionId);
     if (row == null) return;
-    final payload =
-        Map<String, dynamic>.from(jsonDecode(row['payload_json'] as String) as Map);
+    final payload = Map<String, dynamic>.from(
+        jsonDecode(row['payload_json'] as String) as Map);
     setState(() {
       _row = row;
       _payload = payload;
@@ -62,13 +63,16 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
       _status = null;
     });
     try {
-      final version = (_row!['version'] as int?) ?? (_payload!['version'] as int?) ?? 1;
+      final version =
+          (_row!['version'] as int?) ?? (_payload!['version'] as int?) ?? 1;
       final now = DateTime.now().toUtc();
       await widget.sync.queueInterventionUpdate(
         id: widget.interventionId,
         version: version,
-        diagnostic: _diagnostic.text.trim().isEmpty ? null : _diagnostic.text.trim(),
-        piecesUtilisees: _pieces.text.trim().isEmpty ? null : _pieces.text.trim(),
+        diagnostic:
+            _diagnostic.text.trim().isEmpty ? null : _diagnostic.text.trim(),
+        piecesUtilisees:
+            _pieces.text.trim().isEmpty ? null : _pieces.text.trim(),
         rapport: _rapport.text.trim().isEmpty ? null : _rapport.text.trim(),
         signeParNom: cloturer
             ? (_signe.text.trim().isEmpty ? 'Terrain' : _signe.text.trim())
@@ -80,9 +84,11 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
             : (_payload!['statut'] == 'PLANIFIEE' ? 'EN_COURS' : null),
       );
       await _load();
-      setState(() => _status = cloturer ? 'Clôture en file sync' : 'Diagnostic enregistré (offline)');
+      setState(() => _status = cloturer
+          ? 'Clôture en file sync'
+          : 'Diagnostic enregistré (offline)');
     } catch (e) {
-      setState(() => _status = '$e');
+      setState(() => _status = formErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -115,7 +121,10 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
       setState(() => _status =
           'Visite GPS ${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)} en file');
     } catch (e) {
-      setState(() => _status = 'GPS : $e');
+      setState(() => _status = formErrorMessage(
+            e,
+            offlineHint: 'GPS indisponible — visite non enregistrée.',
+          ));
     }
   }
 
@@ -133,7 +142,8 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
           if (_status != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(_status!, style: const TextStyle(fontWeight: FontWeight.w600)),
+              child: Text(_status!,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
           Text('Planifiée : ${_payload!['date_planifiee'] ?? '—'}'),
           Text('Type : ${_payload!['type_intervention'] ?? '—'}'),
@@ -177,20 +187,27 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              PhotoQueueButton(
+              PhotoSlot(
                 sync: widget.sync,
                 categorie: 'AVANT',
                 linkField: 'intervention_id',
                 linkId: widget.interventionId,
                 label: 'Photo avant',
               ),
-              PhotoQueueButton(
+              PhotoSlot(
                 sync: widget.sync,
                 categorie: 'APRES',
                 linkField: 'intervention_id',
                 linkId: widget.interventionId,
                 label: 'Photo après',
                 icon: Icons.photo_camera,
+              ),
+              PhotoSlot(
+                sync: widget.sync,
+                categorie: 'PLAQUE',
+                linkField: 'intervention_id',
+                linkId: widget.interventionId,
+                label: 'Plaque / pièce',
               ),
             ],
           ),
@@ -207,7 +224,9 @@ class _InterventionDetailScreenState extends State<InterventionDetailScreen> {
           ),
           const SizedBox(height: 8),
           FilledButton.tonal(
-            onPressed: _busy || statut == 'REALISEE' ? null : () => _save(cloturer: true),
+            onPressed: _busy || statut == 'REALISEE'
+                ? null
+                : () => _save(cloturer: true),
             child: const Text('Clôturer + signer'),
           ),
         ],

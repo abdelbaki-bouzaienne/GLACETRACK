@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { CartePointVente, fetchCartePointsVente } from "../api";
 import { ParcMap } from "../ParcMap";
 import { useSession } from "../session";
 
 export function CartePage() {
   const { token } = useSession();
+  const [params] = useSearchParams();
+  const versId = params.get("vers");
   const [points, setPoints] = useState<CartePointVente[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +39,7 @@ export function CartePage() {
       {error && <div className="error banner">{error}</div>}
       <div className="map-frame">
         {points ? (
-          <ParcMap pointsVente={points} />
+          <ParcMap pointsVente={points} versId={versId} />
         ) : (
           <p className="empty-hint padded">Chargement de la carte…</p>
         )}

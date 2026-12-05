@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -13,6 +15,7 @@ class PhotoQueueButton extends StatelessWidget {
     required this.linkId,
     this.label = 'Photo',
     this.icon = Icons.photo_camera_outlined,
+    this.onChanged,
   });
 
   final SyncEngine sync;
@@ -21,6 +24,7 @@ class PhotoQueueButton extends StatelessWidget {
   final String linkId;
   final String label;
   final IconData icon;
+  final VoidCallback? onChanged;
 
   Future<void> _pick(BuildContext context, ImageSource source) async {
     final picker = ImagePicker();
@@ -30,15 +34,33 @@ class PhotoQueueButton extends StatelessWidget {
       maxWidth: 1920,
     );
     if (file == null) return;
-    await sync.queuePhoto(
-      localPath: file.path,
-      categorie: categorie,
-      linkField: linkField,
-      linkId: linkId,
-    );
+    var queued = false;
+    try {
+      await sync.api.uploadPhoto(
+        file: File(file.path),
+        categorie: categorie,
+        linkField: linkField,
+        linkId: linkId,
+      );
+    } catch (_) {
+      queued = true;
+      await sync.queuePhoto(
+        localPath: file.path,
+        categorie: categorie,
+        linkField: linkField,
+        linkId: linkId,
+      );
+    }
+    onChanged?.call();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$label mise en file — sync pour envoyer')),
+        SnackBar(
+          content: Text(
+            queued
+                ? '$label mise en file — elle partira à la synchronisation'
+                : '$label envoyée',
+          ),
+        ),
       );
     }
   }

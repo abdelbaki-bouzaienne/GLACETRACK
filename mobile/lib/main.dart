@@ -6,6 +6,7 @@ import 'db/local_store.dart';
 import 'screens/login_screen.dart';
 import 'screens/shell_screen.dart';
 import 'sync/sync_engine.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,7 +21,7 @@ Future<void> main() async {
   runApp(GlaceTrackApp(api: api, store: store, sync: sync, prefs: prefs));
 }
 
-class GlaceTrackApp extends StatelessWidget {
+class GlaceTrackApp extends StatefulWidget {
   const GlaceTrackApp({
     super.key,
     required this.api,
@@ -35,22 +36,44 @@ class GlaceTrackApp extends StatelessWidget {
   final SharedPreferences prefs;
 
   @override
+  State<GlaceTrackApp> createState() => _GlaceTrackAppState();
+}
+
+class _GlaceTrackAppState extends State<GlaceTrackApp> {
+  late final ThemeController _theme = ThemeController(widget.prefs);
+
+  @override
+  void dispose() {
+    _theme.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final token = prefs.getString('access_token');
-    return MaterialApp(
-      title: 'GLACETRACK',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0F6E7C),
-          brightness: Brightness.light,
-        ),
-        useMaterial3: true,
-        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
-        cardTheme: const CardThemeData(elevation: 0),
+    final token = widget.prefs.getString('access_token');
+    final home = token == null || token.isEmpty
+        ? LoginScreen(api: widget.api, prefs: widget.prefs)
+        : ShellScreen(
+            api: widget.api,
+            store: widget.store,
+            sync: widget.sync,
+            prefs: widget.prefs,
+          );
+    return ThemeScope(
+      controller: _theme,
+      child: AnimatedBuilder(
+        animation: _theme,
+        builder: (context, child) {
+          return MaterialApp(
+            title: 'GLACETRACK',
+            theme: glacetrackTheme(Brightness.light),
+            darkTheme: glacetrackTheme(Brightness.dark),
+            themeMode: _theme.mode,
+            home: child,
+          );
+        },
+        child: home,
       ),
-      home: token == null || token.isEmpty
-          ? LoginScreen(api: api, prefs: prefs)
-          : ShellScreen(api: api, store: store, sync: sync, prefs: prefs),
     );
   }
 }

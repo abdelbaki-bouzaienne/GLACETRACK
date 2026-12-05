@@ -18,6 +18,7 @@ import {
 import { profilLabel } from "../auth";
 import { FileUpload } from "../components/FileUpload";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 const TYPES = [
@@ -300,7 +301,7 @@ export function ContratsPage() {
           <h2>Contrats d&apos;engagement</h2>
           <p className="lede">
             {estDetaille
-              ? "Vos engagements pour les frigos à disposition des PdV."
+              ? "Vos engagements pour les conservateurs à disposition des PdV."
               : "Engagements équipements (responsable PdV) et contrats cadre — CRUD gros / société."}
           </p>
         </div>
@@ -311,28 +312,41 @@ export function ContratsPage() {
         )}
       </header>
       {error && <div className="error banner">{error}</div>}
-      <FilterBar resultCount={filtered.length} resultLabel="contrats">
+      <FilterBar
+        resultCount={filtered.length}
+        resultLabel="contrats"
+        filtersActive={Boolean(q || typeF || statutF)}
+        onReset={() => {
+          setQ("");
+          setTypeF("");
+          setStatutF("");
+        }}
+      >
         <FilterField label="Recherche">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Réf., type…" />
         </FilterField>
         <FilterField label="Type">
-          <select value={typeF} onChange={(e) => setTypeF(e.target.value)}>
-            <option value="">Tous</option>
-            {TYPES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={typeF}
+            onChange={setTypeF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={TYPES.map((t) => ({ value: t.value, label: t.label }))}
+          />
         </FilterField>
         <FilterField label="Statut">
-          <select value={statutF} onChange={(e) => setStatutF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="BROUILLON">Brouillon</option>
-            <option value="ACTIF">Actif</option>
-            <option value="EXPIRE">Expiré</option>
-            <option value="RESILIE">Résilié</option>
-          </select>
+          <SearchableSelect
+            value={statutF}
+            onChange={setStatutF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "BROUILLON", label: "Brouillon" },
+              { value: "ACTIF", label: "Actif" },
+              { value: "EXPIRE", label: "Expiré" },
+              { value: "RESILIE", label: "Résilié" },
+            ]}
+          />
         </FilterField>
       </FilterBar>
       <div className="table-wrap">
@@ -415,10 +429,9 @@ export function ContratsPage() {
             )}
             <label>
               Type
-              <select
+              <SearchableSelect
                 value={form.type_contrat}
-                onChange={(e) => {
-                  const type_contrat = e.target.value;
+                onChange={(type_contrat) => {
                   setForm({
                     ...form,
                     type_contrat,
@@ -430,50 +443,41 @@ export function ContratsPage() {
                           : form.cible,
                   });
                 }}
-              >
-                {TYPES.filter((t) => canWriteSociete || t.value !== "REVENDEUR_GROS").map(
-                  (t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  )
-                )}
-              </select>
+                options={TYPES.filter(
+                  (t) => canWriteSociete || t.value !== "REVENDEUR_GROS",
+                ).map((t) => ({ value: t.value, label: t.label }))}
+              />
             </label>
             {!editing && form.cible === "detaille" && (
               <label>
                 Détaillant (responsable PdV)
-                <select
+                <SearchableSelect
                   required
                   value={form.revendeur_detaille_id}
-                  onChange={(e) =>
-                    setForm({ ...form, revendeur_detaille_id: e.target.value })
-                  }
-                >
-                  <option value="">Choisir…</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} — {c.raison_sociale}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setForm({ ...form, revendeur_detaille_id: v })}
+                  allowEmpty
+                  emptyLabel="Choisir…"
+                  options={clients.map((c) => ({
+                    value: c.id,
+                    label: `${c.raison_sociale} — ${c.code}`,
+                  }))}
+                />
               </label>
             )}
             {!editing && form.cible === "gros" && canWriteSociete && (
               <label>
                 Revendeur gros
-                <select
+                <SearchableSelect
                   required
                   value={form.revendeur_gros_id}
-                  onChange={(e) => setForm({ ...form, revendeur_gros_id: e.target.value })}
-                >
-                  <option value="">Choisir…</option>
-                  {grosList.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.code} — {g.raison_sociale}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setForm({ ...form, revendeur_gros_id: v })}
+                  allowEmpty
+                  emptyLabel="Choisir…"
+                  options={grosList.map((g) => ({
+                    value: g.id,
+                    label: `${g.raison_sociale} — ${g.code}`,
+                  }))}
+                />
               </label>
             )}
             <label>
@@ -494,15 +498,16 @@ export function ContratsPage() {
             </label>
             <label>
               Statut
-              <select
+              <SearchableSelect
                 value={form.statut}
-                onChange={(e) => setForm({ ...form, statut: e.target.value })}
-              >
-                <option value="BROUILLON">Brouillon</option>
-                <option value="ACTIF">Actif</option>
-                <option value="EXPIRE">Expiré</option>
-                <option value="RESILIE">Résilié</option>
-              </select>
+                onChange={(v) => setForm({ ...form, statut: v })}
+                options={[
+                  { value: "BROUILLON", label: "Brouillon" },
+                  { value: "ACTIF", label: "Actif" },
+                  { value: "EXPIRE", label: "Expiré" },
+                  { value: "RESILIE", label: "Résilié" },
+                ]}
+              />
             </label>
             <button type="submit" className="btn-primary" disabled={busy}>
               {busy ? "Enregistrement…" : editing ? "Enregistrer" : "Créer"}
@@ -554,17 +559,18 @@ export function ContratsPage() {
                 ) : (
                   <label>
                     Partie
-                    <select
+                    <SearchableSelect
                       value={sigForm.partie}
-                      onChange={(e) => setSigForm({ ...sigForm, partie: e.target.value })}
-                    >
-                      {partiesDispo.includes("SOCIETE") && (
-                        <option value="SOCIETE">Société</option>
-                      )}
-                      {partiesDispo.includes("REVENDEUR") && (
-                        <option value="REVENDEUR">Client</option>
-                      )}
-                    </select>
+                      onChange={(v) => setSigForm({ ...sigForm, partie: v })}
+                      options={[
+                        ...(partiesDispo.includes("SOCIETE")
+                          ? [{ value: "SOCIETE", label: "Société" }]
+                          : []),
+                        ...(partiesDispo.includes("REVENDEUR")
+                          ? [{ value: "REVENDEUR", label: "Client" }]
+                          : []),
+                      ]}
+                    />
                   </label>
                 )}
                 <label>
@@ -586,16 +592,15 @@ export function ContratsPage() {
                 </label>
                 <label>
                   Mode
-                  <select
+                  <SearchableSelect
                     value={sigForm.mode_signature}
-                    onChange={(e) =>
-                      setSigForm({ ...sigForm, mode_signature: e.target.value })
-                    }
-                  >
-                    <option value="TABLETTE">Tablette (écran)</option>
-                    <option value="ELECTRONIQUE">Électronique</option>
-                    <option value="PAPIER_SCANNE">Papier scanné</option>
-                  </select>
+                    onChange={(v) => setSigForm({ ...sigForm, mode_signature: v })}
+                    options={[
+                      { value: "TABLETTE", label: "Tablette (écran)" },
+                      { value: "ELECTRONIQUE", label: "Électronique" },
+                      { value: "PAPIER_SCANNE", label: "Papier scanné" },
+                    ]}
+                  />
                 </label>
                 <button type="submit" className="btn-primary" disabled={busy || (estDetaille && clientDejaSigne)}>
                   Signer

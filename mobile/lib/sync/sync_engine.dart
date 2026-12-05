@@ -6,6 +6,45 @@ import 'package:uuid/uuid.dart';
 
 import '../api/client.dart';
 import '../db/local_store.dart';
+import '../net/offline.dart';
+
+class SyncReport {
+  SyncReport({
+    required this.pushedMutations,
+    required this.pushedPhotos,
+    required this.modelesCached,
+    required this.villesCached,
+    required this.frigosCached,
+    required this.carteCached,
+    required this.inventory,
+    required this.fullPull,
+    this.warnings = const [],
+  });
+
+  final int pushedMutations;
+  final int pushedPhotos;
+  final int modelesCached;
+  final int villesCached;
+  final int frigosCached;
+  final int carteCached;
+  final Map<String, int> inventory;
+  final bool fullPull;
+  final List<String> warnings;
+
+  String get summary {
+    final parts = <String>[
+      '↑ $pushedMutations mutation(s), $pushedPhotos photo(s)',
+      '↓ SQLite : ${inventory['refrigerateurs'] ?? 0} conservateurs, '
+          '${inventory['points_vente'] ?? 0} PdV, '
+          '${inventory['modeles'] ?? 0} modèles, '
+          '${inventory['villes'] ?? 0} villes',
+    ];
+    if (warnings.isNotEmpty) {
+      parts.add('Attention : ${warnings.join(', ')}');
+    }
+    return parts.join('\n');
+  }
+}
 
 class SyncEngine {
   SyncEngine({required this.api, required this.store, required this.prefs});
@@ -18,20 +57,75 @@ class SyncEngine {
   String? get appareilId => prefs.getString('appareil_id');
   String? get lastCursor => prefs.getString('sync_cursor');
 
-  Future<String> ensureAppareil({required String plateforme}) async {
-    final existing = appareilId;
-    if (existing != null && existing.isNotEmpty) return existing;
-    final code = 'M${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-    final data = await api.registerAppareil(code: code, plateforme: plateforme);
+  Future<String> ensureAppareil({
+    required String plateforme,
+    bool force = false,
+  }) async {
+    await prefs.setString('appareil_plateforme', plateforme);
+    if (!force) {
+      final existing = appareilId;
+      if (existing != null && existing.isNotEmpty) return existing;
+    }
+    final stored = prefs.getString('appareil_code');
+    try {
+      return await _rememberAppareil(
+        await api.registerAppareil(
+          code: stored ?? _newAppareilCode(),
+          plateforme: plateforme,
+        ),
+        fallbackCode: stored,
+      );
+    } on ApiStatusException catch (e) {
+      if (stored == null || (e.statusCode != 400 && e.statusCode != 409)) {
+        rethrow;
+      }
+      final code = _newAppareilCode();
+      return _rememberAppareil(
+        await api.registerAppareil(code: code, plateforme: plateforme),
+        fallbackCode: code,
+      );
+    }
+  }
+
+  String _newAppareilCode() =>
+      'M${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+
+  Future<String> _rememberAppareil(
+    Map<String, dynamic> data, {
+    String? fallbackCode,
+  }) async {
     final id = data['id'] as String;
     await prefs.setString('appareil_id', id);
-    await prefs.setString('appareil_code', data['code'] as String? ?? code);
+    await prefs.setString(
+      'appareil_code',
+      data['code'] as String? ?? fallbackCode ?? id,
+    );
     return id;
   }
 
-  Future<void> pull() async {
+  Future<void> _forgetAppareil() async {
+    await prefs.remove('appareil_id');
+    await prefs.remove('sync_cursor');
+    await prefs.remove('pull_generation');
+  }
+
+  Future<void> pull({void Function(String step)? onStep}) async {
+    try {
+      await _pullOnce(onStep: onStep);
+    } on ApiStatusException catch (e) {
+      // L'UUID local ne correspond plus à une ligne (base recréée, ou autre compte).
+      if (!e.appareilIntrouvable || appareilId == null) rethrow;
+      final plateforme = prefs.getString('appareil_plateforme') ?? 'ANDROID';
+      await _forgetAppareil();
+      await ensureAppareil(plateforme: plateforme, force: true);
+      await _pullOnce(onStep: onStep);
+    }
+  }
+
+  Future<void> _pullOnce({void Function(String step)? onStep}) async {
     // Une fois : pull complet, pour récupérer lat/lon et les lignes déjà en cache.
     final full = (prefs.getInt('pull_generation') ?? 0) < 2;
+    onStep?.call('Téléchargement du parc…');
     final data = await api.syncPull(
       since: full ? null : lastCursor,
       appareilId: appareilId,
@@ -40,24 +134,58 @@ class SyncEngine {
 
     Future<void> apply(
       String key,
-      Future<void> Function(Map<String, dynamic>) upsert,
-    ) async {
-      for (final row in (tables[key] as List<dynamic>? ?? [])) {
+      Future<void> Function(Map<String, dynamic>) upsert, {
+      String? label,
+    }) async {
+      final list = tables[key] as List<dynamic>? ?? [];
+      if (list.isEmpty) return;
+      if (label != null) onStep?.call(label);
+      var i = 0;
+      for (final row in list) {
         await upsert(Map<String, dynamic>.from(row as Map));
+        i++;
+        // Laisse le thread UI peindre (évite l’impression de freeze).
+        if (i % 25 == 0) {
+          await Future<void>.delayed(Duration.zero);
+        }
       }
     }
 
-    await apply('point_vente', store.upsertPointVente);
-    await apply('refrigerateur', store.upsertRefrigerateur);
-    await apply('affectation_equipement', store.upsertAffectation);
-    await apply('reclamation', store.upsertReclamation);
-    await apply('intervention', store.upsertIntervention);
-    await apply('audit', store.upsertAudit);
+    // Référentiels d’abord : combos utilisables même si le reste est interrompu.
+    final modelesPull = tables['modele_refrigerateur'] as List<dynamic>? ?? [];
+    if (modelesPull.isNotEmpty) {
+      onStep?.call('Modèles frigo (${modelesPull.length})…');
+      await store.replaceModelesRefrigerateur([
+        for (final row in modelesPull) Map<String, dynamic>.from(row as Map),
+      ]);
+    }
+    final villesPull = tables['ville'] as List<dynamic>? ?? [];
+    if (villesPull.isNotEmpty) {
+      onStep?.call('Villes (${villesPull.length})…');
+      await store.replaceVilles([
+        for (final row in villesPull) Map<String, dynamic>.from(row as Map),
+      ]);
+    }
+
+    await apply('point_vente', store.upsertPointVente,
+        label: 'Points de vente…');
+    await apply('refrigerateur', store.upsertRefrigerateur,
+        label: 'Conservateurs…');
+    await apply('affectation_equipement', store.upsertAffectation,
+        label: 'Affectations…');
+    await apply('reclamation', store.upsertReclamation,
+        label: 'Réclamations…');
+    await apply('intervention', store.upsertIntervention,
+        label: 'Interventions…');
+    await apply('audit', store.upsertAudit, label: 'Audits…');
     await apply('resultat_audit', store.upsertResultatAudit);
     await apply('modele_audit', store.upsertModeleAudit);
     await apply('critere_audit', store.upsertCritereAudit);
-    await apply('contrat', store.upsertContrat);
+    await apply('contrat', store.upsertContrat, label: 'Contrats…');
     await apply('piece_jointe', store.upsertPieceJointe);
+    try {
+      await store.backfillReferentiels(forcePlaceholders: true);
+    } catch (_) {}
 
     final cursor = data['curseur']?.toString();
     if (cursor != null) await prefs.setString('sync_cursor', cursor);
@@ -118,10 +246,124 @@ class SyncEngine {
     }
   }
 
-  Future<void> syncAll({String plateforme = 'ANDROID'}) async {
+  /// Référentiel modèles (hors sync pull) — indispensable hors ligne.
+  Future<int> cacheModelesRefrigerateur() async {
+    final rows = await api.listModeles();
+    await store.replaceModelesRefrigerateur(rows);
+    return rows.length;
+  }
+
+  Future<int> cacheVilles() async {
+    final rows = await api.listVilles();
+    await store.replaceVilles(rows);
+    return rows.length;
+  }
+
+  /// Enrichit le cache frigos avec marque/modèle (liste API jointe).
+  Future<int> cacheFrigosEnrichis() async {
+    final rows = await api.listRefrigerateurs();
+    for (final row in rows) {
+      await store.upsertRefrigerateur(row);
+    }
+    return rows.length;
+  }
+
+  Future<int> cacheCarte() async {
+    final rows = await api.cartePointsVente();
+    await store.cacheCartePoints(rows);
+    return rows.length;
+  }
+
+  /// Bidirectionnel : push file locale → serveur, puis pull serveur → SQLite.
+  Future<SyncReport> syncAll({
+    String plateforme = 'ANDROID',
+    bool fullPull = false,
+    void Function(String step)? onStep,
+  }) async {
+    void step(String s) => onStep?.call(s);
     await ensureAppareil(plateforme: plateforme);
-    await push();
-    await pull();
+    if (fullPull) {
+      await prefs.remove('sync_cursor');
+      await prefs.setInt('pull_generation', 0);
+    }
+    var pushedMut = 0;
+    var pushedPhotos = 0;
+    final warnings = <String>[];
+    try {
+      step('Envoi des saisies locales…');
+      final pendingBefore = await store.countPending();
+      final photosBefore = await store.countPendingPhotos();
+      await push();
+      pushedMut = pendingBefore - await store.countPending();
+      pushedPhotos = photosBefore - await store.countPendingPhotos();
+      if (pushedMut < 0) pushedMut = 0;
+      if (pushedPhotos < 0) pushedPhotos = 0;
+
+      step('Réception depuis le serveur…');
+      await pull(onStep: step);
+
+      // Complément API si le pull n’a pas encore les refs (API ancienne).
+      var modeles = await store.countRows('modeles_refrigerateur');
+      var villes = await store.countRows('villes');
+      var frigos = 0;
+      var carte = 0;
+      if (modeles == 0 || await store.modelesLookPlaceholder()) {
+        step('Complément modèles…');
+        try {
+          modeles = await cacheModelesRefrigerateur();
+        } catch (_) {
+          warnings.add('Modèles non rechargés');
+        }
+      }
+      if (villes == 0) {
+        step('Complément villes…');
+        try {
+          villes = await cacheVilles();
+        } catch (_) {
+          warnings.add('Villes non rechargées');
+        }
+      }
+      step('Enrichissement conservateurs…');
+      try {
+        frigos = await cacheFrigosEnrichis();
+        await store.backfillReferentiels(forcePlaceholders: true);
+      } catch (_) {
+        warnings.add('Conservateurs enrichis non rechargés');
+      }
+      step('Carte…');
+      try {
+        carte = await cacheCarte();
+      } catch (_) {
+        warnings.add('Carte non rechargée');
+      }
+
+      await prefs.setString(
+        'last_sync_at',
+        DateTime.now().toUtc().toIso8601String(),
+      );
+      final inventory = await store.localInventory();
+      return SyncReport(
+        pushedMutations: pushedMut,
+        pushedPhotos: pushedPhotos,
+        modelesCached: modeles,
+        villesCached: villes,
+        frigosCached: frigos,
+        carteCached: carte,
+        inventory: inventory,
+        fullPull: fullPull || (prefs.getInt('pull_generation') ?? 0) < 2,
+        warnings: warnings,
+      );
+    } on ApiStatusException catch (e) {
+      if (!e.appareilIntrouvable) rethrow;
+      step('Réenregistrement appareil…');
+      await _forgetAppareil();
+      await ensureAppareil(plateforme: plateforme, force: true);
+      return syncAll(
+        plateforme: plateforme,
+        fullPull: true,
+        onStep: onStep,
+      );
+    }
   }
 
   Future<void> queueVisite({
@@ -146,6 +388,393 @@ class SyncEngine {
       },
       clientCreeLe: now,
     );
+  }
+
+  Future<String> queuePointVenteCreate({
+    required String code,
+    required String nom,
+    required String typePointVente,
+    required String villeId,
+    required String clientId,
+    String? adresse,
+    String? telephone,
+    String? contratNumero,
+    String? contratDate,
+    double? lon,
+    double? lat,
+    String? villeLabel,
+    String? clientLabel,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final payload = <String, dynamic>{
+      'id': id,
+      'code': code,
+      'nom': nom,
+      'type_point_vente': typePointVente,
+      'ville_id': villeId,
+      'revendeur_detaille_id': clientId,
+      if (adresse != null) 'adresse': adresse,
+      if (telephone != null) 'telephone': telephone,
+      if (contratNumero != null) 'contrat_numero': contratNumero,
+      if (contratDate != null) 'contrat_date': contratDate,
+      if (lon != null) 'lon': lon,
+      if (lat != null) 'lat': lat,
+      'client_cree_le': now.toIso8601String(),
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'point_vente.create',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    await store.upsertPointVente({
+      'id': id,
+      'code': code,
+      'nom': nom,
+      'type_point_vente': typePointVente,
+      'ville_id': villeId,
+      'ville_nom': villeLabel,
+      'revendeur_detaille_id': clientId,
+      'revendeur_detaille_nom': clientLabel,
+      'adresse': adresse,
+      'telephone': telephone,
+      'contrat_numero': contratNumero,
+      'contrat_date': contratDate,
+      if (lon != null) 'lon': lon,
+      if (lat != null) 'lat': lat,
+      'actif': true,
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+      'nb_frigos': 0,
+    });
+    return id;
+  }
+
+  Future<void> queuePointVenteUpdate({
+    required String id,
+    required int version,
+    String? nom,
+    String? adresse,
+    String? telephone,
+    String? contratNumero,
+    String? contratDate,
+    bool? actif,
+    double? lon,
+    double? lat,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final payload = <String, dynamic>{
+      'id': id,
+      'version': version,
+      if (nom != null) 'nom': nom,
+      if (adresse != null) 'adresse': adresse,
+      if (telephone != null) 'telephone': telephone,
+      if (contratNumero != null) 'contrat_numero': contratNumero,
+      if (contratDate != null) 'contrat_date': contratDate,
+      if (actif != null) 'actif': actif,
+      if (lon != null) 'lon': lon,
+      if (lat != null) 'lat': lat,
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'point_vente.update',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    final local = await store.listPointsVente();
+    Map<String, dynamic>? row;
+    for (final r in local) {
+      if (r['id']?.toString() == id) {
+        row = Map<String, dynamic>.from(r);
+        break;
+      }
+    }
+    if (row != null) {
+      row.addAll(payload);
+      row['updated_at'] = now.toIso8601String();
+      await store.upsertPointVente(row);
+    }
+  }
+
+  Future<String> queueClientCreate({
+    required String code,
+    required String raisonSociale,
+    String? responsable,
+    String? adresse,
+    String? telephone,
+    String? email,
+    String? revendeurGrosId,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'revendeur_detaille.create',
+      payload: {
+        'id': id,
+        'code': code,
+        'raison_sociale': raisonSociale,
+        if (responsable != null) 'responsable': responsable,
+        if (adresse != null) 'adresse': adresse,
+        if (telephone != null) 'telephone': telephone,
+        if (email != null) 'email': email,
+        if (revendeurGrosId != null) 'revendeur_gros_id': revendeurGrosId,
+        'client_cree_le': now.toIso8601String(),
+      },
+      clientCreeLe: now,
+    );
+    return id;
+  }
+
+  Future<void> queueClientUpdate({
+    required String id,
+    String? raisonSociale,
+    String? responsable,
+    String? adresse,
+    String? telephone,
+    String? email,
+    bool? actif,
+  }) async {
+    final now = DateTime.now().toUtc();
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'revendeur_detaille.update',
+      payload: {
+        'id': id,
+        if (raisonSociale != null) 'raison_sociale': raisonSociale,
+        if (responsable != null) 'responsable': responsable,
+        if (adresse != null) 'adresse': adresse,
+        if (telephone != null) 'telephone': telephone,
+        if (email != null) 'email': email,
+        if (actif != null) 'actif': actif,
+      },
+      clientCreeLe: now,
+    );
+  }
+
+  Future<String> queueFrigoCreate({
+    required String numeroSerie,
+    required String modeleId,
+    required String etat,
+    String? dateAcquisition,
+    String? revendeurGrosId,
+  }) async {
+    final serie = numeroSerie.trim();
+    if (await store.hasLocalSerie(serie)) {
+      throw StateError(
+        'Le n° série « $serie » existe déjà en local. '
+        'Ouvrez la fiche existante ou supprimez le doublon '
+        '(glisser vers la gauche dans la liste).',
+      );
+    }
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final payload = <String, dynamic>{
+      'id': id,
+      'numero_serie': serie,
+      'modele_id': modeleId,
+      'etat': etat,
+      if (dateAcquisition != null) 'date_acquisition': dateAcquisition,
+      if (revendeurGrosId != null) 'revendeur_gros_id': revendeurGrosId,
+      'client_cree_le': now.toIso8601String(),
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'refrigerateur.create',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    await store.upsertRefrigerateur({
+      ...payload,
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  /// Supprime un conservateur : API si possible, sinon file + SQLite local.
+  Future<void> deleteFrigo(String id) async {
+    final pending = await store.pendingMutations();
+    var onlyLocalCreate = false;
+    for (final m in pending) {
+      final raw = m['payload_json'];
+      if (raw is! String) continue;
+      try {
+        final p = jsonDecode(raw);
+        if (p is Map &&
+            m['type'] == 'refrigerateur.create' &&
+            p['id']?.toString() == id) {
+          onlyLocalCreate = true;
+          break;
+        }
+      } catch (_) {}
+    }
+    if (onlyLocalCreate) {
+      await store.deleteRefrigerateurLocal(id);
+      return;
+    }
+    try {
+      await api.deleteRefrigerateur(id);
+      await store.deleteRefrigerateurLocal(id);
+    } catch (e) {
+      if (!isOfflineError(e)) rethrow;
+      final now = DateTime.now().toUtc();
+      await store.enqueueMutation(
+        cle: _uuid.v4(),
+        type: 'refrigerateur.delete',
+        payload: {'id': id},
+        clientCreeLe: now,
+      );
+      await store.deleteRefrigerateurLocal(id);
+    }
+  }
+
+  Future<void> queueFrigoUpdate({
+    required String id,
+    required int version,
+    String? etat,
+    String? modeleId,
+    String? dateAcquisition,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final payload = <String, dynamic>{
+      'id': id,
+      'version': version,
+      if (etat != null) 'etat': etat,
+      if (modeleId != null) 'modele_id': modeleId,
+      if (dateAcquisition != null) 'date_acquisition': dateAcquisition,
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'refrigerateur.update',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    final local = await store.listRefrigerateurs();
+    for (final r in local) {
+      if (r['id']?.toString() == id) {
+        final body = Map<String, dynamic>.from(r)..addAll(payload);
+        body['updated_at'] = now.toIso8601String();
+        await store.upsertRefrigerateur(body);
+        break;
+      }
+    }
+  }
+
+  Future<String> queueAffectationCreate({
+    required String refrigerateurId,
+    required String pointVenteId,
+    required String dateDebut,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'affectation_equipement.create',
+      payload: {
+        'id': id,
+        'refrigerateur_id': refrigerateurId,
+        'point_vente_id': pointVenteId,
+        'date_debut': dateDebut,
+        'client_cree_le': now.toIso8601String(),
+      },
+      clientCreeLe: now,
+    );
+    await store.upsertAffectation({
+      'id': id,
+      'refrigerateur_id': refrigerateurId,
+      'point_vente_id': pointVenteId,
+      'statut': 'ACTIVE',
+      'date_debut': dateDebut,
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  Future<String> queueContratCreate(Map<String, dynamic> body) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final payload = {...body, 'id': id, 'client_cree_le': now.toIso8601String()};
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'contrat.create',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    await store.upsertContrat({
+      ...payload,
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  Future<String> queueInterventionCreate({
+    required String affectationId,
+    required String technicienId,
+    required String typeIntervention,
+    required String datePlanifiee,
+    String? reclamationId,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final payload = <String, dynamic>{
+      'id': id,
+      'affectation_id': affectationId,
+      'technicien_id': technicienId,
+      'type_intervention': typeIntervention,
+      'date_planifiee': datePlanifiee,
+      if (reclamationId != null) 'reclamation_id': reclamationId,
+      'client_cree_le': now.toIso8601String(),
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'intervention.create',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    await store.upsertIntervention({
+      ...payload,
+      'statut': 'PLANIFIEE',
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  Future<String> queueAuditCreate({
+    required String reference,
+    required String modeleId,
+    required String pointVenteId,
+    required String auditeurId,
+    required String datePlanifiee,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    final payload = <String, dynamic>{
+      'id': id,
+      'reference': reference,
+      'modele_id': modeleId,
+      'point_vente_id': pointVenteId,
+      'auditeur_id': auditeurId,
+      'date_planifiee': datePlanifiee,
+      'client_cree_le': now.toIso8601String(),
+    };
+    await store.enqueueMutation(
+      cle: _uuid.v4(),
+      type: 'audit.create',
+      payload: payload,
+      clientCreeLe: now,
+    );
+    await store.upsertAudit({
+      ...payload,
+      'statut': 'PLANIFIE',
+      'version': 1,
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
   }
 
   Future<String> queueReclamation({

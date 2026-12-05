@@ -21,7 +21,12 @@ import {
   patchPointVente,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { ItineraireButton } from "../components/ItineraireButton";
+import { exportXls, ViewSwitch } from "../components/listTools";
+import { PdvArbre } from "../components/ReseauTree";
 import { PhotoSlots, SLOTS_PDV } from "../components/PhotoSlots";
+import { SearchableSelect } from "../components/SearchableSelect";
+import { geocodeAdresseTunisie } from "../geocode";
 import { useSession } from "../session";
 
 const TYPES = ["EPICERIE", "SUPERETTE", "SUPERMARCHE", "GRANDE_SURFACE", "AUTRE"];
@@ -34,6 +39,8 @@ const emptyForm = {
   revendeur_detaille_id: "",
   adresse: "",
   telephone: "",
+  contrat_numero: "",
+  contrat_date: "",
   lon: "",
   lat: "",
   actif: true,
@@ -65,8 +72,9 @@ export function PointsVentePage() {
   const [delF, setDelF] = useState("");
   const [villeF, setVilleF] = useState("");
   const [view, setView] = useState<ViewMode>("table");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [form, setForm] = useState(emptyForm);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoMsg, setGeoMsg] = useState<string | null>(null);
 
   const filters = useMemo(
     () => ({
@@ -83,11 +91,16 @@ export function PointsVentePage() {
   );
 
   async function reload() {
+    let villesLoadErr: string | null = null;
     const [pv, a, v, c, g, z, gv, d] = await Promise.all([
       fetchPointsVente(token, filters),
-      fetchPointsVenteArbre(token, filters),
-      fetchVilles(token),
-      fetchClients(token),
+      fetchPointsVenteArbre(token, filters).catch(() => [] as GrosArbrePdv[]),
+      fetchVilles(token).catch((e) => {
+        villesLoadErr =
+          e instanceof Error ? e.message : "Chargement des villes impossible";
+        return [] as Ville[];
+      }),
+      fetchClients(token).catch(() => [] as RevendeurDetaille[]),
       fetchRevendeursGros(token).catch(() => [] as RevendeurGros[]),
       fetchZones(token).catch(() => [] as Zone[]),
       fetchGouvernorats(token).catch(() => [] as Gouvernorat[]),
@@ -101,6 +114,12 @@ export function PointsVentePage() {
     setZones(z.filter((x) => x.actif !== false));
     setGouv(gv);
     setDels(d);
+    if (villesLoadErr) setError(villesLoadErr);
+    else if (v.length === 0) {
+      setError(
+        "Aucune ville dans votre périmètre — impossible de créer un PdV tant que les zones ne sont pas rattachées."
+      );
+    }
   }
 
   useEffect(() => {
@@ -160,13 +179,10 @@ export function PointsVentePage() {
     [clients, grosF]
   );
 
-  function toggle(key: string) {
-    setExpanded((prev) => ({ ...prev, [key]: !(prev[key] ?? true) }));
-  }
-
   function openCreate() {
     setEditing(null);
     setForm(emptyForm);
+    setGeoMsg(null);
     setOpen(true);
   }
 
@@ -180,11 +196,48 @@ export function PointsVentePage() {
       revendeur_detaille_id: pv.revendeur_detaille_id,
       adresse: pv.adresse ?? "",
       telephone: pv.telephone ?? "",
+      contrat_numero: pv.contrat_numero ?? "",
+      contrat_date: pv.contrat_date ? String(pv.contrat_date).slice(0, 10) : "",
       lon: pv.position?.lon != null ? String(pv.position.lon) : "",
       lat: pv.position?.lat != null ? String(pv.position.lat) : "",
       actif: pv.actif,
     });
+    setGeoMsg(null);
     setOpen(true);
+  }
+
+  async function localiserAdresse(current = form) {
+    const adresse = current.adresse.trim();
+    if (!adresse) {
+      setGeoMsg("Saisissez une adresse postale pour localiser.");
+      return;
+    }
+    const ville = villes.find((v) => v.id === current.ville_id);
+    const del = ville ? dels.find((d) => d.id === ville.delegation_id) : undefined;
+    const gov = del ? gouv.find((g) => g.id === del.gouvernorat_id) : undefined;
+    setGeoBusy(true);
+    setGeoMsg(null);
+    try {
+      const hit = await geocodeAdresseTunisie({
+        adresse,
+        ville: ville?.nom,
+        gouvernorat: gov?.nom,
+      });
+      if (!hit) {
+        setGeoMsg("Aucune coordonnée trouvée pour cette adresse.");
+        return;
+      }
+      setForm((f) => ({
+        ...f,
+        lon: hit.lon.toFixed(6),
+        lat: hit.lat.toFixed(6),
+      }));
+      setGeoMsg(`Position trouvée : ${hit.label}`);
+    } catch (err) {
+      setGeoMsg(err instanceof Error ? err.message : "Géocodage impossible");
+    } finally {
+      setGeoBusy(false);
+    }
   }
 
   async function onSubmit(e: FormEvent) {
@@ -192,16 +245,39 @@ export function PointsVentePage() {
     setBusy(true);
     setError(null);
     try {
+      let lon = form.lon;
+      let lat = form.lat;
+      if (form.adresse.trim() && (!lon || !lat)) {
+        const ville = villes.find((v) => v.id === form.ville_id);
+        const del = ville ? dels.find((d) => d.id === ville.delegation_id) : undefined;
+        const gov = del ? gouv.find((g) => g.id === del.gouvernorat_id) : undefined;
+        try {
+          const hit = await geocodeAdresseTunisie({
+            adresse: form.adresse,
+            ville: ville?.nom,
+            gouvernorat: gov?.nom,
+          });
+          if (hit) {
+            lon = hit.lon.toFixed(6);
+            lat = hit.lat.toFixed(6);
+            setForm((f) => ({ ...f, lon, lat }));
+          }
+        } catch {
+          /* lon/lat restent manuels */
+        }
+      }
       if (editing) {
         const body: Record<string, unknown> = {
           nom: form.nom,
           adresse: form.adresse || null,
           telephone: form.telephone || null,
+          contrat_numero: form.contrat_numero || null,
+          contrat_date: form.contrat_date || null,
           actif: form.actif,
           version: editing.version,
         };
-        if (form.lon && form.lat) {
-          body.position = { lon: Number(form.lon), lat: Number(form.lat) };
+        if (lon && lat) {
+          body.position = { lon: Number(lon), lat: Number(lat) };
         }
         await patchPointVente(token, editing.id, body);
       } else {
@@ -213,9 +289,11 @@ export function PointsVentePage() {
           revendeur_detaille_id: form.revendeur_detaille_id,
           adresse: form.adresse || null,
           telephone: form.telephone || null,
+          contrat_numero: form.contrat_numero || null,
+          contrat_date: form.contrat_date || null,
         };
-        if (form.lon && form.lat) {
-          body.position = { lon: Number(form.lon), lat: Number(form.lat) };
+        if (lon && lat) {
+          body.position = { lon: Number(lon), lat: Number(lat) };
         }
         await createPointVente(token, body);
       }
@@ -249,29 +327,17 @@ export function PointsVentePage() {
           <p className="lede">PdV par client — gérés par le revendeur gros.</p>
         </div>
         <div className="row-actions">
-          <div className="tab-bar" role="tablist" aria-label="Vue">
-            <button
-              type="button"
-              role="tab"
-              className={view === "table" ? "tab active" : "tab"}
-              aria-selected={view === "table"}
-              onClick={() => setView("table")}
-            >
-              Tableau
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className={view === "arbre" ? "tab active" : "tab"}
-              aria-selected={view === "arbre"}
-              onClick={() => setView("arbre")}
-            >
-              Arbre
-            </button>
-          </div>
+          <ViewSwitch
+            value={view}
+            onChange={(id) => setView(id as ViewMode)}
+            options={[
+              { id: "table", label: "Tableau", icon: "table" },
+              { id: "arbre", label: "Arbre", icon: "tree" },
+            ]}
+          />
           {canWriteReseau && (
             <button type="button" className="btn-primary" onClick={openCreate}>
-              Nouveau PdV
+              + Nouveau PdV
             </button>
           )}
         </div>
@@ -279,8 +345,34 @@ export function PointsVentePage() {
       {error && <div className="error banner">{error}</div>}
 
       <FilterBar
-        resultCount={view === "table" ? filtered.length : arbreFiltered.length}
-        resultLabel="PdV"
+        exportName="points-de-vente.xls"
+        summary={`${totauxFiltres.n} PdV · ${totauxFiltres.frigos.toLocaleString("fr-TN")} conservateurs · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
+        filtersActive={Boolean(
+          q || typeF || clientF || grosF || actifF || zoneF || gouvF || delF || villeF,
+        )}
+        onReset={() => {
+          setQ("");
+          setTypeF("");
+          setClientF("");
+          setGrosF("");
+          setActifF("");
+          setZoneF("");
+          setGouvF("");
+          setDelF("");
+          setVilleF("");
+        }}
+        onExport={() =>
+          exportXls(
+            "points-de-vente.xls",
+            ["Code", "Nom", "Conservateurs", "Volume (L)"],
+            (view === "arbre" ? arbreFiltered : filtered).map((r) => [
+              r.code,
+              "nom" in r ? r.nom : "",
+              r.nb_frigos ?? 0,
+              r.volume_total_litres ?? 0,
+            ]),
+          )
+        }
       >
         <FilterField label="Recherche">
           <input
@@ -290,109 +382,105 @@ export function PointsVentePage() {
           />
         </FilterField>
         <FilterField label="Type">
-          <select value={typeF} onChange={(e) => setTypeF(e.target.value)}>
-            <option value="">Tous</option>
-            {TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={typeF}
+            onChange={setTypeF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={TYPES.map((t) => ({ value: t, label: t }))}
+          />
         </FilterField>
         <FilterField label="Actif">
-          <select value={actifF} onChange={(e) => setActifF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="1">Oui</option>
-            <option value="0">Non</option>
-          </select>
+          <SearchableSelect
+            value={actifF}
+            onChange={setActifF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "1", label: "Oui" },
+              { value: "0", label: "Non" },
+            ]}
+          />
         </FilterField>
         {canWriteSociete && (
           <FilterField label="Revendeur gros">
-            <select
+            <SearchableSelect
               value={grosF}
-              onChange={(e) => {
-                setGrosF(e.target.value);
+              onChange={(v) => {
+                setGrosF(v);
                 setClientF("");
               }}
-            >
-              <option value="">Tous</option>
-              {grosList.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.code} — {g.raison_sociale}
-                </option>
-              ))}
-            </select>
+              allowEmpty
+              emptyLabel="Tous"
+              options={grosList.map((g) => ({
+                value: g.id,
+                label: `${g.raison_sociale} — ${g.code}`,
+              }))}
+            />
           </FilterField>
         )}
         <FilterField label="Client">
-          <select value={clientF} onChange={(e) => setClientF(e.target.value)}>
-            <option value="">Tous</option>
-            {clientsFiltered.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.raison_sociale}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={clientF}
+            onChange={setClientF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={clientsFiltered.map((c) => ({
+              value: c.id,
+              label: c.raison_sociale,
+            }))}
+          />
         </FilterField>
         <FilterField label="Zone">
-          <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-            <option value="">Toutes</option>
-            {zones.map((z) => (
-              <option key={z.id} value={z.id}>
-                {z.code} — {z.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={zoneF}
+            onChange={setZoneF}
+            allowEmpty
+            emptyLabel="Toutes les zones"
+            options={zones.map((z) => ({ value: z.id, label: `${z.nom} — ${z.code}` }))}
+          />
         </FilterField>
         <FilterField label="Gouvernorat">
-          <select
+          <SearchableSelect
             value={gouvF}
-            onChange={(e) => {
-              setGouvF(e.target.value);
+            onChange={(v) => {
+              setGouvF(v);
               setDelF("");
               setVilleF("");
             }}
-          >
-            <option value="">Tous</option>
-            {gouv.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.code} — {g.nom}
-              </option>
-            ))}
-          </select>
+            allowEmpty
+            emptyLabel="Tous les gouvernorats"
+            options={gouv.map((g) => ({ value: g.id, label: `${g.nom} — ${g.code}` }))}
+          />
         </FilterField>
         <FilterField label="Délégation">
-          <select
+          <SearchableSelect
             value={delF}
-            onChange={(e) => {
-              setDelF(e.target.value);
+            onChange={(v) => {
+              setDelF(v);
               setVilleF("");
             }}
-          >
-            <option value="">Toutes</option>
-            {delsFiltered.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.code} — {d.nom}
-              </option>
-            ))}
-          </select>
+            allowEmpty
+            emptyLabel="Toutes les délégations"
+            options={delsFiltered.map((d) => ({
+              value: d.id,
+              label: `${d.nom} — ${d.code}`,
+            }))}
+          />
         </FilterField>
         <FilterField label="Ville">
-          <select value={villeF} onChange={(e) => setVilleF(e.target.value)}>
-            <option value="">Toutes</option>
-            {villesFiltered.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.code} — {v.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={villeF}
+            onChange={setVilleF}
+            allowEmpty
+            emptyLabel="Toutes les villes"
+            options={villesFiltered.map((v) => ({
+              value: v.id,
+              label: `${v.nom} — ${v.code}`,
+            }))}
+          />
         </FilterField>
       </FilterBar>
-
-      <p className="banner muted" style={{ marginTop: 0 }}>
-        {totauxFiltres.n} PdV · {totauxFiltres.frigos.toLocaleString("fr-TN")} frigo
-        {totauxFiltres.frigos > 1 ? "s" : ""} · {totauxFiltres.litres.toLocaleString("fr-TN")} L
-      </p>
 
       {view === "table" ? (
         <div className="table-wrap">
@@ -402,11 +490,12 @@ export function PointsVentePage() {
                 <th>Code</th>
                 <th>Nom</th>
                 <th>Type</th>
-                <th>Frigos</th>
+                <th>Conservateurs</th>
                 <th>Volume (L)</th>
                 <th>Ville</th>
                 <th>Client</th>
                 <th>Actif</th>
+                <th />
                 {canWriteReseau && <th>Actions</th>}
               </tr>
             </thead>
@@ -423,6 +512,9 @@ export function PointsVentePage() {
                   <td>{villeNom(r.ville_id)}</td>
                   <td>{clientNom(r.revendeur_detaille_id)}</td>
                   <td>{r.actif ? "Actif" : "Inactif"}</td>
+                  <td>
+                    <ItineraireButton pdvId={r.id} />
+                  </td>
                   {canWriteReseau && (
                     <td className="row-actions">
                       <button type="button" className="btn-link" onClick={() => openEdit(r)}>
@@ -440,54 +532,7 @@ export function PointsVentePage() {
           {filtered.length === 0 && <p className="empty-hint padded">Aucun point de vente.</p>}
         </div>
       ) : (
-        <div className="tree-panel">
-          {arbreFiltered.length === 0 && (
-            <p className="empty-hint padded">Aucun point de vente.</p>
-          )}
-          <ul className="tree-root">
-            {arbreFiltered.map((pv) => {
-              const pKey = `p-${pv.id}`;
-              const pOpen = expanded[pKey] ?? true;
-              return (
-                <li key={pv.id} className="tree-node">
-                  <button
-                    type="button"
-                    className="tree-toggle"
-                    onClick={() => toggle(pKey)}
-                    aria-expanded={pOpen}
-                  >
-                    <span className="tree-caret">{pOpen ? "▾" : "▸"}</span>
-                    <strong>
-                      {pv.code} — {pv.nom}
-                    </strong>
-                    <span className="muted">
-                      {" "}
-                      · {pv.nb_frigos} frigo{pv.nb_frigos > 1 ? "s" : ""} ·{" "}
-                      {(pv.volume_total_litres ?? 0).toLocaleString("fr-TN")} L
-                    </span>
-                  </button>
-                  {pOpen && (
-                    <ul className="tree-children tree-leaves">
-                      {pv.frigos.length === 0 && (
-                        <li className="muted">Aucun frigo affecté</li>
-                      )}
-                      {pv.frigos.map((f) => (
-                        <li key={f.id}>
-                          <span className="mono">{f.numero_serie}</span>
-                          <span className="muted">
-                            {" "}
-                            · {f.etat}
-                            {f.volume_litres != null ? ` · ${f.volume_litres} L` : ""}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+        <PdvArbre pdvs={arbreFiltered} empty="Aucun point de vente." />
       )}
 
       {open && (
@@ -515,48 +560,56 @@ export function PointsVentePage() {
                 </label>
                 <label>
                   Type
-                  <select
+                  <SearchableSelect
                     value={form.type_point_vente}
-                    onChange={(e) => setForm({ ...form, type_point_vente: e.target.value })}
-                  >
-                    {TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, type_point_vente: v })}
+                    options={TYPES.map((t) => ({ value: t, label: t }))}
+                  />
                 </label>
                 <label>
                   Ville
-                  <select
+                  <SearchableSelect
                     required
                     value={form.ville_id}
-                    onChange={(e) => setForm({ ...form, ville_id: e.target.value })}
-                  >
-                    <option value="">Choisir…</option>
-                    {villes.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.nom} ({v.code})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, ville_id: v })}
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    noOptionsLabel={
+                      villes.length === 0
+                        ? "Aucune ville dans votre périmètre — contactez l’admin ou réessayez"
+                        : "Aucune ville"
+                    }
+                    options={villes.map((v) => ({
+                      value: v.id,
+                      label: `${v.nom} — ${v.code}`,
+                    }))}
+                  />
                 </label>
+                {villes.length === 0 && (
+                  <p className="muted" style={{ color: "var(--danger, #b00020)" }}>
+                    Liste des villes vide.{" "}
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => void reload()}
+                    >
+                      Recharger
+                    </button>
+                  </p>
+                )}
                 <label>
                   Client détaillant
-                  <select
+                  <SearchableSelect
                     required
                     value={form.revendeur_detaille_id}
-                    onChange={(e) =>
-                      setForm({ ...form, revendeur_detaille_id: e.target.value })
-                    }
-                  >
-                    <option value="">Choisir…</option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.raison_sociale}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, revendeur_detaille_id: v })}
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    options={clients.map((c) => ({
+                      value: c.id,
+                      label: c.raison_sociale,
+                    }))}
+                  />
                 </label>
               </>
             )}
@@ -572,14 +625,48 @@ export function PointsVentePage() {
               Adresse
               <input
                 value={form.adresse}
-                onChange={(e) => setForm({ ...form, adresse: e.target.value })}
+                onChange={(e) => {
+                  setGeoMsg(null);
+                  setForm({ ...form, adresse: e.target.value });
+                }}
+                onBlur={() => {
+                  if (form.adresse.trim() && (!form.lon || !form.lat)) {
+                    void localiserAdresse();
+                  }
+                }}
               />
             </label>
+            <div className="row-actions" style={{ marginTop: "0.35rem" }}>
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={geoBusy || !form.adresse.trim()}
+                onClick={() => void localiserAdresse()}
+              >
+                {geoBusy ? "Localisation…" : "Localiser depuis l’adresse"}
+              </button>
+            </div>
+            {geoMsg && <p className="muted">{geoMsg}</p>}
             <label>
               Téléphone
               <input
                 value={form.telephone}
                 onChange={(e) => setForm({ ...form, telephone: e.target.value })}
+              />
+            </label>
+            <label>
+              Numéro contrat
+              <input
+                value={form.contrat_numero}
+                onChange={(e) => setForm({ ...form, contrat_numero: e.target.value })}
+              />
+            </label>
+            <label>
+              Date contrat
+              <input
+                type="date"
+                value={form.contrat_date}
+                onChange={(e) => setForm({ ...form, contrat_date: e.target.value })}
               />
             </label>
             <div className="form-row">

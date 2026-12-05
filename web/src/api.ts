@@ -199,6 +199,7 @@ export type CarteFrigo = {
   marque?: string;
   modele?: string;
   volume_litres?: number;
+  affectation_id?: string | null;
 };
 
 export type CartePoint = {
@@ -231,6 +232,8 @@ export type CartePointVente = {
   nom: string;
   type_point_vente?: string | null;
   adresse?: string | null;
+  telephone?: string | null;
+  responsable?: string | null;
   lon: number;
   lat: number;
   zone_id?: string | null;
@@ -266,6 +269,8 @@ export type PointVente = {
   telephone?: string | null;
   email?: string | null;
   superficie?: number | null;
+  contrat_numero?: string | null;
+  contrat_date?: string | null;
   actif: boolean;
   position?: { lon: number; lat: number } | null;
   updated_at?: string | null;
@@ -335,6 +340,8 @@ export type GrosArbrePdv = {
   code: string;
   nom: string;
   ville_id?: string | null;
+  adresse?: string | null;
+  ville_nom?: string | null;
   nb_frigos: number;
   volume_total_litres: number;
   frigos: GrosArbreFrigo[];
@@ -345,6 +352,8 @@ export type GrosArbreClient = {
   code: string;
   raison_sociale: string;
   actif: boolean;
+  responsable?: string | null;
+  telephone?: string | null;
   nb_pdv: number;
   nb_frigos: number;
   volume_total_litres: number;

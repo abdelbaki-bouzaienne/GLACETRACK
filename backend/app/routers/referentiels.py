@@ -4,9 +4,11 @@ from datetime import date
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ..db import acquire_with_context, pool_for_profil
+from ..write_errors import http_from_postgres
 from ..deps import (
     CurrentUser,
     get_current_user,
@@ -68,6 +70,8 @@ def _pv_row(row) -> PointVenteOut:
         telephone=data["telephone"],
         email=data["email"],
         superficie=float(data["superficie"]) if data["superficie"] is not None else None,
+        contrat_numero=data.get("contrat_numero"),
+        contrat_date=data.get("contrat_date"),
         actif=data["actif"],
         position=pos,
         updated_at=data["updated_at"],
@@ -75,6 +79,12 @@ def _pv_row(row) -> PointVenteOut:
         nb_frigos=int(data.get("nb_frigos") or 0),
         volume_total_litres=int(data.get("volume_total_litres") or 0),
     )
+
+
+def _row_map(row) -> dict:
+    if isinstance(row, dict):
+        return row
+    return dict(row)
 
 
 def _arbre_frigos(rows) -> list[GrosArbreFrigo]:
@@ -90,12 +100,15 @@ def _arbre_frigos(rows) -> list[GrosArbreFrigo]:
 
 
 def _arbre_pdv(pv, frigo_rows) -> GrosArbrePdv:
+    data = _row_map(pv)
     frigos = _arbre_frigos(frigo_rows)
     return GrosArbrePdv(
-        id=pv["id"],
-        code=pv["code"],
-        nom=pv["nom"],
-        ville_id=pv.get("ville_id") if hasattr(pv, "get") else pv["ville_id"],
+        id=data["id"],
+        code=data["code"],
+        nom=data["nom"],
+        ville_id=data.get("ville_id"),
+        adresse=data.get("adresse"),
+        ville_nom=data.get("ville_nom"),
         nb_frigos=len(frigos),
         volume_total_litres=sum(f.volume_litres or 0 for f in frigos),
         frigos=frigos,
@@ -103,11 +116,14 @@ def _arbre_pdv(pv, frigo_rows) -> GrosArbrePdv:
 
 
 def _arbre_client(c, pv_nodes: list[GrosArbrePdv]) -> GrosArbreClient:
+    data = _row_map(c)
     return GrosArbreClient(
-        id=c["id"],
-        code=c["code"],
-        raison_sociale=c["raison_sociale"],
-        actif=c["actif"],
+        id=data["id"],
+        code=data["code"],
+        raison_sociale=data["raison_sociale"],
+        actif=data["actif"],
+        responsable=data.get("responsable"),
+        telephone=data.get("telephone"),
         nb_pdv=len(pv_nodes),
         nb_frigos=sum(p.nb_frigos for p in pv_nodes),
         volume_total_litres=sum(p.volume_total_litres for p in pv_nodes),
@@ -117,14 +133,16 @@ def _arbre_client(c, pv_nodes: list[GrosArbrePdv]) -> GrosArbreClient:
 
 PV_SELECT = """
 SELECT id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
-       telephone, email, superficie, actif, updated_at, version,
+       telephone, email, superficie, contrat_numero, contrat_date,
+       actif, updated_at, version,
        ST_X(geom::geometry) AS lon, ST_Y(geom::geometry) AS lat
 FROM point_vente
 """
 
 PV_SELECT_ENRICHED = """
 SELECT pv.id, pv.code, pv.nom, pv.type_point_vente, pv.adresse, pv.ville_id,
-       pv.revendeur_detaille_id, pv.telephone, pv.email, pv.superficie, pv.actif,
+       pv.revendeur_detaille_id, pv.telephone, pv.email, pv.superficie,
+       pv.contrat_numero, pv.contrat_date, pv.actif,
        pv.updated_at, pv.version,
        ST_X(pv.geom::geometry) AS lon, ST_Y(pv.geom::geometry) AS lat,
        (SELECT count(*)::int FROM affectation_equipement ae
@@ -400,36 +418,51 @@ async def list_villes(
     delegation_id: UUID | None = None,
     gouvernorat_id: UUID | None = None,
 ):
+    """Liste des villes. Pour un revendeur gros : uniquement son périmètre
+    (`gros_courant`), sinon la création de PdV est refusée par la RLS.
+    """
+    if user.est_gros and user.revendeur_gros_id is None:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Compte revendeur gros sans périmètre (revendeur_gros_id manquant)",
+        )
+    perimetre_gros = (
+        " AND gros_courant(v.id) = app_gros_id()" if user.est_gros else ""
+    )
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
         if delegation_id:
             rows = await conn.fetch(
-                """
+                f"""
                 SELECT v.id, v.code, v.nom, v.delegation_id,
                        zone_de_ville(v.id) AS zone_id
-                FROM ville v WHERE v.delegation_id = $1 ORDER BY v.code
+                FROM ville v
+                WHERE v.delegation_id = $1{perimetre_gros}
+                ORDER BY v.code
                 """,
                 delegation_id,
             )
         elif gouvernorat_id:
             rows = await conn.fetch(
-                """
+                f"""
                 SELECT v.id, v.code, v.nom, v.delegation_id,
                        zone_de_ville(v.id) AS zone_id
                 FROM ville v
                 JOIN delegation d ON d.id = v.delegation_id
-                WHERE d.gouvernorat_id = $1
+                WHERE d.gouvernorat_id = $1{perimetre_gros}
                 ORDER BY v.code
                 """,
                 gouvernorat_id,
             )
         else:
             rows = await conn.fetch(
-                """
+                f"""
                 SELECT v.id, v.code, v.nom, v.delegation_id,
                        zone_de_ville(v.id) AS zone_id
-                FROM ville v ORDER BY v.code
+                FROM ville v
+                WHERE TRUE{perimetre_gros}
+                ORDER BY v.code
                 """
             )
     return [VilleOut(**dict(r)) for r in rows]
@@ -679,7 +712,7 @@ async def arbre_revendeurs_gros(
     ) as conn:
         clients = await conn.fetch(
             """
-            SELECT id, code, raison_sociale, actif, revendeur_gros_id
+            SELECT id, code, raison_sociale, responsable, telephone, actif, revendeur_gros_id
             FROM revendeur_detaille
             WHERE revendeur_gros_id = ANY($1::uuid[])
             ORDER BY code
@@ -711,8 +744,10 @@ async def arbre_revendeurs_gros(
                 pv_extra += f" AND zone_de_ville(pv.ville_id) = ${len(pv_args)}"
             pdvs = await conn.fetch(
                 f"""
-                SELECT pv.id, pv.code, pv.nom, pv.ville_id, pv.revendeur_detaille_id, pv.actif
+                SELECT pv.id, pv.code, pv.nom, pv.adresse, pv.ville_id,
+                       v.nom AS ville_nom, pv.revendeur_detaille_id, pv.actif
                 FROM point_vente pv
+                LEFT JOIN ville v ON v.id = pv.ville_id
                 WHERE pv.revendeur_detaille_id = ANY($1::uuid[])
                 {pv_extra}
                 ORDER BY pv.code
@@ -769,7 +804,7 @@ async def arbre_revendeurs_gros(
                     {
                         "id": g.id,
                         "code": "—",
-                        "raison_sociale": "(Frigos non affectés)",
+                        "raison_sociale": "(Conservateurs non affectés)",
                         "actif": True,
                     },
                     [
@@ -1013,8 +1048,10 @@ async def arbre_revendeurs_detailles(
             pv_extra += f" AND zone_de_ville(pv.ville_id) = ${len(pv_args)}"
         pdvs = await conn.fetch(
             f"""
-            SELECT pv.id, pv.code, pv.nom, pv.ville_id, pv.revendeur_detaille_id, pv.actif
+            SELECT pv.id, pv.code, pv.nom, pv.adresse, pv.ville_id,
+                   v.nom AS ville_nom, pv.revendeur_detaille_id, pv.actif
             FROM point_vente pv
+            LEFT JOIN ville v ON v.id = pv.ville_id
             WHERE pv.revendeur_detaille_id = ANY($1::uuid[])
             {pv_extra}
             ORDER BY pv.code
@@ -1051,6 +1088,8 @@ async def arbre_revendeurs_detailles(
                 "code": c.code,
                 "raison_sociale": c.raison_sociale,
                 "actif": c.actif,
+                "responsable": c.responsable,
+                "telephone": c.telephone,
             },
             [
                 _arbre_pdv(pv, frigos_by_pv.get(pv["id"], []))
@@ -1072,21 +1111,29 @@ async def create_revendeur_detaille(
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        row = await conn.fetchrow(
-            """
-            INSERT INTO revendeur_detaille
-              (code, raison_sociale, responsable, adresse, telephone, email, revendeur_gros_id)
-            VALUES ($1,$2,$3,$4,$5,$6,$7)
-            RETURNING id, code, raison_sociale, responsable, adresse, telephone, email, actif,
-                      revendeur_gros_id
-            """,
-            body.code,
-            body.raison_sociale,
-            body.responsable,
-            body.adresse,
-            body.telephone,
-            body.email,
-            gros_id,
+        try:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO revendeur_detaille
+                  (code, raison_sociale, responsable, adresse, telephone, email, revendeur_gros_id)
+                VALUES ($1,$2,$3,$4,$5,$6,$7)
+                RETURNING id, code, raison_sociale, responsable, adresse, telephone, email, actif,
+                          revendeur_gros_id
+                """,
+                body.code,
+                body.raison_sociale,
+                body.responsable,
+                body.adresse,
+                body.telephone,
+                body.email,
+                gros_id,
+            )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Création du client") from exc
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Création refusée : hors de votre périmètre réseau",
         )
     return RevendeurDetailleOut(**dict(row))
 
@@ -1268,6 +1315,7 @@ async def arbre_points_vente(
                 "id": p.id,
                 "code": p.code,
                 "nom": p.nom,
+                "adresse": p.adresse,
                 "ville_id": p.ville_id,
             },
             frigos_by_pv.get(p.id, []),
@@ -1298,48 +1346,63 @@ async def create_point_vente(
     async with acquire_with_context(
         _pool(user), user_id=user.id, revendeur_gros_id=user.revendeur_gros_id
     ) as conn:
-        if body.position:
-            await conn.execute(
-                """
-                INSERT INTO point_vente
-                  (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
-                   telephone, email, superficie, geom)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                        ST_SetSRID(ST_MakePoint($11,$12),4326)::geography)
-                """,
-                pv_id,
-                body.code,
-                body.nom,
-                body.type_point_vente,
-                body.adresse,
-                body.ville_id,
-                body.revendeur_detaille_id,
-                body.telephone,
-                body.email,
-                body.superficie,
-                body.position.lon,
-                body.position.lat,
-            )
-        else:
-            await conn.execute(
-                """
-                INSERT INTO point_vente
-                  (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
-                   telephone, email, superficie)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-                """,
-                pv_id,
-                body.code,
-                body.nom,
-                body.type_point_vente,
-                body.adresse,
-                body.ville_id,
-                body.revendeur_detaille_id,
-                body.telephone,
-                body.email,
-                body.superficie,
-            )
-        row = await conn.fetchrow(PV_SELECT + " WHERE id = $1", pv_id)
+        try:
+            if body.position:
+                await conn.execute(
+                    """
+                    INSERT INTO point_vente
+                      (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
+                       telephone, email, superficie, contrat_numero, contrat_date, geom)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+                            ST_SetSRID(ST_MakePoint($13,$14),4326)::geography)
+                    """,
+                    pv_id,
+                    body.code,
+                    body.nom,
+                    body.type_point_vente,
+                    body.adresse,
+                    body.ville_id,
+                    body.revendeur_detaille_id,
+                    body.telephone,
+                    body.email,
+                    body.superficie,
+                    body.contrat_numero,
+                    body.contrat_date,
+                    body.position.lon,
+                    body.position.lat,
+                )
+            else:
+                await conn.execute(
+                    """
+                    INSERT INTO point_vente
+                      (id, code, nom, type_point_vente, adresse, ville_id, revendeur_detaille_id,
+                       telephone, email, superficie, contrat_numero, contrat_date)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+                    """,
+                    pv_id,
+                    body.code,
+                    body.nom,
+                    body.type_point_vente,
+                    body.adresse,
+                    body.ville_id,
+                    body.revendeur_detaille_id,
+                    body.telephone,
+                    body.email,
+                    body.superficie,
+                    body.contrat_numero,
+                    body.contrat_date,
+                )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Création du point de vente") from exc
+        row = await conn.fetchrow(
+            PV_SELECT_ENRICHED + " WHERE pv.id = $1", pv_id
+        )
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Création refusée : la ville n’est pas dans votre périmètre "
+            "ou le client n’appartient pas à votre réseau.",
+        )
     return _pv_row(row)
 
 
@@ -1369,6 +1432,8 @@ async def update_point_vente(
             "telephone": body.telephone,
             "email": body.email,
             "superficie": body.superficie,
+            "contrat_numero": body.contrat_numero,
+            "contrat_date": body.contrat_date,
             "actif": body.actif,
         }
         for col, val in mapping.items():
@@ -1382,10 +1447,18 @@ async def update_point_vente(
             n += 2
         if not fields:
             raise HTTPException(400, "Aucune modification")
-        await conn.execute(
-            f"UPDATE point_vente SET {', '.join(fields)} WHERE id = $1", *args
+        try:
+            await conn.execute(
+                f"UPDATE point_vente SET {', '.join(fields)} WHERE id = $1",
+                *args,
+            )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Mise à jour du point de vente") from exc
+        row = await conn.fetchrow(
+            PV_SELECT_ENRICHED + " WHERE pv.id = $1", pv_id
         )
-        row = await conn.fetchrow(PV_SELECT + " WHERE id = $1", pv_id)
+    if row is None:
+        raise HTTPException(404, "Point de vente introuvable")
     return _pv_row(row)
 
 

@@ -19,13 +19,21 @@ class LocalStore {
     final path = p.join(dir.path, 'glacetrack.sqlite');
     _db = await openDatabase(
       path,
-      version: 2,
+      version: 4,
       onCreate: (db, version) async {
         await _createV2(db);
+        await _createV3(db);
+        await _createV4(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createV2(db);
+        }
+        if (oldVersion < 3) {
+          await _createV3(db);
+        }
+        if (oldVersion < 4) {
+          await _createV4(db);
         }
       },
     );
@@ -178,6 +186,74 @@ class LocalStore {
     ''');
   }
 
+  Future<void> _createV3(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS modeles_refrigerateur (
+        id TEXT PRIMARY KEY,
+        marque TEXT,
+        modele TEXT,
+        volume_litres INTEGER,
+        payload_json TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createV4(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS villes (
+        id TEXT PRIMARY KEY,
+        nom TEXT,
+        code TEXT,
+        payload_json TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<int> countRows(String table) async {
+    final d = await db;
+    final r = await d.rawQuery('SELECT COUNT(*) AS c FROM $table');
+    return Sqflite.firstIntValue(r) ?? 0;
+  }
+
+  /// Inventaire SQLite pour l’écran Synchronisation.
+  Future<Map<String, int>> localInventory() async {
+    return {
+      'points_vente': await countRows('points_vente'),
+      'refrigerateurs': await countRows('refrigerateurs'),
+      'affectations': await countRows('affectations'),
+      'reclamations': await countRows('reclamations'),
+      'interventions': await countRows('interventions'),
+      'audits': await countRows('audits'),
+      'modeles': await countRows('modeles_refrigerateur'),
+      'villes': await countRows('villes'),
+      'contrats': await countRows('contrats'),
+      'mutations_en_file': await countPending(),
+      'photos_en_file': await countPendingPhotos(),
+    };
+  }
+
+  Future<void> upsertVille(Map<String, dynamic> row) async {
+    final id = row['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final d = await db;
+    await d.insert(
+      'villes',
+      {
+        'id': id,
+        'nom': row['nom']?.toString() ?? '',
+        'code': row['code']?.toString() ?? '',
+        'payload_json': jsonEncode(row),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> replaceVilles(List<Map<String, dynamic>> rows) async {
+    for (final row in rows) {
+      await upsertVille(row);
+    }
+  }
+
   double? _asDouble(dynamic v) {
     if (v is num) return v.toDouble();
     if (v is String) return double.tryParse(v);
@@ -200,17 +276,27 @@ class LocalStore {
     );
   }
 
-  Future<void> upsertPointVente(Map<String, dynamic> row) => upsertGeneric(
-        'points_vente',
-        row,
-        columns: {
-          'id': row['id'],
-          'code': row['code'] ?? '',
-          'nom': row['nom'] ?? '',
-          'updated_at': row['updated_at']?.toString(),
-          'version': row['version'] ?? 1,
-        },
-      );
+  /// Retire les champs lourds / non JSON (geom PostGIS) avant cache SQLite.
+  Map<String, dynamic> _slimRow(Map<String, dynamic> row) {
+    final out = Map<String, dynamic>.from(row);
+    out.remove('geom');
+    return out;
+  }
+
+  Future<void> upsertPointVente(Map<String, dynamic> row) {
+    final slim = _slimRow(row);
+    return upsertGeneric(
+      'points_vente',
+      slim,
+      columns: {
+        'id': slim['id'],
+        'code': slim['code'] ?? '',
+        'nom': slim['nom'] ?? '',
+        'updated_at': slim['updated_at']?.toString(),
+        'version': slim['version'] ?? 1,
+      },
+    );
+  }
 
   Future<void> upsertRefrigerateur(Map<String, dynamic> row) => upsertGeneric(
         'refrigerateurs',
@@ -353,9 +439,29 @@ class LocalStore {
         },
       );
 
+  /// Fusionne les colonnes indexées et le JSON métier pour l'UI hors ligne.
+  Map<String, dynamic> rowWithPayload(Map<String, dynamic> row) {
+    final out = <String, dynamic>{};
+    final raw = row['payload_json'];
+    if (raw is String && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) out.addAll(Map<String, dynamic>.from(decoded));
+      } catch (_) {}
+    }
+    row.forEach((key, value) {
+      if (key == 'payload_json') return;
+      if (value != null) out[key] = value;
+    });
+    return out;
+  }
+
+  List<Map<String, dynamic>> rowsWithPayload(List<Map<String, dynamic>> rows) =>
+      [for (final row in rows) rowWithPayload(row)];
+
   Future<List<Map<String, dynamic>>> listPointsVente() async {
     final d = await db;
-    return d.query('points_vente', orderBy: 'code');
+    return rowsWithPayload(await d.query('points_vente', orderBy: 'code'));
   }
 
   /// Mémorise lat/lon renvoyés par `/api/carte/points-vente` pour l'usage hors ligne.
@@ -388,6 +494,8 @@ class LocalStore {
         'revendeur_gros_id',
         'revendeur_gros_nom',
         'revendeur_detaille_nom',
+        'telephone',
+        'responsable',
       ]) {
         if (p[key] != null) payload[key] = p[key].toString();
       }
@@ -452,6 +560,8 @@ class LocalStore {
         'revendeur_gros_id': payload['revendeur_gros_id']?.toString() ?? '',
         'revendeur_gros_nom': payload['revendeur_gros_nom']?.toString() ?? '',
         'revendeur_detaille_nom': payload['revendeur_detaille_nom']?.toString() ?? '',
+        'telephone': payload['telephone']?.toString() ?? '',
+        'responsable': payload['responsable']?.toString() ?? '',
         'lat': lat,
         'lon': lon,
         'frigos': fr,
@@ -465,87 +575,401 @@ class LocalStore {
 
   Future<List<Map<String, dynamic>>> listRefrigerateurs() async {
     final d = await db;
-    return d.query('refrigerateurs', orderBy: 'numero_serie');
+    return rowsWithPayload(
+        await d.query('refrigerateurs', orderBy: 'numero_serie'));
   }
 
   Future<List<Map<String, dynamic>>> listAffectations({String? statut}) async {
     final d = await db;
-    if (statut == null) return d.query('affectations');
-    return d.query('affectations', where: 'statut = ?', whereArgs: [statut]);
+    final rows = statut == null
+        ? await d.query('affectations')
+        : await d.query('affectations', where: 'statut = ?', whereArgs: [statut]);
+    return rowsWithPayload(rows);
   }
 
   Future<List<Map<String, dynamic>>> listReclamations() async {
     final d = await db;
-    return d.query('reclamations', orderBy: 'reference DESC');
+    return rowsWithPayload(
+        await d.query('reclamations', orderBy: 'reference DESC'));
   }
 
   Future<List<Map<String, dynamic>>> listInterventions({String? technicienId}) async {
     final d = await db;
-    if (technicienId == null) {
-      return d.query('interventions', orderBy: 'date_planifiee DESC');
-    }
-    return d.query(
-      'interventions',
-      where: 'technicien_id = ?',
-      whereArgs: [technicienId],
-      orderBy: 'date_planifiee DESC',
-    );
+    final rows = technicienId == null
+        ? await d.query('interventions', orderBy: 'date_planifiee DESC')
+        : await d.query(
+            'interventions',
+            where: 'technicien_id = ?',
+            whereArgs: [technicienId],
+            orderBy: 'date_planifiee DESC',
+          );
+    return rowsWithPayload(rows);
   }
 
   Future<Map<String, dynamic>?> getIntervention(String id) async {
     final d = await db;
     final rows = await d.query('interventions', where: 'id = ?', whereArgs: [id]);
-    return rows.isEmpty ? null : rows.first;
+    return rows.isEmpty ? null : rowWithPayload(rows.first);
   }
 
   Future<List<Map<String, dynamic>>> listAudits({String? auditeurId}) async {
     final d = await db;
-    if (auditeurId == null) {
-      return d.query('audits', orderBy: 'date_planifiee DESC');
-    }
-    return d.query(
-      'audits',
-      where: 'auditeur_id = ?',
-      whereArgs: [auditeurId],
-      orderBy: 'date_planifiee DESC',
-    );
+    final rows = auditeurId == null
+        ? await d.query('audits', orderBy: 'date_planifiee DESC')
+        : await d.query(
+            'audits',
+            where: 'auditeur_id = ?',
+            whereArgs: [auditeurId],
+            orderBy: 'date_planifiee DESC',
+          );
+    return rowsWithPayload(rows);
   }
 
   Future<Map<String, dynamic>?> getAudit(String id) async {
     final d = await db;
     final rows = await d.query('audits', where: 'id = ?', whereArgs: [id]);
-    return rows.isEmpty ? null : rows.first;
+    return rows.isEmpty ? null : rowWithPayload(rows.first);
   }
 
   Future<List<Map<String, dynamic>>> listCriteres(String modeleId) async {
     final d = await db;
-    return d.query(
+    return rowsWithPayload(await d.query(
       'criteres_audit',
       where: 'modele_id = ?',
       whereArgs: [modeleId],
       orderBy: 'ordre ASC',
-    );
+    ));
   }
 
   Future<List<Map<String, dynamic>>> listResultats(String auditId) async {
     final d = await db;
-    return d.query('resultats_audit', where: 'audit_id = ?', whereArgs: [auditId]);
+    return rowsWithPayload(await d.query(
+      'resultats_audit',
+      where: 'audit_id = ?',
+      whereArgs: [auditId],
+    ));
   }
 
   Future<List<Map<String, dynamic>>> listContrats() async {
     final d = await db;
-    return d.query('contrats', orderBy: 'reference');
+    return rowsWithPayload(await d.query('contrats', orderBy: 'reference'));
+  }
+
+  Future<List<Map<String, dynamic>>> listModelesAudit() async {
+    final d = await db;
+    return rowsWithPayload(await d.query('modeles_audit', orderBy: 'code'));
+  }
+
+  Future<void> upsertModeleRefrigerateur(Map<String, dynamic> row) async {
+    final id = row['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final d = await db;
+    final volume = row['volume_litres'];
+    await d.insert(
+      'modeles_refrigerateur',
+      {
+        'id': id,
+        'marque': row['marque']?.toString() ?? '',
+        'modele': row['modele']?.toString() ?? '',
+        'volume_litres': volume is num
+            ? volume.round()
+            : int.tryParse('${volume ?? ''}'),
+        'payload_json': jsonEncode(row),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> replaceModelesRefrigerateur(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    for (final row in rows) {
+      await upsertModeleRefrigerateur(row);
+    }
+  }
+
+  static bool _isPlaceholderModeleName(String? marque, String? modele) {
+    final m = (modele ?? '').trim();
+    final b = (marque ?? '').trim();
+    final mLower = m.toLowerCase();
+    if (mLower == 'modèle' || mLower == 'modele') return true;
+    if (m.isNotEmpty || b.isNotEmpty) return false;
+    return true;
+  }
+
+  /// True si le cache modèles ne contient que des libellés génériques « Modèle ».
+  Future<bool> modelesLookPlaceholder() async {
+    final rows = await listModelesLocal(allowDerive: false);
+    if (rows.isEmpty) return true;
+    var placeholders = 0;
+    for (final r in rows) {
+      if (_isPlaceholderModeleName(
+        r['marque']?.toString(),
+        r['modele']?.toString(),
+      )) {
+        placeholders++;
+      }
+    }
+    return placeholders >= rows.length;
+  }
+
+  List<Map<String, dynamic>> _modelesFromFrigos(
+    List<Map<String, dynamic>> frigos,
+  ) {
+    final byId = <String, Map<String, dynamic>>{};
+    for (final f in frigos) {
+      final id = f['modele_id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final marque = '${f['marque'] ?? f['modele_marque'] ?? ''}'.trim();
+      final modele =
+          '${f['modele'] ?? f['modele_nom'] ?? f['modele_libelle'] ?? ''}'
+              .trim();
+      final volume = f['volume_litres'] ?? f['modele_volume_litres'];
+      final next = {
+        'id': id,
+        'marque': marque,
+        // Ne jamais stocker le libellé générique « Modèle » : le form
+        // le réaffiche tel quel dans le combo.
+        'modele': (modele.toLowerCase() == 'modèle' ||
+                modele.toLowerCase() == 'modele')
+            ? ''
+            : modele,
+        'libelle': f['modele_libelle'] ?? modele,
+        'volume_litres': volume,
+        'code': f['modele_code'] ?? id,
+      };
+      final existing = byId[id];
+      if (existing == null ||
+          (_isPlaceholderModeleName(
+                existing['marque']?.toString(),
+                existing['modele']?.toString(),
+              ) &&
+              !_isPlaceholderModeleName(marque, next['modele']?.toString()))) {
+        byId[id] = next;
+      }
+    }
+    return byId.values.toList()
+      ..sort((a, b) => '${a['marque']}${a['modele']}'
+          .compareTo('${b['marque']}${b['modele']}'));
+  }
+
+  List<Map<String, dynamic>> _villesFromPdvs(
+    List<Map<String, dynamic>> pdvs,
+  ) {
+    final byId = <String, Map<String, dynamic>>{};
+    for (final pv in pdvs) {
+      final id = pv['ville_id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      byId.putIfAbsent(id, () {
+        final nom = pv['ville_nom']?.toString() ?? id;
+        final code = pv['ville_code']?.toString() ?? '';
+        return {
+          'id': id,
+          'nom': nom,
+          'code': code.isEmpty ? nom : code,
+        };
+      });
+    }
+    return byId.values.toList()
+      ..sort((a, b) => '${a['nom']}'.compareTo('${b['nom']}'));
+  }
+
+  /// Remplit modèles / villes à partir du parc déjà en SQLite (sync ancien).
+  ///
+  /// [forcePlaceholders] : remplace aussi les lignes dont le nom est encore
+  /// le générique « Modèle » (backfill trop tôt, avant enrichissement).
+  Future<void> backfillReferentiels({bool forcePlaceholders = false}) async {
+    final modelesCount = await countRows('modeles_refrigerateur');
+    final needModeles = modelesCount == 0 ||
+        (forcePlaceholders && await modelesLookPlaceholder());
+    if (needModeles) {
+      final derived = _modelesFromFrigos(await listRefrigerateurs());
+      if (derived.isNotEmpty &&
+          (modelesCount == 0 ||
+              !_modelesListPlaceholder(derived))) {
+        await replaceModelesRefrigerateur(derived);
+      }
+    }
+    if (await countRows('villes') == 0) {
+      final derived = _villesFromPdvs(await listPointsVente());
+      if (derived.isNotEmpty) await replaceVilles(derived);
+    }
+  }
+
+  bool _modelesListPlaceholder(List<Map<String, dynamic>> rows) {
+    if (rows.isEmpty) return true;
+    return rows.every(
+      (r) => _isPlaceholderModeleName(
+        r['marque']?.toString(),
+        r['modele']?.toString(),
+      ),
+    );
+  }
+
+  /// Cache dédié (rempli au sync / chargement online), sinon déduit des frigos.
+  Future<List<Map<String, dynamic>>> listModelesLocal({
+    bool allowDerive = true,
+  }) async {
+    final d = await db;
+    final cached =
+        await d.query('modeles_refrigerateur', orderBy: 'marque, modele');
+    if (cached.isNotEmpty) {
+      final rows = rowsWithPayload(cached);
+      if (!allowDerive || !_modelesListPlaceholder(rows)) return rows;
+      final derived = _modelesFromFrigos(await listRefrigerateurs());
+      if (derived.isNotEmpty && !_modelesListPlaceholder(derived)) {
+        await replaceModelesRefrigerateur(derived);
+        return derived;
+      }
+      return rows;
+    }
+    if (!allowDerive) return const [];
+    final derived = _modelesFromFrigos(await listRefrigerateurs());
+    if (derived.isNotEmpty) {
+      await replaceModelesRefrigerateur(derived);
+    }
+    return derived;
+  }
+
+  /// Villes du cache dédié, sinon déduites des PdV.
+  Future<List<Map<String, dynamic>>> listVillesLocal() async {
+    final d = await db;
+    final cached = await d.query('villes', orderBy: 'nom');
+    if (cached.isNotEmpty) return rowsWithPayload(cached);
+    final derived = _villesFromPdvs(await listPointsVente());
+    if (derived.isNotEmpty) await replaceVilles(derived);
+    return derived;
+  }
+
+  /// Clients détaillants déduits de l’arbre / PdV locaux.
+  Future<List<Map<String, dynamic>>> listClientsLocal() async {
+    final tree = await listClientsArbreLocal();
+    return [
+      for (final c in tree)
+        {
+          'id': c['id'],
+          'code': c['code'],
+          'raison_sociale': c['raison_sociale'],
+          'telephone': c['telephone'],
+          'nb_pdv': c['nb_pdv'],
+          'nb_frigos': c['nb_frigos'],
+        },
+    ];
+  }
+
+  /// Approximation hors ligne depuis les PdV synchronisés.
+  Future<List<Map<String, dynamic>>> listRevendeursGrosLocal() async {
+    final pdvs = await listPointsVente();
+    final byId = <String, Map<String, dynamic>>{};
+    final clientsByGros = <String, Set<String>>{};
+    final frigosByGros = <String, int>{};
+    for (final pv in pdvs) {
+      final id = pv['revendeur_gros_id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      byId.putIfAbsent(id, () {
+        return {
+          'id': id,
+          'code': pv['revendeur_gros_code'] ?? id,
+          'raison_sociale':
+              pv['revendeur_gros_nom'] ?? 'Revendeur gros',
+          'telephone': pv['telephone'],
+          'nb_clients': 0,
+          'nb_frigos': 0,
+        };
+      });
+      final clientId = pv['revendeur_detaille_id']?.toString() ??
+          pv['client_id']?.toString();
+      if (clientId != null && clientId.isNotEmpty) {
+        clientsByGros.putIfAbsent(id, () => <String>{}).add(clientId);
+      }
+      final n = pv['nb_frigos'];
+      frigosByGros[id] =
+          (frigosByGros[id] ?? 0) + (n is num ? n.toInt() : 0);
+    }
+    for (final e in byId.entries) {
+      e.value['nb_clients'] = clientsByGros[e.key]?.length ?? 0;
+      e.value['nb_frigos'] = frigosByGros[e.key] ?? 0;
+    }
+    return byId.values.toList()
+      ..sort((a, b) =>
+          '${a['raison_sociale']}'.compareTo('${b['raison_sociale']}'));
   }
 
   Future<Map<String, dynamic>?> findFrigoByQr(String code) async {
     final d = await db;
     final q = code.trim();
+    // Legacy GLACETRACK:FRIGO:serie ou deep-link …/q/frigo/serie
+    var serie = q;
+    final legacy = RegExp(r'^GLACETRACK:FRIGO:(.+)$', caseSensitive: false)
+        .firstMatch(q);
+    if (legacy != null) {
+      serie = legacy.group(1)!.trim();
+    } else {
+      final path = RegExp(r'(?:^|/)q/frigo/([^/?#]+)', caseSensitive: false)
+          .firstMatch(q);
+      if (path != null) {
+        serie = Uri.decodeComponent(path.group(1)!).trim();
+      }
+    }
     final rows = await d.query(
       'refrigerateurs',
-      where: 'numero_serie = ? OR qr_payload = ? OR id = ?',
-      whereArgs: [q, q, q],
+      where: 'numero_serie = ? OR qr_payload = ? OR id = ? OR numero_serie = ?',
+      whereArgs: [q, q, q, serie],
     );
-    return rows.isEmpty ? null : rows.first;
+    return rows.isEmpty ? null : rowWithPayload(rows.first);
+  }
+
+  /// Arbre clients approximatif depuis le cache PdV / conservateurs (hors ligne).
+  Future<List<Map<String, dynamic>>> listClientsArbreLocal() async {
+    final pdvs = await listPointsVente();
+    final frigos = await listRefrigerateurs();
+    final affs = await listAffectations();
+    final frigoById = {for (final f in frigos) f['id']?.toString() ?? '': f};
+    final frigosByPdv = <String, List<Map<String, dynamic>>>{};
+    for (final a in affs) {
+      final pv = a['point_vente_id']?.toString() ?? '';
+      final fid = a['refrigerateur_id']?.toString() ?? '';
+      if (pv.isEmpty || fid.isEmpty) continue;
+      final f = frigoById[fid];
+      if (f != null) frigosByPdv.putIfAbsent(pv, () => []).add(f);
+    }
+    final byClient = <String, Map<String, dynamic>>{};
+    for (final pv in pdvs) {
+      final clientId = pv['revendeur_detaille_id']?.toString() ??
+          pv['client_id']?.toString() ??
+          'local';
+      final client = byClient.putIfAbsent(clientId, () {
+        return {
+          'id': clientId,
+          'code': pv['revendeur_detaille_code'] ?? pv['code'] ?? clientId,
+          'raison_sociale':
+              pv['revendeur_detaille_nom'] ?? pv['nom'] ?? 'Client local',
+          'points_vente': <Map<String, dynamic>>[],
+          'nb_pdv': 0,
+          'nb_frigos': 0,
+          'volume_total_litres': 0,
+        };
+      });
+      final list = (client['points_vente'] as List).cast<Map<String, dynamic>>();
+      final attached = frigosByPdv[pv['id']?.toString() ?? ''] ?? const [];
+      final litres = attached.fold<int>(
+        0,
+        (sum, f) => sum + (f['volume_litres'] is num ? (f['volume_litres'] as num).toInt() : 0),
+      );
+      list.add({
+        ...pv,
+        'frigos': attached,
+        'nb_frigos': attached.length,
+        'volume_total_litres': litres,
+      });
+      client['nb_pdv'] = list.length;
+      client['nb_frigos'] =
+          (client['nb_frigos'] as int) + attached.length;
+      client['volume_total_litres'] =
+          (client['volume_total_litres'] as int) + litres;
+    }
+    return byClient.values.toList()
+      ..sort((a, b) => '${a['raison_sociale']}'.compareTo('${b['raison_sociale']}'));
   }
 
   Future<void> enqueueMutation({
@@ -566,6 +990,64 @@ class LocalStore {
       },
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
+  }
+
+  /// Annule les mutations en file qui concernent cet id (create/update).
+  Future<int> cancelPendingForEntity({
+    required String id,
+    String? alsoField,
+  }) async {
+    final d = await db;
+    final pending = await pendingMutations();
+    var n = 0;
+    for (final m in pending) {
+      final raw = m['payload_json'];
+      if (raw is! String) continue;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) continue;
+        final payload = Map<String, dynamic>.from(decoded);
+        final hit = payload['id']?.toString() == id ||
+            (alsoField != null && payload[alsoField]?.toString() == id);
+        if (!hit) continue;
+        await d.delete(
+          'pending_mutations',
+          where: 'cle = ?',
+          whereArgs: [m['cle']],
+        );
+        n++;
+      } catch (_) {}
+    }
+    return n;
+  }
+
+  Future<void> deleteLocalById(String table, String id) async {
+    final d = await db;
+    await d.delete(table, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Supprime un conservateur local + file associée (créations non poussées).
+  Future<void> deleteRefrigerateurLocal(String id) async {
+    await cancelPendingForEntity(id: id, alsoField: 'refrigerateur_id');
+    final d = await db;
+    await d.delete(
+      'affectations',
+      where: 'refrigerateur_id = ?',
+      whereArgs: [id],
+    );
+    await d.delete('refrigerateurs', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<bool> hasLocalSerie(String numeroSerie) async {
+    final needle = numeroSerie.trim().toUpperCase();
+    if (needle.isEmpty) return false;
+    for (final r in await listRefrigerateurs()) {
+      if ((r['numero_serie']?.toString() ?? '').trim().toUpperCase() ==
+          needle) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<List<Map<String, dynamic>>> pendingMutations() async {

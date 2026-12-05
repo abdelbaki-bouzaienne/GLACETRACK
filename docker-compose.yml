@@ -35,6 +35,7 @@ services:
       - ./db/init/61_affectation_livraison_confirm_execute.sql:/docker-entrypoint-initdb.d/61_affectation_livraison_confirm_execute.sql:ro
       - ./db/init/62_utilisateur_email.sql:/docker-entrypoint-initdb.d/62_utilisateur_email.sql:ro
       - ./db/init/63_utilisateur_telephone_prefs.sql:/docker-entrypoint-initdb.d/63_utilisateur_telephone_prefs.sql:ro
+      - ./db/init/64_frigo_rls_maj.sql:/docker-entrypoint-initdb.d/64_frigo_rls_maj.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d glacetrack"]
       interval: 5s

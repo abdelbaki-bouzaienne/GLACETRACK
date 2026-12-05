@@ -3,10 +3,12 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID, uuid4
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from ..db import acquire_with_context, pool_for_profil
 from ..deps import CurrentUser, get_current_user, require_gros_or_societe, require_societe
+from ..write_errors import http_from_postgres
 from ..schemas import (
     GeoPoint,
     InterventionCreate,
@@ -155,24 +157,29 @@ async def create_reclamation(
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        await conn.execute(
-            """
-            INSERT INTO reclamation
-              (id, reference, affectation_id, declaree_par, description, priorite, client_cree_le)
-            VALUES ($1,$2,$3,$4,$5,$6,$7)
-            ON CONFLICT (id) DO NOTHING
-            """,
-            rid,
-            body.reference,
-            body.affectation_id,
-            user.id,
-            body.description,
-            body.priorite,
-            body.client_cree_le,
-        )
+        try:
+            await conn.execute(
+                """
+                INSERT INTO reclamation
+                  (id, reference, affectation_id, declaree_par, description, priorite, client_cree_le)
+                VALUES ($1,$2,$3,$4,$5,$6,$7)
+                ON CONFLICT (id) DO NOTHING
+                """,
+                rid,
+                body.reference,
+                body.affectation_id,
+                user.id,
+                body.description,
+                body.priorite,
+                body.client_cree_le,
+            )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Création de la réclamation") from exc
         row = await conn.fetchrow(REC_SELECT + " WHERE r.id = $1", rid)
     if row is None:
-        raise HTTPException(400, "Réclamation non créée (périmètre ou conflit)")
+        raise HTTPException(
+            400, "Réclamation non créée (périmètre, affectation invalide ou conflit)"
+        )
     return _rec_out(row)
 
 
@@ -364,21 +371,29 @@ async def create_intervention(
     async with acquire_with_context(
         pool_for_profil(user.profil), user_id=user.id
     ) as conn:
-        row = await conn.fetchrow(
-            f"""
-            INSERT INTO intervention
-              (id, reclamation_id, affectation_id, technicien_id, type_intervention,
-               date_planifiee, client_cree_le)
-            VALUES ($1,$2,$3,$4,$5,$6,$7)
-            RETURNING {INT_COLS}
-            """,
-            iid,
-            body.reclamation_id,
-            body.affectation_id,
-            body.technicien_id,
-            body.type_intervention,
-            body.date_planifiee,
-            body.client_cree_le,
+        try:
+            row = await conn.fetchrow(
+                f"""
+                INSERT INTO intervention
+                  (id, reclamation_id, affectation_id, technicien_id, type_intervention,
+                   date_planifiee, client_cree_le)
+                VALUES ($1,$2,$3,$4,$5,$6,$7)
+                RETURNING {INT_COLS}
+                """,
+                iid,
+                body.reclamation_id,
+                body.affectation_id,
+                body.technicien_id,
+                body.type_intervention,
+                body.date_planifiee,
+                body.client_cree_le,
+            )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Planification d’intervention") from exc
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Planification refusée : hors de votre périmètre",
         )
     return InterventionOut(**dict(row))
 
