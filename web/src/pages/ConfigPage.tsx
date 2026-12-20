@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { PROFILS_OPTIONS } from "../auth";
+import { VersionStatus } from "../components/VersionStatus";
 import { useSession } from "../session";
 
 export function ConfigPage() {
@@ -26,6 +27,17 @@ export function ConfigPage() {
       </header>
 
       <div className="dash-grid">
+        <section className="panel-block">
+          <header className="block-head">
+            <h3>Version</h3>
+          </header>
+          <VersionStatus />
+          <p className="muted">
+            Le web, l’API et l’APK doivent afficher le même numéro. La checklist
+            de mise à jour est dans <code>docs/mise-a-jour.md</code>.
+          </p>
+        </section>
+
         <section className="panel-block">
           <header className="block-head">
             <h3>Matrice des rôles</h3>

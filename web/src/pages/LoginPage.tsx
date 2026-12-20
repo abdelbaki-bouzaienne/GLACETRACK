@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { login } from "../api";
 import { BrandLogo } from "../components/BrandLogo";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { VersionStatus } from "../components/VersionStatus";
 import {
   forgetIdentifiant,
   lastLogin,
@@ -115,6 +116,7 @@ export function LoginPage() {
           Démo : <code>admin</code> · <code>resp.rgtun01</code> · <code>client.rd01</code> ·{" "}
           <code>technicien</code> · <code>auditeur</code> (mdp dans README)
         </p>
+        <VersionStatus />
       </form>
     </div>
   );

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/client.dart';
+import '../app_version.dart';
 import '../db/local_store.dart';
 import '../login_memory.dart';
 import '../net/offline.dart';
@@ -29,6 +30,8 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _error;
   bool _loading = false;
   bool _memoriser = true;
+  String? _apiVersion;
+  bool _apiUnreachable = false;
 
   @override
   void initState() {
@@ -37,6 +40,21 @@ class _LoginScreenState extends State<LoginScreen> {
     _historique = listIdentifiants(widget.prefs);
     _idCtrl = TextEditingController(text: saved?.identifiant ?? 'technicien');
     _pwCtrl = TextEditingController(text: saved?.motDePasse ?? 'tech123');
+    _loadHealth();
+  }
+
+  Future<void> _loadHealth() async {
+    try {
+      final health = await widget.api.fetchHealth();
+      if (!mounted) return;
+      setState(() {
+        _apiVersion = health['version']?.toString();
+        _apiUnreachable = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _apiUnreachable = true);
+    }
   }
 
   @override
@@ -251,6 +269,20 @@ class _LoginScreenState extends State<LoginScreen> {
                 'Démo : technicien/tech123 · auditeur/audit123 · client.rd01/client123',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+              const SizedBox(height: 12),
+              Text(
+                _apiVersion == null
+                    ? 'Application $appVersion${_apiUnreachable ? ' · API injoignable' : ''}'
+                    : 'Application $appVersion · API $_apiVersion',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (_apiVersion != null && _apiVersion != appVersion) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Versions différentes : reconstruire l’API, le web et l’APK ensemble.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
             ],
           ),
         ),

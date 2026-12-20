@@ -8,7 +8,10 @@ from conftest import auth
 async def test_health(client: AsyncClient):
     r = await client.get("/health")
     assert r.status_code == 200
-    assert r.json()["status"] == "ok"
+    body = r.json()
+    assert body["status"] == "ok"
+    assert body["version"]
+    assert body["version"] != "0.0.0"
 
 
 @pytest.mark.asyncio

@@ -95,3 +95,8 @@ cd web && npm install && npm run dev
 
 Voir `mobile/README.md` (tech / auditeur / détaillant offline-first).  
 Lancement recommandé : `./scripts/dev-laptop.sh --device android` (émulateur ou téléphone).
+
+## Mise à jour (API + web + APK)
+
+Le web, l’API et l’APK doivent porter la même version (`VERSION` à la racine, visible à la connexion et sur `/health`).  
+Checklist : [`docs/mise-a-jour.md`](docs/mise-a-jour.md). Un rebuild APK seul ne suffit pas.

@@ -119,7 +119,7 @@ class _ShellScreenState extends State<ShellScreen> {
       case 'config':
         return ConfigScreen(api: widget.api, user: _user);
       case 'profil':
-        return ProfilScreen(prefs: widget.prefs);
+        return ProfilScreen(prefs: widget.prefs, api: widget.api);
       case 'qr':
         return QrLookupScreen(
           store: widget.store,

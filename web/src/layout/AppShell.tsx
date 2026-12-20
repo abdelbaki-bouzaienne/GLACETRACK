@@ -12,6 +12,7 @@ import {
 import { BrandLogo } from "../components/BrandLogo";
 import { NavIcon } from "../components/NavIcon";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { VersionStatus } from "../components/VersionStatus";
 import { useSession } from "../session";
 
 function NavLinks({
@@ -166,6 +167,7 @@ export function AppShell() {
               Déconnexion
             </button>
           </div>
+          <VersionStatus compact />
         </div>
       </aside>
       <main className="main-pane">

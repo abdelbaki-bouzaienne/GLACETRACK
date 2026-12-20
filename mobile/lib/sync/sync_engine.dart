@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../api/client.dart';
+import '../app_version.dart';
 import '../db/local_store.dart';
 import '../net/offline.dart';
 
@@ -228,7 +229,7 @@ class SyncEngine {
         'appareil_id': id,
         'mutations': mutations,
         'horloge_appareil': DateTime.now().toUtc().toIso8601String(),
-        'version_appli': '1.0.0',
+        'version_appli': appVersion,
       });
       for (final r in (result['resultats'] as List<dynamic>? ?? [])) {
         final statut = r['statut'];
