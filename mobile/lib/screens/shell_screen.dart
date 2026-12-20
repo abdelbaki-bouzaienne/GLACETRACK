@@ -10,6 +10,7 @@ import '../login_memory.dart';
 import '../models/session_user.dart';
 import '../navigation/role_nav.dart';
 import '../net/offline.dart';
+import '../parc/frigos_visibles.dart';
 import '../sync/sync_engine.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
@@ -721,7 +722,11 @@ class _ShellScreenState extends State<ShellScreen> {
       return ApiListScreen(
         key: ValueKey('frigos-$_dataEpoch'),
         icon: Icons.kitchen_outlined,
-        load: () => _frigosVisibles(widget.api, widget.store),
+        load: () => loadFrigosVisibles(
+          api: widget.api,
+          store: widget.store,
+          user: u,
+        ),
         addLabel: 'Conservateur',
         onAdd: () async {
           await Navigator.of(context).push<bool>(
@@ -757,10 +762,10 @@ class _ShellScreenState extends State<ShellScreen> {
     }
     return FutureBuilder<List<Map<String, dynamic>>>(
       key: ValueKey('frigos-ro-$_dataEpoch'),
-      future: remoteOrLocal(
-        remote: widget.api.listRefrigerateurs,
-        local: widget.store.listRefrigerateurs,
-        persist: widget.store.cacheRefrigerateurs,
+      future: loadFrigosVisibles(
+        api: widget.api,
+        store: widget.store,
+        user: u,
       ),
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
@@ -1272,80 +1277,6 @@ class _ShellScreenState extends State<ShellScreen> {
             ),
     );
   }
-}
-
-/// Même ensemble que l'arbre : la liste API, complétée par les frigos
-/// déjà visibles sous chaque point de vente. Hors ligne : cache SQLite.
-Future<List<Map<String, dynamic>>> _frigosVisibles(
-  ApiClient api,
-  LocalStore store,
-) async {
-  Object? apiError;
-  var apiRows = <Map<String, dynamic>>[];
-  try {
-    apiRows = await remoteOrLocal(
-      remote: api.listRefrigerateurs,
-      local: store.listRefrigerateurs,
-      persist: store.cacheRefrigerateurs,
-    );
-  } catch (e) {
-    apiError = e;
-  }
-  final fromTree = <Map<String, dynamic>>[];
-  try {
-    final clients = await remoteOrLocal(
-      remote: api.listClientsArbre,
-      local: store.listClientsArbreLocal,
-    );
-    for (final client in clients) {
-      final pdvs = client['points_vente'];
-      if (pdvs is! List) continue;
-      for (final pdv in pdvs) {
-        if (pdv is! Map) continue;
-        final frigos = pdv['frigos'];
-        if (frigos is! List) continue;
-        for (final raw in frigos) {
-          if (raw is Map) fromTree.add(Map<String, dynamic>.from(raw));
-        }
-      }
-    }
-  } catch (_) {}
-
-  final byId = <String, Map<String, dynamic>>{};
-  for (final row in fromTree) {
-    final id = row['id']?.toString() ?? '';
-    if (id.isEmpty) continue;
-    byId[id] = row;
-  }
-  for (final row in apiRows) {
-    final id = row['id']?.toString() ?? '';
-    if (id.isEmpty) continue;
-    final merged = Map<String, dynamic>.from(byId[id] ?? {});
-    row.forEach((key, value) {
-      final empty = value == null || (value is String && value.trim().isEmpty);
-      if (!empty || !merged.containsKey(key)) merged[key] = value;
-    });
-    byId[id] = merged;
-  }
-  if (byId.isEmpty) {
-    final local = await store.listRefrigerateurs();
-    for (final row in local) {
-      final id = row['id']?.toString() ?? '';
-      if (id.isEmpty) continue;
-      byId[id] = row;
-    }
-  }
-  if (byId.isEmpty && apiError != null) {
-    if (isOfflineError(apiError)) throw OfflineException(apiError);
-    throw apiError;
-  }
-  final out = byId.values.toList()
-    ..sort(
-      (a, b) => (a['numero_serie'] ?? '')
-          .toString()
-          .compareTo((b['numero_serie'] ?? '').toString()),
-    );
-  return out;
 }
 
 String _frigoTitle(Map<String, dynamic> r) {

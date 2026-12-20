@@ -79,14 +79,21 @@ class ApiClient {
       }
       final data = jsonDecode(r.body) as Map<String, dynamic>;
       final next = data['utilisateur'];
-      final nextId = next is Map ? next['id']?.toString() : null;
-      final previousId = _storedUserId();
-      if (previousId != null && nextId != null && previousId != nextId) {
+      final nextScope = next is Map ? _cacheScopeOf(next) : null;
+      // La déconnexion retire `utilisateur` : on compare au dernier périmètre
+      // mémorisé, sinon le cache SQLite d'un autre compte resterait affiché.
+      final previousScope = prefs.getString('cache_scope') ?? _storedCacheScope();
+      if (previousScope != null &&
+          nextScope != null &&
+          previousScope != nextScope) {
         await prefs.remove('appareil_id');
         await prefs.remove('appareil_code');
         await prefs.remove('sync_cursor');
         await prefs.remove('pull_generation');
         await prefs.setBool('clear_local_cache', true);
+      }
+      if (nextScope != null) {
+        await prefs.setString('cache_scope', nextScope);
       }
       await prefs.setString('access_token', data['access_token'] as String);
       await prefs.setString('utilisateur', jsonEncode(data['utilisateur']));
@@ -94,14 +101,22 @@ class ApiClient {
     });
   }
 
-  String? _storedUserId() {
+  String? _storedCacheScope() {
     final raw = prefs.getString('utilisateur');
     if (raw == null || raw.isEmpty) return null;
     try {
       final data = jsonDecode(raw);
-      if (data is Map) return data['id']?.toString();
+      if (data is Map) return _cacheScopeOf(data);
     } catch (_) {}
     return null;
+  }
+
+  static String _cacheScopeOf(Map<dynamic, dynamic> user) {
+    return [
+      user['id']?.toString() ?? '',
+      user['revendeur_gros_id']?.toString() ?? '',
+      user['revendeur_detaille_id']?.toString() ?? '',
+    ].join('|');
   }
 
   Future<Map<String, dynamic>> registerAppareil({

@@ -173,6 +173,23 @@ class SyncEngine {
         label: 'Conservateurs…');
     await apply('affectation_equipement', store.upsertAffectation,
         label: 'Affectations…');
+    // Pull complet : le serveur est la photo du périmètre, y compris 0 ligne.
+    // Un upsert seul laissait le cache d'un autre compte / ancien gros.
+    if (full) {
+      await store.cachePointsVente([
+        for (final row in (tables['point_vente'] as List<dynamic>? ?? []))
+          Map<String, dynamic>.from(row as Map),
+      ]);
+      await store.cacheRefrigerateurs([
+        for (final row in (tables['refrigerateur'] as List<dynamic>? ?? []))
+          Map<String, dynamic>.from(row as Map),
+      ]);
+      await store.cacheAffectations([
+        for (final row
+            in (tables['affectation_equipement'] as List<dynamic>? ?? []))
+          Map<String, dynamic>.from(row as Map),
+      ]);
+    }
     await apply('reclamation', store.upsertReclamation,
         label: 'Réclamations…');
     await apply('intervention', store.upsertIntervention,
@@ -262,9 +279,7 @@ class SyncEngine {
   /// Enrichit le cache frigos avec marque/modèle (liste API jointe).
   Future<int> cacheFrigosEnrichis() async {
     final rows = await api.listRefrigerateurs();
-    for (final row in rows) {
-      await store.upsertRefrigerateur(row);
-    }
+    await store.cacheRefrigerateurs(rows);
     return rows.length;
   }
 
