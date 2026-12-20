@@ -546,26 +546,92 @@ class LocalStore {
   }
 
   Future<void> cachePointsVente(List<Map<String, dynamic>> rows) async {
+    final keep = <String>{};
     for (final row in rows) {
       final id = row['id']?.toString() ?? row['point_vente_id']?.toString();
       if (id == null || id.isEmpty) continue;
+      keep.add(id);
       await upsertPointVente({...row, 'id': id});
     }
+    await _dropRowsAbsentFromSnapshot(
+      'points_vente',
+      keep,
+      pendingTypes: const {'point_vente.create'},
+    );
   }
 
   Future<void> cacheRefrigerateurs(List<Map<String, dynamic>> rows) async {
+    final keep = <String>{};
     for (final row in rows) {
       final id = row['id']?.toString();
       if (id == null || id.isEmpty) continue;
+      keep.add(id);
       await upsertRefrigerateur(row);
     }
+    await _dropRowsAbsentFromSnapshot(
+      'refrigerateurs',
+      keep,
+      pendingTypes: const {'refrigerateur.create'},
+    );
   }
 
   Future<void> cacheAffectations(List<Map<String, dynamic>> rows) async {
+    final keep = <String>{};
     for (final row in rows) {
       final id = row['id']?.toString();
       if (id == null || id.isEmpty) continue;
+      keep.add(id);
       await upsertAffectation(row);
+    }
+    await _dropRowsAbsentFromSnapshot(
+      'affectations',
+      keep,
+      pendingTypes: const {'affectation_equipement.create'},
+    );
+  }
+
+  /// Conservateurs créés hors ligne, pas encore acceptés par le serveur.
+  Future<List<Map<String, dynamic>>> pendingCreatedRefrigerateurs() async {
+    final ids = await _pendingPayloadIds(const {'refrigerateur.create'});
+    if (ids.isEmpty) return const [];
+    final rows = await listRefrigerateurs();
+    return [
+      for (final row in rows)
+        if (ids.contains(row['id']?.toString() ?? '')) row,
+    ];
+  }
+
+  Future<Set<String>> _pendingPayloadIds(Set<String> types) async {
+    final ids = <String>{};
+    for (final m in await pendingMutations()) {
+      final type = m['type']?.toString() ?? '';
+      if (!types.contains(type)) continue;
+      final raw = m['payload_json'];
+      if (raw is! String) continue;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) continue;
+        final id = decoded['id']?.toString() ?? '';
+        if (id.isNotEmpty) ids.add(id);
+      } catch (_) {}
+    }
+    return ids;
+  }
+
+  /// Une liste API complète remplace le cache : les lignes d'un autre
+  /// périmètre (compte précédent, gros réaffecté) ne doivent pas rester.
+  Future<void> _dropRowsAbsentFromSnapshot(
+    String table,
+    Set<String> keep, {
+    required Set<String> pendingTypes,
+  }) async {
+    keep.addAll(await _pendingPayloadIds(pendingTypes));
+    final d = await db;
+    final existing = await d.query(table, columns: ['id']);
+    for (final row in existing) {
+      final id = row['id']?.toString() ?? '';
+      if (id.isEmpty || keep.contains(id)) continue;
+      await d.delete(table, where: 'id = ?', whereArgs: [id]);
     }
   }
 

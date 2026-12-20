@@ -48,6 +48,7 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
     final frigos = await remoteOrLocal(
       remote: widget.api.listRefrigerateurs,
       local: store.listRefrigerateurs,
+      persist: store.cacheRefrigerateurs,
     );
     return _AffData(aff, pdvs, frigos);
   }

@@ -4,6 +4,7 @@ import '../api/client.dart';
 import '../db/local_store.dart';
 import '../models/session_user.dart';
 import '../net/offline.dart';
+import '../parc/frigos_visibles.dart';
 import '../pilotage/indicateurs.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -177,10 +178,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     List<Map<String, dynamic>>? frigos;
     if (societe || gros || u.estDetaille) {
       try {
-        frigos = await remoteOrLocal(
-          remote: widget.api.listRefrigerateurs,
-          local: store.listRefrigerateurs,
-          persist: store.cacheRefrigerateurs,
+        frigos = await loadFrigosVisibles(
+          api: widget.api,
+          store: store,
+          user: u,
         );
       } catch (e) {
         errors.add(e);
