@@ -16,11 +16,11 @@ INSERT INTO zone (id, code, nom, description, actif) VALUES
   ('44444444-4444-4444-4444-444444444002', 'Z-CAP-BON',
    'Cap Bon', 'Nabeul, Zaghouan', TRUE),
   ('44444444-4444-4444-4444-444444444003', 'Z-NORD-OUEST',
-   'Nord-Ouest', 'Béja, Jendouba, Le Kef, Siliana', TRUE),
+   'Nord-Ouest', 'Béja, Jendouba, Le Kef, Siliana, Kasserine', TRUE),
   ('44444444-4444-4444-4444-444444444004', 'Z-CENTRE-EST',
    'Centre-Est', 'Sousse, Monastir, Mahdia, Sfax', TRUE),
   ('44444444-4444-4444-4444-444444444005', 'Z-CENTRE-OUEST',
-   'Centre-Ouest', 'Kairouan, Kasserine, Sidi Bouzid', TRUE),
+   'Centre-Ouest', 'Kairouan, Sidi Bouzid', TRUE),
   ('44444444-4444-4444-4444-444444444006', 'Z-SUD-EST',
    'Sud-Est', 'Gabès, Médenine, Tataouine', TRUE),
   ('44444444-4444-4444-4444-444444444007', 'Z-SUD-OUEST',
@@ -85,14 +85,15 @@ INSERT INTO _gov_zone (gouvernorat_code, zone_code) VALUES
   ('14', 'Z-NORD-EST'), ('17', 'Z-NORD-EST'),
   -- 2 Cap Bon
   ('15', 'Z-CAP-BON'), ('16', 'Z-CAP-BON'),
-  -- 3 Nord-Ouest
+  -- 3 Nord-Ouest (inclut Kasserine — périmètre SECGG / RG-NC-01)
   ('21', 'Z-NORD-OUEST'), ('22', 'Z-NORD-OUEST'),
   ('23', 'Z-NORD-OUEST'), ('24', 'Z-NORD-OUEST'),
+  ('42', 'Z-NORD-OUEST'),
   -- 4 Centre-Est
   ('31', 'Z-CENTRE-EST'), ('32', 'Z-CENTRE-EST'),
   ('33', 'Z-CENTRE-EST'), ('34', 'Z-CENTRE-EST'),
   -- 5 Centre-Ouest
-  ('41', 'Z-CENTRE-OUEST'), ('42', 'Z-CENTRE-OUEST'), ('43', 'Z-CENTRE-OUEST'),
+  ('41', 'Z-CENTRE-OUEST'), ('43', 'Z-CENTRE-OUEST'),
   -- 6 Sud-Est
   ('51', 'Z-SUD-EST'), ('52', 'Z-SUD-EST'), ('53', 'Z-SUD-EST'),
   -- 7 Sud-Ouest

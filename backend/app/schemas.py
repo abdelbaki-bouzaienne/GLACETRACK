@@ -70,12 +70,17 @@ class ZoneOut(OrmModel):
     nom: str
     description: str | None = None
     actif: bool = True
+    revendeur_gros_id: UUID | None = None
+    revendeur_gros_code: str | None = None
+    revendeur_gros_nom: str | None = None
 
 
 class ZoneCreate(BaseModel):
     code: str
     nom: str
     description: str | None = None
+    revendeur_gros_id: UUID | None = None
+    motif: str | None = None
 
 
 class ZoneUpdate(BaseModel):
@@ -84,6 +89,11 @@ class ZoneUpdate(BaseModel):
     actif: bool | None = None
     # Réaffecte ces villes vers la zone (via affectation_ville_zone)
     ville_ids: list[UUID] | None = None
+    # Réaffecte toutes les villes de ces gouvernorats vers la zone
+    gouvernorat_ids: list[UUID] | None = None
+    # Change le revendeur gros courant de la zone
+    revendeur_gros_id: UUID | None = None
+    motif: str | None = None
 
 
 class VilleOut(OrmModel):
