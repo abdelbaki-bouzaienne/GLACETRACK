@@ -54,12 +54,21 @@ Future<T> guardNetwork<T>(
 ///
 /// Les lectures formulaire ne doivent jamais planter hors ligne (ex. Stack Overflow
 /// / timeout API) : on préfère des données locales partielles à une liste vide.
+/// [persist] mémorise la réponse API pour que dashboard et listes restent alignés.
 Future<List<Map<String, dynamic>>> remoteOrLocal({
   required Future<List<Map<String, dynamic>>> Function() remote,
   required Future<List<Map<String, dynamic>>> Function() local,
+  Future<void> Function(List<Map<String, dynamic>> rows)? persist,
+  Duration timeout = const Duration(seconds: 12),
 }) async {
   try {
-    return await remote().timeout(const Duration(seconds: 6));
+    final rows = await remote().timeout(timeout);
+    if (persist != null) {
+      try {
+        await persist(rows);
+      } catch (_) {}
+    }
+    return rows;
   } catch (_) {
     return local();
   }

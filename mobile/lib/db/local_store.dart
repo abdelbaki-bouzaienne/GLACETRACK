@@ -439,7 +439,11 @@ class LocalStore {
         },
       );
 
+  bool _blank(dynamic value) =>
+      value == null || (value is String && value.trim().isEmpty);
+
   /// Fusionne les colonnes indexées et le JSON métier pour l'UI hors ligne.
+  /// Une colonne vide ne doit pas écraser un nom / code encore présent dans le JSON.
   Map<String, dynamic> rowWithPayload(Map<String, dynamic> row) {
     final out = <String, dynamic>{};
     final raw = row['payload_json'];
@@ -451,6 +455,7 @@ class LocalStore {
     }
     row.forEach((key, value) {
       if (key == 'payload_json') return;
+      if (_blank(value) && !_blank(out[key])) return;
       if (value != null) out[key] = value;
     });
     return out;
@@ -461,14 +466,109 @@ class LocalStore {
 
   Future<List<Map<String, dynamic>>> listPointsVente() async {
     final d = await db;
-    return rowsWithPayload(await d.query('points_vente', orderBy: 'code'));
+    final rows = rowsWithPayload(await d.query('points_vente', orderBy: 'code'));
+    return enrichPointsVente(rows);
+  }
+
+  /// Compte les conservateurs affectés quand l'API n'a pas fourni `nb_frigos`.
+  Future<List<Map<String, dynamic>>> enrichPointsVente(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final d = await db;
+    final affs = await d.query('affectations');
+    final frigos = await d.query('refrigerateurs');
+    final etatById = <String, String>{
+      for (final f in frigos)
+        if (f['id'] != null) f['id'] as String: (f['etat'] as String?) ?? '',
+    };
+    final byPv = <String, List<String>>{};
+    final seen = <String>{};
+    for (final a in affs) {
+      final pv = a['point_vente_id']?.toString() ?? '';
+      final fid = a['refrigerateur_id']?.toString() ?? '';
+      if (pv.isEmpty || fid.isEmpty) continue;
+      seen.add('$pv|$fid');
+      byPv.putIfAbsent(pv, () => []).add(etatById[fid] ?? '');
+    }
+    for (final f in rowsWithPayload(frigos)) {
+      final pv = f['point_vente_id']?.toString() ?? '';
+      final fid = f['id']?.toString() ?? '';
+      if (pv.isEmpty || fid.isEmpty) continue;
+      if (!seen.add('$pv|$fid')) continue;
+      byPv.putIfAbsent(pv, () => []).add(f['etat']?.toString() ?? '');
+    }
+    return [
+      for (final row in rows)
+        () {
+          final id = row['id']?.toString() ??
+              row['point_vente_id']?.toString() ??
+              '';
+          final etats = byPv[id] ?? const <String>[];
+          final nApi = row['nb_frigos'] ?? row['nb_total'];
+          final n = etats.isNotEmpty
+              ? etats.length
+              : (nApi is num ? nApi.toInt() : int.tryParse('$nApi') ?? 0);
+          return {
+            ...row,
+            'id': id.isEmpty ? row['id'] : id,
+            'nb_frigos': n,
+            'nb_total': n,
+            'nb_panne': etats
+                .where((e) => e == 'EN_PANNE' || e == 'HORS_SERVICE')
+                .length,
+            'nb_maintenance':
+                etats.where((e) => e == 'EN_MAINTENANCE').length,
+            'nb_fonctionnel':
+                etats.where((e) => e == 'FONCTIONNEL').length,
+          };
+        }(),
+    ];
+  }
+
+  Future<void> cachePointsVente(List<Map<String, dynamic>> rows) async {
+    for (final row in rows) {
+      final id = row['id']?.toString() ?? row['point_vente_id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      await upsertPointVente({...row, 'id': id});
+    }
+  }
+
+  Future<void> cacheRefrigerateurs(List<Map<String, dynamic>> rows) async {
+    for (final row in rows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      await upsertRefrigerateur(row);
+    }
+  }
+
+  /// Vide le cache métier au changement de compte (évite d'afficher un autre périmètre).
+  Future<void> clearBusinessCache() async {
+    final d = await db;
+    for (final table in [
+      'points_vente',
+      'refrigerateurs',
+      'affectations',
+      'reclamations',
+      'interventions',
+      'audits',
+      'resultats_audit',
+      'contrats',
+      'pieces_jointes',
+      'villes',
+      'pending_mutations',
+      'pending_photos',
+    ]) {
+      try {
+        await d.delete(table);
+      } catch (_) {}
+    }
   }
 
   /// Mémorise lat/lon renvoyés par `/api/carte/points-vente` pour l'usage hors ligne.
   Future<void> cacheCartePoints(List<Map<String, dynamic>> points) async {
     final d = await db;
     for (final p in points) {
-      final id = p['point_vente_id']?.toString();
+      final id = (p['point_vente_id'] ?? p['id'])?.toString();
       if (id == null || id.isEmpty) continue;
       final existing = await d.query('points_vente', where: 'id = ?', whereArgs: [id]);
       final payload = <String, dynamic>{};
@@ -480,8 +580,12 @@ class LocalStore {
         }
       }
       payload['id'] = id;
-      payload['code'] = p['code'] ?? payload['code'] ?? '';
-      payload['nom'] = p['nom'] ?? payload['nom'] ?? '';
+      final code = (p['code'] ?? p['point_vente_code'])?.toString().trim() ?? '';
+      final nom = (p['nom'] ?? p['point_vente_nom'])?.toString().trim() ?? '';
+      if (code.isNotEmpty) payload['code'] = code;
+      if (nom.isNotEmpty) payload['nom'] = nom;
+      payload['code'] = payload['code'] ?? '';
+      payload['nom'] = payload['nom'] ?? '';
       if (p['adresse'] != null) payload['adresse'] = p['adresse'];
       if (p['type_point_vente'] != null) {
         payload['type_point_vente'] = p['type_point_vente'];

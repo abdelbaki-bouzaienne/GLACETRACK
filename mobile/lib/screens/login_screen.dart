@@ -140,6 +140,12 @@ class _LoginScreenState extends State<LoginScreen> {
         await rememberLogin(widget.prefs, id, pw);
         _historique = listIdentifiants(widget.prefs);
       }
+      if (widget.prefs.getBool('clear_local_cache') == true) {
+        try {
+          await LocalStore().clearBusinessCache();
+        } catch (_) {}
+        await widget.prefs.remove('clear_local_cache');
+      }
       if (!mounted) return;
       _ouvrirShell();
     } catch (e) {

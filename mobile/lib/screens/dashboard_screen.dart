@@ -77,8 +77,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final results = await Future.wait([
       parc
           ? _safe(remoteOrLocal(
-              remote: widget.api.cartePointsVente,
-              local: store.listCartePoints,
+              remote: widget.api.listPointsVente,
+              local: store.listPointsVente,
+              persist: store.cachePointsVente,
             ))
           : Future.value(<Map<String, dynamic>>[]),
       gros || societe
@@ -125,6 +126,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ? _safe(remoteOrLocal(
               remote: widget.api.listPointsVente,
               local: store.listPointsVente,
+              persist: store.cachePointsVente,
             ))
           : Future.value(<Map<String, dynamic>>[]),
     ]);
@@ -134,22 +136,75 @@ class _DashboardScreenState extends State<DashboardScreen> {
         frigos = await remoteOrLocal(
           remote: widget.api.listRefrigerateurs,
           local: store.listRefrigerateurs,
+          persist: store.cacheRefrigerateurs,
         );
       } catch (_) {
         frigos = null;
       }
     }
+    final pdvs = _attachFrigoStats(results[0], frigos);
     return _DashData(
-      pdvs: results[0],
+      pdvs: pdvs,
       clients: results[1],
       contrats: results[2],
       reclamations: results[3],
       interventions: results[4],
       audits: results[5],
       gros: results[6],
-      points: results[7],
+      points: societe ? results[7] : pdvs,
       frigos: frigos,
     );
+  }
+
+  /// Recalcule les compteurs PdV à partir des conservateurs (API liste),
+  /// car `/api/carte/points-vente` ignore les PdV sans GPS ou sans frigo.
+  List<Map<String, dynamic>> _attachFrigoStats(
+    List<Map<String, dynamic>> pdvs,
+    List<Map<String, dynamic>>? frigos,
+  ) {
+    if (frigos == null) return pdvs;
+    final byPv = <String, List<Map<String, dynamic>>>{};
+    for (final f in frigos) {
+      final pv = f['point_vente_id']?.toString() ?? '';
+      if (pv.isEmpty) continue;
+      byPv.putIfAbsent(pv, () => []).add(f);
+    }
+    return [
+      for (final p in pdvs)
+        () {
+          final id = p['id']?.toString() ?? p['point_vente_id']?.toString() ?? '';
+          final list = byPv[id] ?? const <Map<String, dynamic>>[];
+          final nApi = asInt(p['nb_frigos'] ?? p['nb_total']);
+          if (list.isEmpty) {
+            return {
+              ...p,
+              'id': id.isEmpty ? p['id'] : id,
+              'nb_frigos': nApi,
+              'nb_total': nApi,
+            };
+          }
+          final n = list.length;
+          return {
+            ...p,
+            'id': id.isEmpty ? p['id'] : id,
+            'nb_frigos': n,
+            'nb_total': n,
+            'nb_fonctionnel': list
+                .where((f) => f['etat']?.toString() == 'FONCTIONNEL')
+                .length,
+            'nb_maintenance': list
+                .where((f) => f['etat']?.toString() == 'EN_MAINTENANCE')
+                .length,
+            'nb_panne': list
+                .where((f) {
+                  final e = f['etat']?.toString();
+                  return e == 'EN_PANNE' || e == 'HORS_SERVICE';
+                })
+                .length,
+            'refrigerateurs': list,
+          };
+        }(),
+    ];
   }
 
   void _reload() => setState(() => _future = _load());
@@ -226,8 +281,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
             : ((fonctionnelN / affectesN) * 100).round();
         final clientsSansPdv =
             data.clients.where((c) => asInt(c['nb_pdv']) == 0).length;
-        final pdvSansFrigo =
-            data.pdvs.where((p) => asInt(p['nb_total']) == 0).length;
+        final pdvSansFrigo = data.pdvs
+            .where((p) => asInt(p['nb_frigos'] ?? p['nb_total']) == 0)
+            .length;
         final pdvSansContrat = data.points.where((p) {
           final n = p['contrat_numero']?.toString().trim() ?? '';
           return n.isEmpty;
@@ -319,7 +375,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         label: 'Clients actifs',
                         value: '${board.actifs} / ${board.totalClients}',
                       ),
-                      _Chip(label: 'Points de vente', value: '${kpis.pdv}'),
+                      _Chip(label: 'Points de vente', value: '${data.pdvs.length}'),
                       _Chip(label: 'Clients sans PdV', value: '$clientsSansPdv'),
                       _Chip(
                         label: 'PdV sans conservateur',
@@ -351,7 +407,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      _Chip(label: 'Points de vente', value: '${kpis.pdv}'),
+                      _Chip(label: 'Points de vente', value: '${data.pdvs.length}'),
                       _Chip(
                         label: 'Réclamations ouvertes',
                         value: '${ouvertes.length}',
