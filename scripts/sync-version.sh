@@ -33,5 +33,7 @@ pubspec.write_text("".join(lines), encoding="utf-8")
     f"const String appVersion = '{version}';\n",
     encoding="utf-8",
 )
+for dest in (root / "backend" / "VERSION", root / "web" / "VERSION"):
+    dest.write_text(f"{version}\n", encoding="utf-8")
 print(f"Version {version} (build {build})")
 PY

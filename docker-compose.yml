@@ -45,9 +45,7 @@ services:
       start_period: 120s
 
   api:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    build: ./backend
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/glacetrack
       DB_SOCIETE_URL: postgresql://app_societe:societe_dev@db:5432/glacetrack
@@ -64,8 +62,7 @@ services:
 
   web:
     build:
-      context: .
-      dockerfile: web/Dockerfile
+      context: ./web
       args:
         # Same-origin : le navigateur appelle /api, nginx proxy vers l'API
         VITE_API_URL: ""
