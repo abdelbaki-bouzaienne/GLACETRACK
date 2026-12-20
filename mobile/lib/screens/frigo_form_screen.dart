@@ -30,6 +30,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
   late final TextEditingController _serie;
   late final TextEditingController _date;
   late final TextEditingController _dateAffectation;
+  late final TextEditingController _volume;
   String _etat = 'FONCTIONNEL';
   String? _modeleId;
   String? _modeleLabel;
@@ -51,6 +52,38 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
 
   String get _today => DateTime.now().toIso8601String().substring(0, 10);
 
+  List<Map<String, dynamic>> get _modelesCatalogue {
+    return [
+      for (final m in _modeles)
+        if (_inCatalogue(m) || m['id']?.toString() == _modeleId) m,
+    ];
+  }
+
+  String? get _capaciteHint {
+    Map<String, dynamic>? famille;
+    for (final m in _modeles) {
+      if (m['id']?.toString() == _modeleId) famille = m;
+    }
+    if (famille == null) return null;
+    final min = _asInt(famille['volume_min_litres'] ?? famille['volume_litres']);
+    final max = _asInt(famille['volume_max_litres'] ?? famille['volume_litres']);
+    if (min == null || max == null) return null;
+    return 'Entre $min et $max L';
+  }
+
+  static bool _inCatalogue(Map<String, dynamic> row) {
+    final c = row['catalogue'];
+    if (c == null) return true;
+    if (c is bool) return c;
+    final s = c.toString().trim().toLowerCase();
+    return s != 'false' && s != '0' && s != 'f';
+  }
+
+  static int? _asInt(dynamic value) {
+    if (value is num) return value.round();
+    return int.tryParse('${value ?? ''}');
+  }
+
   @override
   void initState() {
     super.initState();
@@ -60,6 +93,8 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
     _date = TextEditingController(
         text: date.length >= 10 ? date.substring(0, 10) : '');
     _dateAffectation = TextEditingController(text: _today);
+    final volume = e?['volume_litres']?.toString() ?? '';
+    _volume = TextEditingController(text: volume == 'null' ? '' : volume);
     _etat = e?['etat']?.toString() ?? 'FONCTIONNEL';
     _modeleId = e?['modele_id']?.toString();
     _grosId = e?['revendeur_gros_id']?.toString();
@@ -114,6 +149,8 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
         _grosId = full['revendeur_gros_id']?.toString() ?? _grosId;
         final date = full['date_acquisition']?.toString() ?? '';
         if (date.length >= 10) _date.text = date.substring(0, 10);
+        final volume = full['volume_litres']?.toString() ?? '';
+        if (volume.isNotEmpty && volume != 'null') _volume.text = volume;
         final serie = full['numero_serie']?.toString() ?? '';
         if (serie.isNotEmpty) _serie.text = serie;
       } catch (e) {
@@ -192,10 +229,17 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
         : (libelle.toLowerCase() == 'modèle' || libelle.toLowerCase() == 'modele'
             ? ''
             : libelle);
-    final vol = m['volume_litres'];
-    final volLabel = vol == null || '$vol' == 'null' || '$vol'.isEmpty
-        ? null
-        : '$vol';
+    final min = m['volume_min_litres'] ?? m['volume_litres'];
+    final max = m['volume_max_litres'] ?? m['volume_litres'];
+    final volLabel = min != null &&
+            max != null &&
+            '$min' != 'null' &&
+            '$max' != 'null' &&
+            '$min' != '$max'
+        ? '$min–$max'
+        : (m['volume_litres'] == null || '${m['volume_litres']}' == 'null'
+            ? null
+            : '${m['volume_litres']}');
     if (name.isEmpty) {
       final id = m['id']?.toString() ?? '';
       final short =
@@ -238,13 +282,29 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
     _serie.dispose();
     _date.dispose();
     _dateAffectation.dispose();
+    _volume.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     if (_busy) return; // anti double-tap (setState async)
     if (_modeleId == null) {
-      setState(() => _error = 'Choisissez un modèle');
+      setState(() => _error = 'Choisissez une famille');
+      return;
+    }
+    final volume = int.tryParse(_volume.text.trim());
+    Map<String, dynamic>? famille;
+    for (final m in _modeles) {
+      if (m['id']?.toString() == _modeleId) famille = m;
+    }
+    final vmin = _asInt(famille?['volume_min_litres'] ?? famille?['volume_litres']);
+    final vmax = _asInt(famille?['volume_max_litres'] ?? famille?['volume_litres']);
+    if (volume == null) {
+      setState(() => _error = 'Indiquez la capacité en litres');
+      return;
+    }
+    if (vmin != null && vmax != null && (volume < vmin || volume > vmax)) {
+      setState(() => _error = 'La capacité doit être entre $vmin et $vmax L');
       return;
     }
     if (!_editing && _serie.text.trim().isEmpty) {
@@ -278,6 +338,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
             {
               'etat': _etat,
               'modele_id': _modeleId,
+              'volume_litres': volume,
               if (date != null) 'date_acquisition': date,
               'version': versionOf(_loaded ?? widget.existing!),
             },
@@ -288,6 +349,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
               version: versionOf(_loaded ?? widget.existing!),
               etat: _etat,
               modeleId: _modeleId,
+              volumeLitres: volume,
               dateAcquisition: date,
             );
             return {};
@@ -305,6 +367,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
           online: () => widget.api.createRefrigerateur({
             'numero_serie': serie,
             'modele_id': _modeleId,
+            'volume_litres': volume,
             'etat': _etat,
             if (date != null) 'date_acquisition': date,
             if (!widget.user.estResponsableGros) 'revendeur_gros_id': _grosId,
@@ -313,6 +376,7 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
             final id = await widget.sync.queueFrigoCreate(
               numeroSerie: serie,
               modeleId: _modeleId!,
+              volumeLitres: volume,
               etat: _etat,
               dateAcquisition: date,
               revendeurGrosId: widget.user.estResponsableGros
@@ -424,15 +488,29 @@ class _FrigoFormScreenState extends State<FrigoFormScreen> {
             const SizedBox(height: 12),
           ],
           SearchablePickField(
-            label: 'Modèle',
+            label: 'Famille',
             valueId: _modeleId,
             valueLabel: _modeleLabel,
-            rows: _modeles,
+            rows: _modelesCatalogue,
             itemLabel: _modeleItemLabel,
             onSelected: (row) => setState(() {
               _modeleId = row['id'].toString();
               _modeleLabel = _modeleItemLabel(row);
+              if (_volume.text.trim().isEmpty) {
+                final min = row['volume_min_litres'] ?? row['volume_litres'];
+                if (min != null) _volume.text = '$min';
+              }
             }),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _volume,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Capacité (L)',
+              helperText: _capaciteHint,
+              border: const OutlineInputBorder(),
+            ),
           ),
           const SizedBox(height: 12),
           TextField(

@@ -5,6 +5,7 @@ import {
   Gouvernorat,
   HistoriqueReparation,
   ModeleRefrigerateur,
+  modeleFamilleLabel,
   PointVente,
   Refrigerateur,
   RevendeurGros,
@@ -72,6 +73,7 @@ export function FrigosPage() {
   const [form, setForm] = useState({
     numero_serie: "",
     modele_id: "",
+    volume_litres: "",
     date_acquisition: "",
     etat: "FONCTIONNEL",
     revendeur_gros_id: "",
@@ -218,6 +220,7 @@ export function FrigosPage() {
     setForm({
       numero_serie: "",
       modele_id: "",
+      volume_litres: "",
       date_acquisition: "",
       etat: "FONCTIONNEL",
       revendeur_gros_id: "",
@@ -232,6 +235,7 @@ export function FrigosPage() {
     setForm({
       numero_serie: r.numero_serie,
       modele_id: r.modele_id,
+      volume_litres: r.volume_litres != null ? String(r.volume_litres) : "",
       date_acquisition: r.date_acquisition ?? "",
       etat: r.etat,
       revendeur_gros_id: r.revendeur_gros_id ?? "",
@@ -247,9 +251,16 @@ export function FrigosPage() {
     setError(null);
     try {
       if (editing) {
+        const volume = Number(form.volume_litres);
+        if (!form.modele_id || !Number.isFinite(volume)) {
+          setError("Choisissez la famille et indiquez la capacité en litres");
+          setBusy(false);
+          return;
+        }
         await patchRefrigerateur(token, editing.id, {
           etat: form.etat,
           modele_id: form.modele_id,
+          volume_litres: volume,
           date_acquisition: form.date_acquisition || null,
           version: editing.version,
         });
@@ -264,9 +275,16 @@ export function FrigosPage() {
           setBusy(false);
           return;
         }
+        const volume = Number(form.volume_litres);
+        if (!form.modele_id || !Number.isFinite(volume)) {
+          setError("Choisissez la famille et indiquez la capacité en litres");
+          setBusy(false);
+          return;
+        }
         const body: Record<string, unknown> = {
           numero_serie: form.numero_serie,
           modele_id: form.modele_id,
+          volume_litres: volume,
           date_acquisition: form.date_acquisition || null,
           etat: form.etat,
         };
@@ -335,8 +353,12 @@ export function FrigosPage() {
     setSearchParams(next, { replace: true });
   }, [rows, searchParams, setSearchParams]);
 
-  const formModeleVolume =
-    modeles.find((m) => m.id === form.modele_id)?.volume_litres ?? null;
+  const formModele = modeles.find((m) => m.id === form.modele_id);
+  const formVolumeMin = formModele?.volume_min_litres ?? formModele?.volume_litres;
+  const formVolumeMax = formModele?.volume_max_litres ?? formModele?.volume_litres;
+  const modelesFormulaire = modeles.filter(
+    (m) => m.catalogue !== false || m.id === form.modele_id
+  );
 
   return (
     <div className="page">
@@ -453,7 +475,7 @@ export function FrigosPage() {
             emptyLabel="Tous"
             options={modeles.map((m) => ({
               value: m.id,
-              label: `${m.marque} ${m.modele} (${m.volume_litres} L)`,
+              label: modeleFamilleLabel(m),
             }))}
           />
         </FilterField>
@@ -657,25 +679,45 @@ export function FrigosPage() {
               </label>
             )}
             <label>
-              Modèle
+              Famille
               <SearchableSelect
                 required
                 value={form.modele_id}
-                onChange={(v) => setForm({ ...form, modele_id: v })}
+                onChange={(v) => {
+                  const next = modeles.find((m) => m.id === v);
+                  const min = next?.volume_min_litres ?? next?.volume_litres;
+                  setForm({
+                    ...form,
+                    modele_id: v,
+                    volume_litres:
+                      form.volume_litres ||
+                      (min != null ? String(min) : ""),
+                  });
+                }}
                 allowEmpty
                 emptyLabel="Choisir…"
-                options={modeles.map((m) => ({
+                options={modelesFormulaire.map((m) => ({
                   value: m.id,
-                  label: `${m.marque} ${m.modele} (${m.volume_litres} L)`,
+                  label: modeleFamilleLabel(m),
                 }))}
               />
             </label>
             <label>
-              Volume (L)
+              Capacité (L)
               <input
-                readOnly
-                value={formModeleVolume ?? ""}
-                placeholder="Selon le modèle"
+                required
+                type="number"
+                min={formVolumeMin ?? 1}
+                max={formVolumeMax ?? undefined}
+                value={form.volume_litres}
+                placeholder={
+                  formVolumeMin != null && formVolumeMax != null
+                    ? `${formVolumeMin}–${formVolumeMax}`
+                    : "Litres"
+                }
+                onChange={(e) =>
+                  setForm({ ...form, volume_litres: e.target.value })
+                }
               />
             </label>
             <label>

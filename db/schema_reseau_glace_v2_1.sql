@@ -232,10 +232,13 @@ CREATE INDEX idx_pv_geom       ON point_vente USING gist (geom);
 -- 4. Réfrigérateurs
 -- ---------------------------------------------------------------------
 CREATE TABLE modele_refrigerateur (
-    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    marque         VARCHAR(100) NOT NULL,
-    modele         VARCHAR(100) NOT NULL,
-    volume_litres  INTEGER NOT NULL CHECK (volume_litres > 0),
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    marque              VARCHAR(100) NOT NULL,
+    modele              VARCHAR(100) NOT NULL,
+    volume_litres       INTEGER NOT NULL CHECK (volume_litres > 0),
+    volume_min_litres   INTEGER,
+    volume_max_litres   INTEGER,
+    catalogue           BOOLEAN NOT NULL DEFAULT true,
     UNIQUE (marque, modele)
 );
 
@@ -243,6 +246,7 @@ CREATE TABLE refrigerateur (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     numero_serie      VARCHAR(100) NOT NULL UNIQUE,
     modele_id         UUID NOT NULL REFERENCES modele_refrigerateur(id),
+    volume_litres     INTEGER CHECK (volume_litres IS NULL OR volume_litres > 0),
     date_acquisition  DATE,
     etat              VARCHAR(30) NOT NULL DEFAULT 'FONCTIONNEL'
         CHECK (etat IN ('FONCTIONNEL', 'EN_PANNE', 'EN_MAINTENANCE', 'HORS_SERVICE')),

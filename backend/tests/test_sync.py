@@ -35,8 +35,12 @@ async def test_sync_pull(client: AsyncClient, token_gros: str):
     assert "point_vente" in data["tables"]
     assert len(data["tables"]["point_vente"]) == 2
     assert "modele_refrigerateur" in data["tables"]
-    assert len(data["tables"]["modele_refrigerateur"]) >= 1
-    assert data["tables"]["modele_refrigerateur"][0].get("marque")
+    assert len(data["tables"]["modele_refrigerateur"]) >= 5
+    familles = [
+        m for m in data["tables"]["modele_refrigerateur"] if m.get("catalogue") is not False
+    ]
+    assert any(m.get("marque") == "Horizontal vitré" for m in familles)
+    assert any(m.get("volume_max_litres") == 3000 for m in familles)
     assert "ville" in data["tables"]
     assert len(data["tables"]["ville"]) >= 1
     if data["tables"].get("refrigerateur"):

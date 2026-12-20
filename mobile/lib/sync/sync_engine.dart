@@ -572,6 +572,7 @@ class SyncEngine {
     required String numeroSerie,
     required String modeleId,
     required String etat,
+    int? volumeLitres,
     String? dateAcquisition,
     String? revendeurGrosId,
   }) async {
@@ -590,6 +591,7 @@ class SyncEngine {
       'numero_serie': serie,
       'modele_id': modeleId,
       'etat': etat,
+      if (volumeLitres != null) 'volume_litres': volumeLitres,
       if (dateAcquisition != null) 'date_acquisition': dateAcquisition,
       if (revendeurGrosId != null) 'revendeur_gros_id': revendeurGrosId,
       'client_cree_le': now.toIso8601String(),
@@ -650,6 +652,7 @@ class SyncEngine {
     required int version,
     String? etat,
     String? modeleId,
+    int? volumeLitres,
     String? dateAcquisition,
   }) async {
     final now = DateTime.now().toUtc();
@@ -658,6 +661,7 @@ class SyncEngine {
       'version': version,
       if (etat != null) 'etat': etat,
       if (modeleId != null) 'modele_id': modeleId,
+      if (volumeLitres != null) 'volume_litres': volumeLitres,
       if (dateAcquisition != null) 'date_acquisition': dateAcquisition,
     };
     await store.enqueueMutation(
