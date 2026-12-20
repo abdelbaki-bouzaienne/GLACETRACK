@@ -34,5 +34,5 @@ Un rebuild APK seul ne met pas à jour l’API ni le web.
 ## Changer le numéro de version
 
 1. Modifier `VERSION` (ex. `1.1.1`)
-2. Lancer `./scripts/sync-version.sh` pour aligner l’APK (`pubspec.yaml` et `mobile/lib/app_version.dart`)
+2. Lancer `./scripts/sync-version.sh` pour aligner l’APK et les copies `backend/VERSION` et `web/VERSION`
 3. Suivre la checklist ci-dessus

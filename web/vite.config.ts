@@ -8,8 +8,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 function readAppVersion(): string {
   for (const candidate of [
-    path.resolve(here, "../VERSION"),
     path.resolve(here, "VERSION"),
+    path.resolve(here, "../VERSION"),
     "/VERSION",
   ]) {
     try {

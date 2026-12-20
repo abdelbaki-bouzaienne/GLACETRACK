@@ -9,7 +9,8 @@ _FALLBACK = "0.0.0"
 def read_app_version() -> str:
     here = Path(__file__).resolve()
     candidates = (
-        here.parents[2] / "VERSION",  # dépôt local : backend/app → racine
+        here.parents[1] / "VERSION",  # backend/VERSION (contexte Docker ./backend)
+        here.parents[2] / "VERSION",  # VERSION à la racine du dépôt
         Path("/app/VERSION"),
         here.parent / "VERSION",
     )
