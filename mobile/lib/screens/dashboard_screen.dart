@@ -52,10 +52,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _future = _load();
   }
 
-  Future<List<Map<String, dynamic>>> _safe(Future<List<Map<String, dynamic>>> call) async {
+  Future<List<Map<String, dynamic>>> _loadList(
+    Future<List<Map<String, dynamic>>> call,
+    List<Object> errors,
+  ) async {
     try {
       return await call;
-    } catch (_) {
+    } catch (e) {
+      errors.add(e);
       return [];
     }
   }
@@ -64,8 +68,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final u = widget.user;
     if (u == null) return _DashData.empty();
     if (u.estAdmin) {
-      final users = await _safe(widget.api.listUtilisateurs());
-      return _DashData.empty().copyWith(utilisateurs: users);
+      Object? last;
+      for (var i = 0; i < 3; i++) {
+        try {
+          final users = await widget.api.listUtilisateurs();
+          return _DashData.empty().copyWith(utilisateurs: users);
+        } catch (e) {
+          last = e;
+          if (i < 2) {
+            await Future<void>.delayed(Duration(milliseconds: 350 * (i + 1)));
+          }
+        }
+      }
+      throw last ?? Exception('Utilisateurs indisponibles');
     }
     final gros = u.estGros;
     final societe = u.estResponsableSociete;
@@ -74,60 +89,89 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final inter = u.estTechnicien || societe;
     final audits = u.estAuditeur || gros || societe;
     final store = widget.store;
+    final errors = <Object>[];
     final results = await Future.wait([
       parc
-          ? _safe(remoteOrLocal(
-              remote: widget.api.listPointsVente,
-              local: store.listPointsVente,
-              persist: store.cachePointsVente,
-            ))
+          ? _loadList(
+              remoteOrLocal(
+                remote: widget.api.listPointsVente,
+                local: store.listPointsVente,
+                persist: store.cachePointsVente,
+              ),
+              errors,
+            )
           : Future.value(<Map<String, dynamic>>[]),
       gros || societe
-          ? _safe(remoteOrLocal(
-              remote: widget.api.listClients,
-              local: store.listClientsArbreLocal,
-            ))
+          ? _loadList(
+              remoteOrLocal(
+                remote: widget.api.listClients,
+                local: store.listClientsArbreLocal,
+              ),
+              errors,
+            )
           : Future.value(<Map<String, dynamic>>[]),
       gros
-          ? _safe(remoteOrLocal(
-              remote: widget.api.listContrats,
-              local: store.listContrats,
-            ))
+          ? _loadList(
+              remoteOrLocal(
+                remote: widget.api.listContrats,
+                local: store.listContrats,
+                persist: store.cacheContrats,
+              ),
+              errors,
+            )
           : Future.value(<Map<String, dynamic>>[]),
       recs
-          ? _safe(remoteOrLocal(
-              remote: widget.api.listReclamations,
-              local: store.listReclamations,
-            ))
+          ? _loadList(
+              remoteOrLocal(
+                remote: widget.api.listReclamations,
+                local: store.listReclamations,
+                persist: store.cacheReclamations,
+              ),
+              errors,
+            )
           : Future.value(<Map<String, dynamic>>[]),
       inter
-          ? _safe(remoteOrLocal(
-              remote: widget.api.listInterventions,
-              local: () => store.listInterventions(
-                    technicienId: u.estTechnicien ? u.id : null,
-                  ),
-            ))
+          ? _loadList(
+              remoteOrLocal(
+                remote: widget.api.listInterventions,
+                local: () => store.listInterventions(
+                      technicienId: u.estTechnicien ? u.id : null,
+                    ),
+                persist: store.cacheInterventions,
+              ),
+              errors,
+            )
           : Future.value(<Map<String, dynamic>>[]),
       audits
-          ? _safe(remoteOrLocal(
-              remote: widget.api.listAudits,
-              local: () => store.listAudits(
-                    auditeurId: u.estAuditeur ? u.id : null,
-                  ),
-            ))
+          ? _loadList(
+              remoteOrLocal(
+                remote: widget.api.listAudits,
+                local: () => store.listAudits(
+                      auditeurId: u.estAuditeur ? u.id : null,
+                    ),
+                persist: store.cacheAudits,
+              ),
+              errors,
+            )
           : Future.value(<Map<String, dynamic>>[]),
       societe
-          ? _safe(remoteOrLocal(
-              remote: widget.api.listRevendeursGros,
-              local: store.listRevendeursGrosLocal,
-            ))
+          ? _loadList(
+              remoteOrLocal(
+                remote: widget.api.listRevendeursGros,
+                local: store.listRevendeursGrosLocal,
+              ),
+              errors,
+            )
           : Future.value(<Map<String, dynamic>>[]),
       societe
-          ? _safe(remoteOrLocal(
-              remote: widget.api.listPointsVente,
-              local: store.listPointsVente,
-              persist: store.cachePointsVente,
-            ))
+          ? _loadList(
+              remoteOrLocal(
+                remote: widget.api.listPointsVente,
+                local: store.listPointsVente,
+                persist: store.cachePointsVente,
+              ),
+              errors,
+            )
           : Future.value(<Map<String, dynamic>>[]),
     ]);
     List<Map<String, dynamic>>? frigos;
@@ -138,9 +182,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
           local: store.listRefrigerateurs,
           persist: store.cacheRefrigerateurs,
         );
-      } catch (_) {
+      } catch (e) {
+        errors.add(e);
         frigos = null;
       }
+    }
+    final nothingLoaded = results.every((rows) => rows.isEmpty) &&
+        (frigos == null || frigos.isEmpty);
+    if (nothingLoaded && errors.isNotEmpty) {
+      throw errors.first;
     }
     final pdvs = _attachFrigoStats(results[0], frigos);
     return _DashData(
@@ -251,6 +301,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
+        }
+        if (snap.hasError) {
+          final offline = isOfflineError(snap.error!);
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(offline ? Icons.cloud_off : Icons.error_outline, size: 40),
+                  const SizedBox(height: 12),
+                  Text(
+                    offline
+                        ? 'Hors ligne — aucune donnée locale. Réessayez une fois le réseau revenu.'
+                        : 'Impossible de charger le dashboard. ${snap.error}',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: _reload,
+                    child: const Text('Réessayer'),
+                  ),
+                ],
+              ),
+            ),
+          );
         }
         final data = snap.data ?? _DashData.empty();
         final kpis = parcFromCarte(data.pdvs);

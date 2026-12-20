@@ -50,26 +50,45 @@ Future<T> guardNetwork<T>(
   }
 }
 
-/// Tente l'API (timeout court) ; en échec, lit toujours le cache SQLite.
+/// Tente l'API, avec reprises ; en échec, lit le cache SQLite.
 ///
-/// Les lectures formulaire ne doivent jamais planter hors ligne (ex. Stack Overflow
-/// / timeout API) : on préfère des données locales partielles à une liste vide.
+/// Au premier login le cache est vide : un timeout isolé ne doit pas
+/// s'afficher comme « aucune donnée ». On ne retombe sur le local que
+/// s'il contient déjà des lignes ; sinon l'erreur remonte pour réessayer.
 /// [persist] mémorise la réponse API pour que dashboard et listes restent alignés.
 Future<List<Map<String, dynamic>>> remoteOrLocal({
   required Future<List<Map<String, dynamic>>> Function() remote,
   required Future<List<Map<String, dynamic>>> Function() local,
   Future<void> Function(List<Map<String, dynamic>> rows)? persist,
-  Duration timeout = const Duration(seconds: 12),
+  Duration timeout = const Duration(seconds: 25),
+  int attempts = 3,
 }) async {
-  try {
-    final rows = await remote().timeout(timeout);
-    if (persist != null) {
-      try {
-        await persist(rows);
-      } catch (_) {}
+  Object? lastError;
+  for (var i = 0; i < attempts; i++) {
+    try {
+      final rows = await remote().timeout(timeout);
+      if (persist != null) {
+        try {
+          await persist(rows);
+        } catch (_) {}
+      }
+      return rows;
+    } catch (e) {
+      lastError = e;
+      if (i < attempts - 1) {
+        await Future<void>.delayed(Duration(milliseconds: 350 * (i + 1)));
+      }
     }
-    return rows;
-  } catch (_) {
-    return local();
   }
+  List<Map<String, dynamic>> localRows = const [];
+  try {
+    localRows = await local();
+  } catch (_) {}
+  if (localRows.isNotEmpty) return localRows;
+  final err = lastError;
+  if (err != null) {
+    if (isOfflineError(err)) throw OfflineException(err);
+    throw err;
+  }
+  return localRows;
 }

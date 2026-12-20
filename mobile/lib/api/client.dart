@@ -225,7 +225,7 @@ class ApiClient {
         for (final item in data)
           if (item is Map) Map<String, dynamic>.from(item),
       ];
-    });
+    }, timeout: const Duration(seconds: 20));
   }
 
   Future<List<Map<String, dynamic>>> cartePointsVente() =>

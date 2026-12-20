@@ -31,6 +31,7 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
   Future<List<Map<String, dynamic>>> _load() => remoteOrLocal(
         remote: widget.api.listReclamations,
         local: widget.sync.store.listReclamations,
+        persist: widget.sync.store.cacheReclamations,
       );
 
   @override
