@@ -237,6 +237,24 @@ code {
   line-height: 1.4;
 }
 
+.version-status {
+  margin-top: 0.75rem;
+}
+
+.version-status.compact {
+  margin-top: 0;
+}
+
+.version-line {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.version-mismatch {
+  margin-top: 0.45rem;
+  font-size: 0.78rem;
+}
+
 .btn-primary,
 .login-card button[type="submit"],
 .toolbar button,

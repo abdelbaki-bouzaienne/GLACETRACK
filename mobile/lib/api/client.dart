@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_version.dart';
 import '../net/offline.dart';
 
 class ApiStatusException implements Exception {
@@ -63,6 +64,16 @@ class ApiClient {
       return Future<T>.error(OfflineException('session hors ligne'));
     }
     return guardNetwork(run, timeout: timeout);
+  }
+
+  Future<Map<String, dynamic>> fetchHealth() async {
+    return guardNetwork(() async {
+      final r = await http.get(Uri.parse('$baseUrl/health'));
+      if (r.statusCode != 200) {
+        throw Exception('health ${r.statusCode}');
+      }
+      return jsonDecode(r.body) as Map<String, dynamic>;
+    });
   }
 
   Future<Map<String, dynamic>> login(
@@ -132,7 +143,7 @@ class ApiClient {
           'code': code,
           'plateforme': plateforme,
           'libelle': libelle ?? 'Mobile GLACETRACK',
-          'version_appli': '1.0.0',
+          'version_appli': appVersion,
         }),
       );
       if (r.statusCode != 200 && r.statusCode != 201) {

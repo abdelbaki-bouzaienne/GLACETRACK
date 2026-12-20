@@ -1,0 +1,12 @@
+.git
+**/.git
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.dart_tool
+**/build
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+data
+*.apk

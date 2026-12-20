@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/client.dart';
+import '../app_version.dart';
 import '../models/session_user.dart';
 
 class ConfigScreen extends StatelessWidget {
@@ -28,6 +29,12 @@ class ConfigScreen extends StatelessWidget {
           leading: const Icon(Icons.cloud_outlined),
           title: const Text('API'),
           subtitle: Text(api.baseUrl),
+        ),
+        const ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.info_outline),
+          title: Text('Version application'),
+          subtitle: Text(appVersion),
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,

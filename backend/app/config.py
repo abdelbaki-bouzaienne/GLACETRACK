@@ -2,12 +2,14 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .version import read_app_version
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "GLACETRACK API"
-    app_version: str = "1.0.0"
+    app_version: str = read_app_version()
     debug: bool = False
 
     database_url: str = "postgresql://postgres:postgres@localhost:5432/glacetrack"
