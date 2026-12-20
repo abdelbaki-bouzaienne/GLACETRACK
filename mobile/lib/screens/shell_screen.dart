@@ -56,6 +56,8 @@ class _ShellScreenState extends State<ShellScreen> {
   int _index = 0;
   String? _syncStatus;
   bool _busy = false;
+  bool _ready = false;
+  int _dataEpoch = 0;
   int _pending = 0;
   int _pendingPhotos = 0;
   Map<String, int> _inventory = const {};
@@ -133,7 +135,133 @@ class _ShellScreenState extends State<ShellScreen> {
   @override
   void initState() {
     super.initState();
-    _refreshPending();
+    _bootstrap();
+  }
+
+  /// Premier login : le cache SQLite est vide. On précharge les listes API
+  /// (puis on synchronise) avant d'afficher dashboard / listes, sinon un
+  /// échec isolé s'affichait comme des compteurs à 0 jusqu'au refresh.
+  Future<void> _bootstrap() async {
+    await _refreshPending();
+    if (!widget.api.isOfflineSession) {
+      if (mounted) {
+        setState(() {
+          _busy = true;
+          _syncStatus = 'Chargement des données…';
+        });
+      }
+      try {
+        await _prefetchOnlineLists();
+      } catch (_) {}
+      var needSync = (widget.prefs.getString('last_sync_at') ?? '').isEmpty;
+      try {
+        final inv = await widget.store.localInventory();
+        if ((inv['points_vente'] ?? 0) == 0 &&
+            (inv['refrigerateurs'] ?? 0) == 0 &&
+            (inv['interventions'] ?? 0) == 0 &&
+            (inv['audits'] ?? 0) == 0) {
+          needSync = true;
+        }
+      } catch (_) {
+        needSync = true;
+      }
+      if (needSync) {
+        try {
+          await widget.sync.syncAll(
+            plateforme: _plateforme,
+            onStep: (s) {
+              if (mounted) setState(() => _syncStatus = s);
+            },
+          );
+        } catch (_) {}
+      }
+      if (mounted) setState(() => _busy = false);
+    }
+    await _refreshPending();
+    if (!mounted) return;
+    setState(() {
+      _ready = true;
+      _dataEpoch++;
+    });
+  }
+
+  Future<void> _prefetchOnlineLists() async {
+    final u = _user;
+    if (u == null) return;
+    Future<void> pull(
+      Future<List<Map<String, dynamic>>> Function() remote,
+      Future<List<Map<String, dynamic>>> Function() local, {
+      Future<void> Function(List<Map<String, dynamic>> rows)? persist,
+    }) async {
+      try {
+        await remoteOrLocal(remote: remote, local: local, persist: persist);
+      } catch (_) {}
+    }
+
+    if (u.estAdmin) {
+      try {
+        await widget.api.listUtilisateurs();
+      } catch (_) {}
+      return;
+    }
+    if (u.estGros || u.estResponsableSociete || u.estDetaille) {
+      await pull(
+        widget.api.listPointsVente,
+        widget.store.listPointsVente,
+        persist: widget.store.cachePointsVente,
+      );
+      await pull(
+        widget.api.listRefrigerateurs,
+        widget.store.listRefrigerateurs,
+        persist: widget.store.cacheRefrigerateurs,
+      );
+      await pull(
+        widget.api.listAffectations,
+        widget.store.listAffectations,
+        persist: widget.store.cacheAffectations,
+      );
+    }
+    if (u.estGros || u.estResponsableSociete) {
+      await pull(widget.api.listClients, widget.store.listClientsArbreLocal);
+    }
+    if (u.estGros) {
+      await pull(
+        widget.api.listContrats,
+        widget.store.listContrats,
+        persist: widget.store.cacheContrats,
+      );
+    }
+    if (u.estGros || u.estResponsableSociete || u.estDetaille) {
+      await pull(
+        widget.api.listReclamations,
+        widget.store.listReclamations,
+        persist: widget.store.cacheReclamations,
+      );
+    }
+    if (u.estResponsableSociete || u.estTechnicien) {
+      await pull(
+        widget.api.listInterventions,
+        () => widget.store.listInterventions(
+              technicienId: u.estTechnicien ? u.id : null,
+            ),
+        persist: widget.store.cacheInterventions,
+      );
+    }
+    if (u.estResponsableSociete || u.estAuditeur || u.estGros) {
+      await pull(
+        widget.api.listAudits,
+        () => widget.store.listAudits(
+              auditeurId: u.estAuditeur ? u.id : null,
+            ),
+        persist: widget.store.cacheAudits,
+      );
+    }
+    if (u.estResponsableSociete) {
+      await pull(
+        widget.api.listRevendeursGros,
+        widget.store.listRevendeursGrosLocal,
+      );
+    }
   }
 
   Future<void> _refreshPending() async {
@@ -157,6 +285,7 @@ class _ShellScreenState extends State<ShellScreen> {
         final rows = await remoteOrLocal(
           remote: widget.api.listReclamations,
           local: widget.store.listReclamations,
+          persist: widget.store.cacheReclamations,
         );
         if (!mounted) return;
         setState(() => _reclamationsOuvertes = reclamationsATraiter(rows));
@@ -183,7 +312,10 @@ class _ShellScreenState extends State<ShellScreen> {
       );
       await _refreshPending();
       if (!mounted) return;
-      setState(() => _syncStatus = 'OK — ${report.summary}');
+      setState(() {
+        _syncStatus = 'OK — ${report.summary}';
+        _dataEpoch++;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -261,6 +393,7 @@ class _ShellScreenState extends State<ShellScreen> {
   Widget _buildDashboard() {
     final u = _user;
     return DashboardScreen(
+      key: ValueKey('dash-$_dataEpoch'),
       api: widget.api,
       store: widget.store,
       user: u,
@@ -322,12 +455,17 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget _buildCarte() {
-    return CarteScreen(api: widget.api, store: widget.store);
+    return CarteScreen(
+      key: ValueKey('carte-$_dataEpoch'),
+      api: widget.api,
+      store: widget.store,
+    );
   }
 
   Widget _buildClients() {
     final write = _user?.canWriteReseau == true;
     return ApiListScreen(
+      key: ValueKey('clients-$_dataEpoch'),
       icon: Icons.storefront_outlined,
       load: () => remoteOrLocal(
         remote: widget.api.listClients,
@@ -380,6 +518,7 @@ class _ShellScreenState extends State<ShellScreen> {
   Widget _buildPdv() {
     final write = _user?.canWriteReseau == true;
     return ApiListScreen(
+      key: ValueKey('pdv-$_dataEpoch'),
       icon: Icons.place_outlined,
       load: () => remoteOrLocal(
         remote: widget.api.listPointsVente,
@@ -580,6 +719,7 @@ class _ShellScreenState extends State<ShellScreen> {
     final u = _user;
     if (u != null && u.canWriteParc) {
       return ApiListScreen(
+        key: ValueKey('frigos-$_dataEpoch'),
         icon: Icons.kitchen_outlined,
         load: () => _frigosVisibles(widget.api, widget.store),
         addLabel: 'Conservateur',
@@ -616,8 +756,16 @@ class _ShellScreenState extends State<ShellScreen> {
       );
     }
     return FutureBuilder<List<Map<String, dynamic>>>(
-      future: widget.store.listRefrigerateurs(),
+      key: ValueKey('frigos-ro-$_dataEpoch'),
+      future: remoteOrLocal(
+        remote: widget.api.listRefrigerateurs,
+        local: widget.store.listRefrigerateurs,
+        persist: widget.store.cacheRefrigerateurs,
+      ),
       builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
         final rows = snap.data ?? [];
         return RefreshIndicator(
           onRefresh: () async {
@@ -667,6 +815,7 @@ class _ShellScreenState extends State<ShellScreen> {
   Widget _buildInterventions() {
     if (_user?.canWriteSociete == true) {
       return InterventionsGestionScreen(
+        key: ValueKey('interv-g-$_dataEpoch'),
         api: widget.api,
         store: widget.store,
         sync: widget.sync,
@@ -674,12 +823,28 @@ class _ShellScreenState extends State<ShellScreen> {
     }
     final uid = _user?.estTechnicien == true ? _user!.id : null;
     return FutureBuilder<List<Map<String, dynamic>>>(
-      future: widget.store.listInterventions(technicienId: uid),
+      key: ValueKey('interv-$_dataEpoch'),
+      future: remoteOrLocal(
+        remote: widget.api.listInterventions,
+        local: () => widget.store.listInterventions(technicienId: uid),
+        persist: widget.store.cacheInterventions,
+      ),
       builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snap.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text('${snap.error}', textAlign: TextAlign.center),
+            ),
+          );
+        }
         final rows = snap.data ?? [];
         if (rows.isEmpty) {
           return const Center(
-            child: Text('Aucune intervention locale — synchronisez.'),
+            child: Text('Aucune intervention pour ce compte.'),
           );
         }
         return ListView.builder(
@@ -721,11 +886,27 @@ class _ShellScreenState extends State<ShellScreen> {
     }
     final uid = _user?.estAuditeur == true ? _user!.id : null;
     return FutureBuilder<List<Map<String, dynamic>>>(
-      future: widget.store.listAudits(auditeurId: uid),
+      key: ValueKey('audits-$_dataEpoch'),
+      future: remoteOrLocal(
+        remote: widget.api.listAudits,
+        local: () => widget.store.listAudits(auditeurId: uid),
+        persist: widget.store.cacheAudits,
+      ),
       builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snap.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text('${snap.error}', textAlign: TextAlign.center),
+            ),
+          );
+        }
         final rows = snap.data ?? [];
         if (rows.isEmpty) {
-          return const Center(child: Text('Aucun audit local — synchronisez.'));
+          return const Center(child: Text('Aucun audit pour ce compte.'));
         }
         return ListView.builder(
           itemCount: rows.length,
@@ -758,6 +939,7 @@ class _ShellScreenState extends State<ShellScreen> {
 
   Widget _buildGros() {
     return ApiListScreen(
+      key: ValueKey('gros-$_dataEpoch'),
       icon: Icons.apartment_outlined,
       load: () => remoteOrLocal(
         remote: widget.api.listRevendeursGros,
@@ -941,7 +1123,7 @@ class _ShellScreenState extends State<ShellScreen> {
             )
           else
             IconButton(
-              onPressed: () => _doSync(),
+              onPressed: _ready ? () => _doSync() : null,
               icon: const Icon(Icons.sync),
               tooltip: 'Synchroniser',
             ),
@@ -1051,11 +1233,30 @@ class _ShellScreenState extends State<ShellScreen> {
                   ],
                 ),
               ),
-            ),
+            )
+          else
+            const SizedBox.shrink(),
           Expanded(
-            child: bottom.isEmpty
-                ? const SizedBox.shrink()
-                : _pageFor(bottom[safeIndex].id),
+            child: !_ready
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(),
+                          SizedBox(height: 16),
+                          Text(
+                            'Chargement des données du compte…',
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : bottom.isEmpty
+                    ? const SizedBox.shrink()
+                    : _pageFor(bottom[safeIndex].id),
           ),
         ],
       ),
@@ -1082,10 +1283,11 @@ Future<List<Map<String, dynamic>>> _frigosVisibles(
   Object? apiError;
   var apiRows = <Map<String, dynamic>>[];
   try {
-    apiRows = await api.listRefrigerateurs();
-    try {
-      await store.cacheRefrigerateurs(apiRows);
-    } catch (_) {}
+    apiRows = await remoteOrLocal(
+      remote: api.listRefrigerateurs,
+      local: store.listRefrigerateurs,
+      persist: store.cacheRefrigerateurs,
+    );
   } catch (e) {
     apiError = e;
   }

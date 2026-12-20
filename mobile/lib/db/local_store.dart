@@ -11,33 +11,53 @@ import 'package:sqflite/sqflite.dart';
 /// Remplaçable par Drift (`NativeDatabase` + tables générées) sans changer
 /// le protocole `/api/sync/pull|push` ni les noms de tables métier.
 class LocalStore {
+  LocalStore._();
+
+  /// Une seule instance : login, shell et sync partagent la même connexion SQLite.
+  /// Plusieurs `openDatabase` concurrents au premier login laissaient des lectures vides.
+  static final LocalStore instance = LocalStore._();
+
+  factory LocalStore() => instance;
+
   Database? _db;
+  Future<Database>? _opening;
 
   Future<Database> get db async {
-    if (_db != null) return _db!;
-    final dir = await getApplicationDocumentsDirectory();
-    final path = p.join(dir.path, 'glacetrack.sqlite');
-    _db = await openDatabase(
-      path,
-      version: 4,
-      onCreate: (db, version) async {
-        await _createV2(db);
-        await _createV3(db);
-        await _createV4(db);
-      },
-      onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
+    final existing = _db;
+    if (existing != null) return existing;
+    return _opening ??= _openDb();
+  }
+
+  Future<Database> _openDb() async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final path = p.join(dir.path, 'glacetrack.sqlite');
+      final opened = await openDatabase(
+        path,
+        version: 4,
+        onCreate: (db, version) async {
           await _createV2(db);
-        }
-        if (oldVersion < 3) {
           await _createV3(db);
-        }
-        if (oldVersion < 4) {
           await _createV4(db);
-        }
-      },
-    );
-    return _db!;
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await _createV2(db);
+          }
+          if (oldVersion < 3) {
+            await _createV3(db);
+          }
+          if (oldVersion < 4) {
+            await _createV4(db);
+          }
+        },
+      );
+      _db = opened;
+      return opened;
+    } catch (e) {
+      _opening = null;
+      rethrow;
+    }
   }
 
   Future<void> _createV2(Database db) async {
@@ -538,6 +558,46 @@ class LocalStore {
       final id = row['id']?.toString();
       if (id == null || id.isEmpty) continue;
       await upsertRefrigerateur(row);
+    }
+  }
+
+  Future<void> cacheAffectations(List<Map<String, dynamic>> rows) async {
+    for (final row in rows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      await upsertAffectation(row);
+    }
+  }
+
+  Future<void> cacheReclamations(List<Map<String, dynamic>> rows) async {
+    for (final row in rows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      await upsertReclamation(row);
+    }
+  }
+
+  Future<void> cacheInterventions(List<Map<String, dynamic>> rows) async {
+    for (final row in rows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      await upsertIntervention(row);
+    }
+  }
+
+  Future<void> cacheAudits(List<Map<String, dynamic>> rows) async {
+    for (final row in rows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      await upsertAudit(row);
+    }
+  }
+
+  Future<void> cacheContrats(List<Map<String, dynamic>> rows) async {
+    for (final row in rows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      await upsertContrat(row);
     }
   }
 
