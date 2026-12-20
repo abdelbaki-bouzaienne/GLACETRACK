@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   Delegation,
   Gouvernorat,
+  RevendeurGros,
   Ville,
   Zone,
   createDelegation,
@@ -14,6 +15,7 @@ import {
   deleteZone,
   fetchDelegations,
   fetchGouvernorats,
+  fetchRevendeursGros,
   fetchVilles,
   fetchZones,
   patchDelegation,
@@ -22,6 +24,7 @@ import {
   patchZone,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 type Tab = "gouvernorats" | "delegations" | "villes" | "zones";
@@ -33,6 +36,7 @@ export function ReferentielsPage() {
   const [gouv, setGouv] = useState<Gouvernorat[]>([]);
   const [dels, setDels] = useState<Delegation[]>([]);
   const [villes, setVilles] = useState<Ville[]>([]);
+  const [grosList, setGrosList] = useState<RevendeurGros[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
@@ -54,6 +58,9 @@ export function ReferentielsPage() {
     ville_ids: [] as string[],
     villeFilter: "",
     actif: true,
+    revendeur_gros_id: "",
+    gouvernorat_ids: [] as string[],
+    motif: "",
   });
 
   const zonesActives = useMemo(
@@ -62,16 +69,18 @@ export function ReferentielsPage() {
   );
 
   async function reload() {
-    const [z, g, d, v] = await Promise.all([
+    const [z, g, d, v, gros] = await Promise.all([
       fetchZones(token),
       fetchGouvernorats(token),
       fetchDelegations(token),
       fetchVilles(token),
+      fetchRevendeursGros(token, { actif: "1" }).catch(() => [] as RevendeurGros[]),
     ]);
     setZones(z);
     setGouv(g);
     setDels(d);
     setVilles(v);
+    setGrosList(gros);
   }
 
   useEffect(() => {
@@ -154,6 +163,9 @@ export function ReferentielsPage() {
       ville_ids: [],
       villeFilter: "",
       actif: true,
+      revendeur_gros_id: "",
+      gouvernorat_ids: [],
+      motif: "",
     });
     setEditingId(null);
   }
@@ -205,6 +217,9 @@ export function ReferentielsPage() {
       actif: r.actif !== false,
       ville_ids: ids,
       villeFilter: "",
+      revendeur_gros_id: r.revendeur_gros_id ?? "",
+      gouvernorat_ids: [],
+      motif: "",
     }));
     setOpen(true);
   }
@@ -257,17 +272,33 @@ export function ReferentielsPage() {
         }
       } else if (tab === "zones") {
         if (editingId) {
-          await patchZone(token, editingId, {
+          const body: Record<string, unknown> = {
             nom: form.nom,
             description: form.description || null,
             actif: form.actif,
             ville_ids: form.ville_ids,
-          });
+          };
+          if (form.gouvernorat_ids.length) {
+            body.gouvernorat_ids = form.gouvernorat_ids;
+          }
+          if (form.revendeur_gros_id) {
+            body.revendeur_gros_id = form.revendeur_gros_id;
+          }
+          if (form.motif.trim()) {
+            body.motif = form.motif.trim();
+          }
+          await patchZone(token, editingId, body);
         } else {
           await createZone(token, {
             code: form.code,
             nom: form.nom,
             description: form.description || null,
+            ...(form.revendeur_gros_id
+              ? {
+                  revendeur_gros_id: form.revendeur_gros_id,
+                  motif: form.motif.trim() || "Affectation zone gros (création)",
+                }
+              : {}),
           });
         }
       }
@@ -375,6 +406,24 @@ export function ReferentielsPage() {
                 : filteredZones.length
         }
         resultLabel={tab}
+        filtersActive={Boolean(
+          q ||
+            gouvF ||
+            delF ||
+            zoneF ||
+            zoneNomF ||
+            zoneDescF ||
+            (tab === "zones" ? zoneActifF !== "1" : zoneActifF),
+        )}
+        onReset={() => {
+          setQ("");
+          setGouvF("");
+          setDelF("");
+          setZoneF("");
+          setZoneNomF("");
+          setZoneDescF("");
+          setZoneActifF(tab === "zones" ? "1" : "");
+        }}
       >
         <FilterField label="Recherche">
           <input
@@ -385,14 +434,13 @@ export function ReferentielsPage() {
         </FilterField>
         {(tab === "delegations" || tab === "villes") && (
           <FilterField label="Gouvernorat">
-            <select value={gouvF} onChange={(e) => setGouvF(e.target.value)}>
-              <option value="">Tous</option>
-              {gouv.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.code} — {g.nom}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              value={gouvF}
+              onChange={setGouvF}
+              allowEmpty
+              emptyLabel="Tous"
+              options={gouv.map((g) => ({ value: g.id, label: `${g.nom} — ${g.code}` }))}
+            />
           </FilterField>
         )}
         {tab === "zones" && (
@@ -412,40 +460,43 @@ export function ReferentielsPage() {
               />
             </FilterField>
             <FilterField label="Actif">
-              <select
+              <SearchableSelect
                 value={zoneActifF}
-                onChange={(e) => setZoneActifF(e.target.value)}
-              >
-                <option value="">Tous</option>
-                <option value="1">Actives</option>
-                <option value="0">Inactives</option>
-              </select>
+                onChange={setZoneActifF}
+                allowEmpty
+                emptyLabel="Tous"
+                options={[
+                  { value: "1", label: "Actives" },
+                  { value: "0", label: "Inactives" },
+                ]}
+              />
             </FilterField>
           </>
         )}
         {tab === "villes" && (
           <>
             <FilterField label="Délégation">
-              <select value={delF} onChange={(e) => setDelF(e.target.value)}>
-                <option value="">Toutes</option>
-                {dels
+              <SearchableSelect
+                value={delF}
+                onChange={setDelF}
+                allowEmpty
+                emptyLabel="Toutes"
+                options={dels
                   .filter((d) => !gouvF || d.gouvernorat_id === gouvF)
-                  .map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.code} — {d.nom}
-                    </option>
-                  ))}
-              </select>
+                  .map((d) => ({ value: d.id, label: `${d.nom} — ${d.code}` }))}
+              />
             </FilterField>
             <FilterField label="Zone">
-              <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-                <option value="">Toutes</option>
-                {zonesActives.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.code} — {z.nom}
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={zoneF}
+                onChange={setZoneF}
+                allowEmpty
+                emptyLabel="Toutes"
+                options={zonesActives.map((z) => ({
+                  value: z.id,
+                  label: `${z.nom} — ${z.code}`,
+                }))}
+              />
             </FilterField>
           </>
         )}
@@ -565,6 +616,7 @@ export function ReferentielsPage() {
                 <th>Code</th>
                 <th>Nom</th>
                 <th>Description</th>
+                <th>Revendeur gros</th>
                 <th>Actif</th>
                 <th />
               </tr>
@@ -575,6 +627,11 @@ export function ReferentielsPage() {
                   <td className="mono">{r.code}</td>
                   <td>{r.nom}</td>
                   <td className="muted">{r.description ?? "—"}</td>
+                  <td>
+                    {r.revendeur_gros_code
+                      ? `${r.revendeur_gros_code} — ${r.revendeur_gros_nom ?? ""}`
+                      : "—"}
+                  </td>
                   <td>{r.actif === false ? "Non" : "Oui"}</td>
                   <td className="row-actions">
                     <button type="button" className="btn-link" onClick={() => openEditZone(r)}>
@@ -628,61 +685,60 @@ export function ReferentielsPage() {
             {tab === "delegations" && (
               <label>
                 Gouvernorat
-                <select
+                <SearchableSelect
                   required
                   value={form.gouvernorat_id}
-                  onChange={(e) => setForm({ ...form, gouvernorat_id: e.target.value })}
-                >
-                  <option value="">Choisir…</option>
-                  {gouv.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.code} — {g.nom}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setForm({ ...form, gouvernorat_id: v })}
+                  allowEmpty
+                  emptyLabel="Choisir…"
+                  options={gouv.map((g) => ({
+                    value: g.id,
+                    label: `${g.nom} — ${g.code}`,
+                  }))}
+                />
               </label>
             )}
             {tab === "villes" && (
               <>
                 <label>
                   Délégation
-                  <select
+                  <SearchableSelect
                     required
                     value={form.delegation_id}
-                    onChange={(e) => setForm({ ...form, delegation_id: e.target.value })}
-                  >
-                    <option value="">Choisir…</option>
-                    {dels.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.code} — {d.nom}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, delegation_id: v })}
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    options={dels.map((d) => ({
+                      value: d.id,
+                      label: `${d.nom} — ${d.code}`,
+                    }))}
+                  />
                 </label>
                 <label>
                   Zone commerciale
-                  <select
+                  <SearchableSelect
                     required
                     value={form.zone_id}
-                    onChange={(e) => setForm({ ...form, zone_id: e.target.value })}
-                  >
-                    <option value="">Choisir…</option>
-                    {zonesActives.map((z) => (
-                      <option key={z.id} value={z.id}>
-                        {z.code} — {z.nom}
-                      </option>
-                    ))}
-                    {/* garder la zone actuelle même si inactive */}
-                    {form.zone_id &&
-                      !zonesActives.some((z) => z.id === form.zone_id) &&
-                      zones
-                        .filter((z) => z.id === form.zone_id)
-                        .map((z) => (
-                          <option key={z.id} value={z.id}>
-                            {z.code} — {z.nom} (inactive)
-                          </option>
-                        ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, zone_id: v })}
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    options={[
+                      ...zonesActives.map((z) => ({
+                        value: z.id,
+                        label: `${z.nom} — ${z.code}`,
+                      })),
+                      // garder la zone actuelle même si inactive
+                      ...(form.zone_id &&
+                      !zonesActives.some((z) => z.id === form.zone_id)
+                        ? zones
+                            .filter((z) => z.id === form.zone_id)
+                            .map((z) => ({
+                              value: z.id,
+                              label: `${z.nom} — ${z.code} (inactive)`,
+                            }))
+                        : []),
+                    ]}
+                  />
                 </label>
               </>
             )}
@@ -695,6 +751,28 @@ export function ReferentielsPage() {
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
                   />
                 </label>
+                <label>
+                  Revendeur gros
+                  <SearchableSelect
+                    value={form.revendeur_gros_id}
+                    onChange={(v) => setForm({ ...form, revendeur_gros_id: v })}
+                    allowEmpty
+                    emptyLabel="— aucun —"
+                    placeholder="Choisir un revendeur gros…"
+                    options={grosList.map((g) => ({
+                      value: g.id,
+                      label: `${g.code} — ${g.raison_sociale}`,
+                    }))}
+                  />
+                </label>
+                <label>
+                  Motif (obligatoire pour changer le gros / les gouvernorats)
+                  <input
+                    value={form.motif}
+                    onChange={(e) => setForm({ ...form, motif: e.target.value })}
+                    placeholder="Ex. Affectation Nord-Ouest → RG-NC-01"
+                  />
+                </label>
                 {editingId && (
                   <>
                     <label className="check-row">
@@ -704,6 +782,33 @@ export function ReferentielsPage() {
                         onChange={(e) => setForm({ ...form, actif: e.target.checked })}
                       />
                       Zone active
+                    </label>
+                    <label>
+                      Ajouter toutes les villes de gouvernorats
+                      <select
+                        multiple
+                        size={6}
+                        value={form.gouvernorat_ids}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            gouvernorat_ids: Array.from(
+                              e.target.selectedOptions,
+                              (o) => o.value
+                            ),
+                          })
+                        }
+                      >
+                        {gouv.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.nom} — {g.code}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="muted">
+                        Ctrl/Cmd+clic. Toutes les villes de ces gouvernorats sont
+                        rattachées à la zone à l’enregistrement.
+                      </span>
                     </label>
                     <label>
                       Villes de la zone ({form.ville_ids.length} sélectionnée
@@ -753,7 +858,7 @@ export function ReferentielsPage() {
                           });
                           return matched.slice(0, 300).map((v) => (
                             <option key={v.id} value={v.id}>
-                              {v.code} — {v.nom}
+                              {v.nom} — {v.code}
                               {v.zone_id && v.zone_id !== editingId
                                 ? ` (${zoneNom(v.zone_id)})`
                                 : ""}

@@ -273,7 +273,7 @@ async def digest_interventions_tech(
             continue
         lines = [
             f"{r['libelle']} · {r['date_planifiee']} · {r['type_intervention']} · "
-            f"frigo {r['numero_serie']} ({r['statut']})"
+            f"conservateur {r['numero_serie']} ({r['statut']})"
             for r in rows
         ]
         body = (
@@ -504,7 +504,7 @@ async def digest_affectations_livraison(
             result.skipped_empty += 1
             continue
         lines = [
-            f"{r['etape']} · frigo {r['numero_serie']} → {r['pv_code']} — {r['pv_nom']} "
+            f"{r['etape']} · conservateur {r['numero_serie']} → {r['pv_code']} — {r['pv_nom']} "
             f"(début {r['debut']})"
             for r in rows
         ]
@@ -558,7 +558,7 @@ async def digest_synthese_reseau(
     body_tail = (
         f"Synthèse réseau (semaine) :\n\n"
         f"  • Points de vente actifs : {stats['nb_pdv']}\n"
-        f"  • Frigos : {stats['nb_frigos']} · {stats['litres']} L\n"
+        f"  • Conservateurs : {stats['nb_frigos']} · {stats['litres']} L\n"
         f"  • Réclamations ouvertes/en cours : {stats['rec_ouvertes']}\n"
         f"  • Interventions en retard : {stats['interv_retard']}\n"
         f"  • Audits en retard : {stats['audits_retard']}\n"
@@ -641,7 +641,7 @@ async def digest_detaille_reclamations(
         if intervs:
             lines = [
                 f"{r['date_planifiee']} · {r['type_intervention']} · "
-                f"frigo {r['numero_serie']} ({r['statut']})"
+                f"conservateur {r['numero_serie']} ({r['statut']})"
                 for r in intervs
             ]
             parts.append(

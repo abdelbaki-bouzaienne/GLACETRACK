@@ -13,6 +13,7 @@ import {
 } from "../api";
 import { useSession } from "../session";
 import { FileUpload } from "./FileUpload";
+import { SearchableSelect } from "./SearchableSelect";
 
 type Props = {
   audit: Audit;
@@ -155,7 +156,7 @@ export function AuditRealisation({ audit, onClose, onChanged }: Props) {
               <section key={c.id} className="critere-block">
                 <header>
                   <strong>
-                    {c.code} — {c.libelle}
+                    {c.libelle} — {c.code}
                   </strong>
                   {c.obligatoire && <span className="badge">Obligatoire</span>}
                   {c.photo_requise && <span className="badge">Photo</span>}
@@ -164,36 +165,38 @@ export function AuditRealisation({ audit, onClose, onChanged }: Props) {
                   <>
                     <label>
                       Résultat
-                      <select
+                      <SearchableSelect
                         value={d.resultat}
-                        onChange={(e) =>
+                        onChange={(v) =>
                           setDrafts({
                             ...drafts,
-                            [c.id]: { ...d, resultat: e.target.value },
+                            [c.id]: { ...d, resultat: v },
                           })
                         }
-                      >
-                        <option value="CONFORME">Conforme</option>
-                        <option value="NON_CONFORME">Non conforme</option>
-                        <option value="NON_APPLICABLE">Non applicable</option>
-                      </select>
+                        options={[
+                          { value: "CONFORME", label: "Conforme" },
+                          { value: "NON_CONFORME", label: "Non conforme" },
+                          { value: "NON_APPLICABLE", label: "Non applicable" },
+                        ]}
+                      />
                     </label>
                     {d.resultat === "NON_CONFORME" && (
                       <label>
                         Gravité
-                        <select
+                        <SearchableSelect
                           value={d.gravite}
-                          onChange={(e) =>
+                          onChange={(v) =>
                             setDrafts({
                               ...drafts,
-                              [c.id]: { ...d, gravite: e.target.value },
+                              [c.id]: { ...d, gravite: v },
                             })
                           }
-                        >
-                          <option value="MINEURE">Mineure</option>
-                          <option value="MAJEURE">Majeure</option>
-                          <option value="CRITIQUE">Critique</option>
-                        </select>
+                          options={[
+                            { value: "MINEURE", label: "Mineure" },
+                            { value: "MAJEURE", label: "Majeure" },
+                            { value: "CRITIQUE", label: "Critique" },
+                          ]}
+                        />
                       </label>
                     )}
                     <label>

@@ -45,9 +45,9 @@ export function ConfigPage() {
                     {p.value === "ADMIN_SOCIETE"
                       ? "Utilisateurs, référentiels, config"
                       : p.value === "RESPONSABLE_SOCIETE"
-                        ? "CRUD gros & techniciens · contrats · interventions · audits · lecture clients/PdV/frigos/affectations"
+                        ? "CRUD gros & techniciens · contrats · interventions · audits · lecture clients/PdV/conservateurs/affectations"
                         : p.value.includes("GROS")
-                          ? "CRUD réseau clients / PdV / frigos · audits · contrats"
+                          ? "CRUD réseau clients / PdV / conservateurs · audits · contrats"
                           : p.value.includes("DETAILLE")
                             ? "Portail panne + suivi"
                             : p.value === "TECHNICIEN"

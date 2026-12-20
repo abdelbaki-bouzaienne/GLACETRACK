@@ -1,18 +1,23 @@
 import 'package:flutter/material.dart';
 
+import '../api/client.dart';
 import '../db/local_store.dart';
+import '../gestion/fields.dart';
+import '../net/form_errors.dart';
 import '../sync/sync_engine.dart';
-import '../widgets/photo_queue_button.dart';
+import '../widgets/existing_photos.dart';
 
 class ReclamationFormScreen extends StatefulWidget {
   const ReclamationFormScreen({
     super.key,
     required this.store,
     required this.sync,
+    this.api,
   });
 
   final LocalStore store;
   final SyncEngine sync;
+  final ApiClient? api;
 
   @override
   State<ReclamationFormScreen> createState() => _ReclamationFormScreenState();
@@ -33,37 +38,97 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
   }
 
   Future<void> _load() async {
+    if (widget.api != null) {
+      try {
+        final affs = await widget.api!.listAffectations();
+        final pdvs = await widget.api!.listPointsVente();
+        final frigos = await widget.api!.listRefrigerateurs();
+        final pdvNom = {
+          for (final p in pdvs) p['id'].toString(): p['nom']?.toString() ?? ''
+        };
+        final serie = {
+          for (final f in frigos)
+            f['id'].toString(): f['numero_serie']?.toString() ?? '',
+        };
+        setState(() {
+          _affs = [
+            for (final a in affs)
+              {
+                ...a,
+                '_label':
+                    '${serie[a['refrigerateur_id'].toString()] ?? 'Conservateur'} · ${pdvNom[a['point_vente_id'].toString()] ?? 'PdV'}',
+              },
+          ];
+          if (_affs.isNotEmpty) _affId = _affs.first['id'].toString();
+        });
+        return;
+      } catch (_) {}
+    }
     final affs = await widget.store.listAffectations();
-    // Préférer affectations actives si le champ est présent
-    final actives = affs
-        .where((a) {
-          final s = (a['statut'] as String?)?.toUpperCase();
-          return s == null || s == 'ACTIVE' || s == 'AFFECTE' || s == 'LIVREE';
-        })
-        .toList();
+    final actives = affs.where((a) {
+      final s = (a['statut'] as String?)?.toUpperCase();
+      return s == null || s == 'ACTIVE' || s == 'AFFECTE' || s == 'LIVREE';
+    }).toList();
     setState(() {
       _affs = actives.isEmpty ? affs : actives;
       if (_affs.isNotEmpty) _affId = _affs.first['id'] as String;
     });
   }
 
+  String _affItemLabel(Map<String, dynamic> a) =>
+      a['_label']?.toString() ??
+      (a['refrigerateur_id'] as String?)?.substring(0, 8) ??
+      '?';
+
+  String? _affLabel(String? id) {
+    if (id == null) return null;
+    for (final a in _affs) {
+      if (a['id'].toString() == id) return _affItemLabel(a);
+    }
+    return null;
+  }
+
   Future<void> _submit() async {
+    if (_busy) return;
     if (_affId == null || _desc.text.trim().isEmpty) {
       setState(() => _status = 'Choisir une affectation et décrire la panne');
       return;
     }
-    setState(() => _busy = true);
+    _busy = true;
+    setState(() {});
     try {
-      final id = await widget.sync.queueReclamation(
-        affectationId: _affId!,
-        description: _desc.text.trim(),
-      );
+      var queued = false;
+      final created = widget.api == null
+          ? <String, dynamic>{
+              'id': await widget.sync.queueReclamation(
+                affectationId: _affId!,
+                description: _desc.text.trim(),
+              ),
+            }
+          : await onlineOrQueue(
+              online: () => widget.api!.createReclamation({
+                'reference': 'PAN-${DateTime.now().millisecondsSinceEpoch}',
+                'affectation_id': _affId,
+                'description': _desc.text.trim(),
+                'priorite': 'NORMALE',
+              }),
+              queue: () async {
+                queued = true;
+                final id = await widget.sync.queueReclamation(
+                  affectationId: _affId!,
+                  description: _desc.text.trim(),
+                );
+                return {'id': id};
+              },
+            );
       setState(() {
-        _createdId = id;
-        _status = 'Réclamation créée en file offline — ajoutez des photos';
+        _createdId = created['id'].toString();
+        _status = queued || widget.api == null
+            ? 'Hors ligne — panne en file. Ajoutez les photos.'
+            : 'Panne enregistrée — ajoutez les photos';
       });
     } catch (e) {
-      setState(() => _status = '$e');
+      setState(() => _status = formErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -79,33 +144,19 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
           if (_status != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(_status!, style: const TextStyle(fontWeight: FontWeight.w600)),
+              child: Text(_status!,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
-          InputDecorator(
-            decoration: const InputDecoration(
-              labelText: 'Affectation frigo',
-              border: OutlineInputBorder(),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                isExpanded: true,
-                value: _affId,
-                items: _affs
-                    .map(
-                      (a) => DropdownMenuItem(
-                        value: a['id'] as String,
-                        child: Text(
-                          '${(a['refrigerateur_id'] as String?)?.substring(0, 8) ?? '?'} @ PV ${(a['point_vente_id'] as String?)?.substring(0, 8) ?? '?'}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: _createdId != null
-                    ? null
-                    : (v) => setState(() => _affId = v),
-              ),
-            ),
+          SearchablePickField(
+            label: 'Affectation conservateur',
+            valueId: _affId,
+            valueLabel: _affLabel(_affId),
+            rows: [
+              for (final a in _affs) {...a, 'id': a['id'].toString()},
+            ],
+            itemLabel: _affItemLabel,
+            enabled: _createdId == null,
+            onSelected: (row) => setState(() => _affId = row['id'].toString()),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -121,15 +172,25 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
           if (_createdId == null)
             FilledButton(
               onPressed: _busy ? null : _submit,
-              child: const Text('Enregistrer hors-ligne'),
+              child: Text(widget.api == null
+                  ? 'Enregistrer hors-ligne'
+                  : 'Enregistrer'),
             )
           else ...[
-            PhotoQueueButton(
+            PhotoSlot(
               sync: widget.sync,
               categorie: 'REPARATION',
               linkField: 'reclamation_id',
               linkId: _createdId!,
-              label: 'Photo de la panne',
+              label: 'Photo panne',
+            ),
+            const SizedBox(height: 8),
+            PhotoSlot(
+              sync: widget.sync,
+              categorie: 'REFRIGERATEUR',
+              linkField: 'reclamation_id',
+              linkId: _createdId!,
+              label: 'Vue conservateur',
             ),
             const SizedBox(height: 8),
             OutlinedButton(

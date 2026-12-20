@@ -7,14 +7,22 @@ import '../api/client.dart';
 import '../carte/carte_points.dart';
 import '../carte/osrm.dart';
 import '../db/local_store.dart';
+import '../net/offline.dart';
+import '../widgets/appeler.dart';
 import '../widgets/pdv_pin.dart';
 
 /// Carte du parc. Même source que le web : `GET /api/carte/points-vente`.
 class CarteScreen extends StatefulWidget {
-  const CarteScreen({super.key, required this.api, required this.store});
+  const CarteScreen({
+    super.key,
+    required this.api,
+    required this.store,
+    this.versId,
+  });
 
   final ApiClient api;
   final LocalStore store;
+  final String? versId;
 
   @override
   State<CarteScreen> createState() => _CarteScreenState();
@@ -62,6 +70,8 @@ class _CarteScreenState extends State<CarteScreen> {
       'revendeur_gros_id': p['revendeur_gros_id']?.toString() ?? '',
       'revendeur_gros_nom': p['revendeur_gros_nom']?.toString() ?? '',
       'revendeur_detaille_nom': p['revendeur_detaille_nom']?.toString() ?? '',
+      'telephone': p['telephone']?.toString() ?? '',
+      'responsable': p['responsable']?.toString() ?? '',
       'lat': (p['lat'] as num).toDouble(),
       'lon': (p['lon'] as num).toDouble(),
       'frigos': frigos,
@@ -164,9 +174,12 @@ class _CarteScreenState extends State<CarteScreen> {
           if (p['lat'] is num && p['lon'] is num) _fromApi(p),
       ];
     } catch (e) {
-      error = '$e';
       rows = await widget.store.listCartePoints();
-      if (rows.isNotEmpty) error = null;
+      if (rows.isEmpty) {
+        error = isOfflineError(e)
+            ? 'Hors ligne — aucun point local. Synchronisez une fois en ligne.'
+            : '$e';
+      }
     }
     if (!mounted) return;
     setState(() {
@@ -177,6 +190,14 @@ class _CarteScreenState extends State<CarteScreen> {
     if (rows.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || rows.isEmpty) return;
+      final cible = widget.versId;
+      if (cible != null) {
+        final match = rows.where((p) => p['id'] == cible);
+        if (match.isNotEmpty) {
+          _itineraire(match.first);
+          return;
+        }
+      }
       final coords = [
         for (final p in rows) LatLng(p['lat'] as double, p['lon'] as double),
       ];
@@ -242,9 +263,9 @@ class _CarteScreenState extends State<CarteScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text('Frigos (${frigos.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text('Conservateurs (${frigos.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
                   if (frigos.isEmpty)
-                    const Text('Aucun frigo affecté.')
+                    const Text('Aucun conservateur affecté.')
                   else
                     for (final f in frigos)
                       ListTile(
@@ -286,6 +307,18 @@ class _CarteScreenState extends State<CarteScreen> {
                       busy ? 'Localisation / calcul…' : 'Itinéraire depuis ma position',
                     ),
                   ),
+                  if (telephoneUtile(p['telephone'] as String?) != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => appeler(context, p['telephone'] as String?),
+                      icon: const Icon(Icons.phone_outlined),
+                      label: Text(
+                        (p['responsable'] as String?)?.trim().isNotEmpty == true
+                            ? 'Appeler ${p['responsable']}'
+                            : 'Appeler le responsable',
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   const Text(
                     'Départ = GPS de cet appareil · Arrivée = ce point de vente (OSRM).',
@@ -338,7 +371,7 @@ class _CarteScreenState extends State<CarteScreen> {
                     controller: _search,
                     decoration: const InputDecoration(
                       labelText: 'Recherche',
-                      hintText: 'PdV, frigo, ville…',
+                      hintText: 'PdV, conservateur, ville…',
                       prefixIcon: Icon(Icons.search),
                       isDense: true,
                     ),
@@ -364,12 +397,12 @@ class _CarteScreenState extends State<CarteScreen> {
                     (v) => setSheet(() => draft = draft.copyWith(revendeurId: v)),
                   ),
                   _menu(
-                    'État des frigos',
+                    'État des conservateurs',
                     draft.etat,
                     const [
-                      (id: 'FONCTIONNEL', label: 'Avec frigo fonctionnel'),
-                      (id: 'EN_MAINTENANCE', label: 'Avec frigo en maintenance'),
-                      (id: 'EN_PANNE', label: 'Avec frigo en panne'),
+                      (id: 'FONCTIONNEL', label: 'Avec conservateur fonctionnel'),
+                      (id: 'EN_MAINTENANCE', label: 'Avec conservateur en maintenance'),
+                      (id: 'EN_PANNE', label: 'Avec conservateur en panne'),
                     ],
                     (v) => setSheet(() => draft = draft.copyWith(etat: v)),
                   ),
@@ -460,7 +493,7 @@ class _CarteScreenState extends State<CarteScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        '${visibles.length} PdV · $frigos frigos · ${litresTotal(visibles)} L',
+                        '${visibles.length} PdV · $frigos conservateurs · ${litresTotal(visibles)} L',
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                       ),
                     ),
@@ -623,16 +656,32 @@ Widget _menu(
 ) {
   return Padding(
     padding: const EdgeInsets.only(top: 8),
-    child: DropdownButtonFormField<String>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label, isDense: true),
-      items: [
-        const DropdownMenuItem(value: '', child: Text('Tous')),
-        for (final o in options)
-          DropdownMenuItem(value: o.id, child: Text(o.label, overflow: TextOverflow.ellipsis)),
-      ],
-      onChanged: (v) => onChanged(v ?? ''),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final current = value;
+        return DropdownMenu<String>(
+          key: ValueKey('$label-$current-${options.length}'),
+          initialSelection: current,
+          label: Text(label),
+          expandedInsets: EdgeInsets.zero,
+          width: constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : MediaQuery.sizeOf(context).width - 32,
+          enableFilter: true,
+          enableSearch: true,
+          requestFocusOnTap: true,
+          inputDecorationTheme: const InputDecorationTheme(
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+          dropdownMenuEntries: [
+            const DropdownMenuEntry(value: '', label: 'Tous'),
+            for (final o in options)
+              DropdownMenuEntry(value: o.id, label: o.label),
+          ],
+          onSelected: (v) => onChanged(v ?? ''),
+        );
+      },
     ),
   );
 }

@@ -37,7 +37,7 @@ BEGIN
   SELECT r.revendeur_gros_id INTO v_gros
   FROM refrigerateur r WHERE r.id = v_row.refrigerateur_id;
   IF v_gros IS DISTINCT FROM app_gros_id() THEN
-    RAISE EXCEPTION 'Affectation hors périmètre (frigo)' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'Affectation hors périmètre (conservateur)' USING ERRCODE = '42501';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM point_vente pv
@@ -82,7 +82,7 @@ BEGIN
   SELECT r.revendeur_gros_id INTO v_gros
   FROM refrigerateur r WHERE r.id = v_row.refrigerateur_id;
   IF v_gros IS DISTINCT FROM app_gros_id() THEN
-    RAISE EXCEPTION 'Affectation hors périmètre (frigo)' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'Affectation hors périmètre (conservateur)' USING ERRCODE = '42501';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM point_vente pv

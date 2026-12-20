@@ -30,7 +30,7 @@ type SessionCtx = {
   role: RoleKey;
       /** CRUD clients / PdV — revendeur gros uniquement */
       canWriteReseau: boolean;
-      /** CRUD frigos + affectations — société ou gros */
+      /** CRUD conservateurs + affectations — société ou gros */
       canWriteParc: boolean;
       /** CRUD gros, techniciens, interventions, contrats, audits (responsable société) */
       canWriteSociete: boolean;

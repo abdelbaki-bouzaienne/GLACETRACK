@@ -3,18 +3,24 @@
 export type PdvPinType = {
   code: string;
   label: string;
-  color: string;
 };
 
 export const PDV_PIN_TYPES: PdvPinType[] = [
-  { code: "EPICERIE", label: "Épicerie", color: "#1D6FE8" },
-  { code: "SUPERETTE", label: "Superette", color: "#1F9D4A" },
-  { code: "SUPERMARCHE", label: "Supermarché", color: "#E86A12" },
-  { code: "GRANDE_SURFACE", label: "Grande surface", color: "#7A3FF2" },
-  { code: "AUTRE", label: "Autre", color: "#667085" },
+  { code: "EPICERIE", label: "Épicerie" },
+  { code: "SUPERETTE", label: "Superette" },
+  { code: "SUPERMARCHE", label: "Supermarché" },
+  { code: "GRANDE_SURFACE", label: "Grande surface" },
+  { code: "AUTRE", label: "Autre" },
 ];
 
 export type PinAlert = "ok" | "maint" | "panne";
+
+/** La couleur du marqueur est l'état du parc, pas le type de magasin. */
+export const PIN_STATE_COLOR: Record<PinAlert, string> = {
+  ok: "#1F8A4C",
+  maint: "#E3A008",
+  panne: "#D92D20",
+};
 
 export function pinImageId(type: string | null | undefined, alert: PinAlert): string {
   const code = PDV_PIN_TYPES.some((t) => t.code === type) ? type : "AUTRE";
@@ -43,6 +49,7 @@ export function drawPdvPin(typeCode: string, alert: PinAlert): ImageData {
   const r = W * 0.38;
   const headX = W / 2;
   const headY = r + 2;
+  const fill = PIN_STATE_COLOR[alert];
 
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.28)";
@@ -54,37 +61,25 @@ export function drawPdvPin(typeCode: string, alert: PinAlert): ImageData {
   ctx.lineTo(headX, H - 1);
   ctx.lineTo(headX + r * 0.46, headY + r * 0.42);
   ctx.closePath();
-  ctx.fillStyle = spec.color;
+  ctx.fillStyle = fill;
   ctx.fill();
   ctx.restore();
-
-  ctx.beginPath();
-  ctx.arc(headX, headY, r * 0.68, 0, Math.PI * 2);
-  ctx.fillStyle = "#fff";
-  ctx.fill();
 
   ctx.save();
   ctx.translate(headX, headY);
-  drawGlyph(ctx, spec.color, spec.code, r * 0.95);
+  drawGlyph(ctx, "#fff", fill, spec.code, r * 0.95);
   ctx.restore();
-
-  if (alert !== "ok") {
-    const cx = headX + r * 0.72;
-    const cy = headY - r * 0.72;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 4.2, 0, Math.PI * 2);
-    ctx.fillStyle = "#fff";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(cx, cy, 3.1, 0, Math.PI * 2);
-    ctx.fillStyle = alert === "panne" ? "#B42318" : "#B54708";
-    ctx.fill();
-  }
 
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-function drawGlyph(ctx: CanvasRenderingContext2D, color: string, code: string, s: number) {
+function drawGlyph(
+  ctx: CanvasRenderingContext2D,
+  color: string,
+  cut: string,
+  code: string,
+  s: number
+) {
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
   ctx.lineWidth = 1.45;
@@ -101,7 +96,7 @@ function drawGlyph(ctx: CanvasRenderingContext2D, color: string, code: string, s
     ctx.lineTo(s * 0.42, s * 0.02);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = "#fff";
+    ctx.strokeStyle = cut;
     ctx.beginPath();
     ctx.moveTo(-s * 0.34, s * 0.16);
     ctx.lineTo(s * 0.34, s * 0.16);

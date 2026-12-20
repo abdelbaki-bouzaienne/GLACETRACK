@@ -15,14 +15,16 @@ router = APIRouter(prefix="/carte", tags=["carte"])
 PARC_SQL = """
 SELECT r.id AS refrigerateur_id, r.numero_serie, r.etat,
        pv.id AS point_vente_id, pv.code AS point_vente_code, pv.nom AS point_vente_nom,
-       pv.type_point_vente, pv.adresse,
+       pv.type_point_vente, pv.adresse, pv.telephone AS point_vente_telephone,
+       ae.id AS affectation_id,
        ST_X(pv.geom::geometry) AS lon, ST_Y(pv.geom::geometry) AS lat,
        m.marque, m.modele, m.volume_litres,
        v.id AS ville_id, v.nom AS ville_nom,
        z.id AS zone_id, z.code AS zone_code, z.nom AS zone_nom,
        rg.id AS revendeur_gros_id, rg.code AS revendeur_gros_code,
        rg.raison_sociale AS revendeur_gros_nom,
-       rd.id AS revendeur_detaille_id, rd.raison_sociale AS revendeur_detaille_nom
+       rd.id AS revendeur_detaille_id, rd.raison_sociale AS revendeur_detaille_nom,
+       rd.telephone AS detaille_telephone, rd.responsable AS detaille_responsable
 FROM affectation_equipement ae
 JOIN refrigerateur r ON r.id = ae.refrigerateur_id
 JOIN point_vente pv ON pv.id = ae.point_vente_id
@@ -116,6 +118,8 @@ async def carte_points_vente(user: Annotated[CurrentUser, Depends(get_current_us
                 nom=head["point_vente_nom"],
                 type_point_vente=head["type_point_vente"],
                 adresse=head["adresse"],
+                telephone=head["point_vente_telephone"] or head["detaille_telephone"],
+                responsable=head["detaille_responsable"],
                 lon=float(head["lon"]),
                 lat=float(head["lat"]),
                 zone_id=head["zone_id"],
@@ -140,6 +144,7 @@ async def carte_points_vente(user: Annotated[CurrentUser, Depends(get_current_us
                         marque=f["marque"],
                         modele=f["modele"],
                         volume_litres=f["volume_litres"],
+                        affectation_id=f["affectation_id"],
                     )
                     for f in frigos
                 ],

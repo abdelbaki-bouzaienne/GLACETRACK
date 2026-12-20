@@ -70,12 +70,17 @@ class ZoneOut(OrmModel):
     nom: str
     description: str | None = None
     actif: bool = True
+    revendeur_gros_id: UUID | None = None
+    revendeur_gros_code: str | None = None
+    revendeur_gros_nom: str | None = None
 
 
 class ZoneCreate(BaseModel):
     code: str
     nom: str
     description: str | None = None
+    revendeur_gros_id: UUID | None = None
+    motif: str | None = None
 
 
 class ZoneUpdate(BaseModel):
@@ -84,6 +89,11 @@ class ZoneUpdate(BaseModel):
     actif: bool | None = None
     # Réaffecte ces villes vers la zone (via affectation_ville_zone)
     ville_ids: list[UUID] | None = None
+    # Réaffecte toutes les villes de ces gouvernorats vers la zone
+    gouvernorat_ids: list[UUID] | None = None
+    # Change le revendeur gros courant de la zone
+    revendeur_gros_id: UUID | None = None
+    motif: str | None = None
 
 
 class VilleOut(OrmModel):
@@ -200,6 +210,8 @@ class GrosArbrePdv(OrmModel):
     code: str
     nom: str
     ville_id: UUID | None = None
+    adresse: str | None = None
+    ville_nom: str | None = None
     nb_frigos: int = 0
     volume_total_litres: int = 0
     frigos: list[GrosArbreFrigo] = []
@@ -210,6 +222,8 @@ class GrosArbreClient(OrmModel):
     code: str
     raison_sociale: str
     actif: bool = True
+    responsable: str | None = None
+    telephone: str | None = None
     nb_pdv: int = 0
     nb_frigos: int = 0
     volume_total_litres: int = 0
@@ -291,6 +305,8 @@ class PointVenteOut(OrmModel):
     telephone: str | None = None
     email: str | None = None
     superficie: float | None = None
+    contrat_numero: str | None = None
+    contrat_date: date | None = None
     actif: bool = True
     position: GeoPoint | None = None
     updated_at: datetime | None = None
@@ -309,6 +325,8 @@ class PointVenteCreate(BaseModel):
     telephone: str | None = None
     email: str | None = None
     superficie: float | None = None
+    contrat_numero: str | None = None
+    contrat_date: date | None = None
     position: GeoPoint | None = None
     id: UUID | None = None
 
@@ -319,6 +337,8 @@ class PointVenteUpdate(BaseModel):
     telephone: str | None = None
     email: str | None = None
     superficie: float | None = None
+    contrat_numero: str | None = None
+    contrat_date: date | None = None
     position: GeoPoint | None = None
     actif: bool | None = None
     version: int
@@ -787,6 +807,7 @@ class CarteFrigoOut(BaseModel):
     marque: str | None = None
     modele: str | None = None
     volume_litres: int | None = None
+    affectation_id: UUID | None = None
 
 
 class CartePointOut(BaseModel):
@@ -819,6 +840,8 @@ class CartePointVenteOut(BaseModel):
     nom: str
     type_point_vente: str | None = None
     adresse: str | None = None
+    telephone: str | None = None
+    responsable: str | None = None
     lon: float
     lat: float
     zone_id: UUID | None = None

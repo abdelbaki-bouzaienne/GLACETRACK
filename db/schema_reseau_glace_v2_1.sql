@@ -218,6 +218,8 @@ CREATE TABLE point_vente (
     superficie             NUMERIC(12,2) CHECK (superficie IS NULL OR superficie >= 0),
     telephone              VARCHAR(30),
     email                  VARCHAR(150),
+    contrat_numero         VARCHAR(60),
+    contrat_date           DATE,
     actif                  BOOLEAN NOT NULL DEFAULT TRUE,
     updated_at             TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     version                INTEGER NOT NULL DEFAULT 1

@@ -56,12 +56,12 @@ docker compose up --build
 ## Fonctionnalités web (pilote)
 
 - Matrice de navigation / droits par rôle
-- CRUD réseau (clients, PdV, frigos, affectations) + FilterBar
+- CRUD réseau (clients, PdV, conservateurs, affectations) + FilterBar
 - Carte F/M/P + itinéraire GPS→PdV
 - Audits : planification gros + **réalisation** (critères / résultats / actions / photos)
 - Réclamations : validation gros, 0/1/N interventions, clôture conditionnelle
 - Contrats d’engagement : CRUD, **signatures écran**, **PDF** (SHA-256)
-- Fiche frigo : **QR**, photos, **historique réparations**
+- Fiche conservateur : **QR**, photos, **historique réparations**
 - Upload photos/fichiers (`POST /api/documents/upload` → stockage local)
 
 ## Backend (local)

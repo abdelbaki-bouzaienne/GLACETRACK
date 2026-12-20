@@ -16,6 +16,9 @@ import {
 } from "../api";
 import { AuditRealisation } from "../components/AuditRealisation";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { ItineraireButton } from "../components/ItineraireButton";
+import { ViewSwitch } from "../components/listTools";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { StatusAgenda } from "../components/StatusAgenda";
 import { useSession } from "../session";
 
@@ -73,7 +76,7 @@ export function AuditsPage() {
 
   const pdvNom = (id: string) => {
     const p = pdvs.find((x) => x.id === id);
-    return p ? `${p.code} — ${p.nom}` : id.slice(0, 8);
+    return p ? `${p.nom} — ${p.code}` : id.slice(0, 8);
   };
   const auditeurNom = (id: string) =>
     auditeurs.find((a) => a.id === id)?.nom_complet ?? id.slice(0, 8);
@@ -197,26 +200,14 @@ export function AuditsPage() {
           </p>
         </div>
         <div className="row-actions">
-          <div className="tab-bar" role="tablist" aria-label="Vue">
-            <button
-              type="button"
-              role="tab"
-              className={view === "table" ? "tab active" : "tab"}
-              aria-selected={view === "table"}
-              onClick={() => setView("table")}
-            >
-              Tableau
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className={view === "agenda" ? "tab active" : "tab"}
-              aria-selected={view === "agenda"}
-              onClick={() => setView("agenda")}
-            >
-              Agenda
-            </button>
-          </div>
+          <ViewSwitch
+            value={view}
+            onChange={(id) => setView(id as typeof view)}
+            options={[
+              { id: "table", label: "Tableau", icon: "table" },
+              { id: "agenda", label: "Agenda", icon: "agenda" },
+            ]}
+          />
           {canPlan && (
             <button type="button" className="btn-primary" onClick={openCreate}>
               Planifier un audit
@@ -232,22 +223,20 @@ export function AuditsPage() {
             <h3>Comparer deux audits</h3>
           </header>
           <div className="row-actions" style={{ flexWrap: "wrap", gap: "0.75rem" }}>
-            <select value={cmpA} onChange={(e) => setCmpA(e.target.value)}>
-              <option value="">Audit A…</option>
-              {rows.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.reference}
-                </option>
-              ))}
-            </select>
-            <select value={cmpB} onChange={(e) => setCmpB(e.target.value)}>
-              <option value="">Audit B…</option>
-              {rows.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.reference}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              value={cmpA}
+              onChange={setCmpA}
+              allowEmpty
+              emptyLabel="Audit A…"
+              options={rows.map((r) => ({ value: r.id, label: r.reference }))}
+            />
+            <SearchableSelect
+              value={cmpB}
+              onChange={setCmpB}
+              allowEmpty
+              emptyLabel="Audit B…"
+              options={rows.map((r) => ({ value: r.id, label: r.reference }))}
+            />
             <button
               type="button"
               className="btn-primary"
@@ -282,7 +271,7 @@ export function AuditsPage() {
                   {cmp.criteres.map((c) => (
                     <tr key={c.critere_id}>
                       <td>
-                        {c.code} — {c.libelle}
+                        {c.libelle} — {c.code}
                       </td>
                       <td>
                         {c.resultat_a ?? "—"}
@@ -302,7 +291,17 @@ export function AuditsPage() {
         </section>
       )}
 
-      <FilterBar resultCount={filtered.length} resultLabel="audits">
+      <FilterBar
+        resultCount={filtered.length}
+        resultLabel="audits"
+        filtersActive={Boolean(q || statutF || duF || auF)}
+        onReset={() => {
+          setQ("");
+          setStatutF("");
+          setDuF("");
+          setAuF("");
+        }}
+      >
         <FilterField label="Recherche">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Réf., PdV…" />
         </FilterField>
@@ -313,13 +312,18 @@ export function AuditsPage() {
           <input type="date" value={auF} onChange={(e) => setAuF(e.target.value)} />
         </FilterField>
         <FilterField label="Statut">
-          <select value={statutF} onChange={(e) => setStatutF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="PLANIFIE">Planifié</option>
-            <option value="EN_COURS">En cours</option>
-            <option value="TERMINE">Terminé</option>
-            <option value="ANNULE">Annulé</option>
-          </select>
+          <SearchableSelect
+            value={statutF}
+            onChange={setStatutF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "PLANIFIE", label: "Planifié" },
+              { value: "EN_COURS", label: "En cours" },
+              { value: "TERMINE", label: "Terminé" },
+              { value: "ANNULE", label: "Annulé" },
+            ]}
+          />
         </FilterField>
       </FilterBar>
       {view === "table" ? (
@@ -339,7 +343,12 @@ export function AuditsPage() {
               {filtered.map((r) => (
                 <tr key={r.id}>
                   <td className="mono">{r.reference}</td>
-                  <td>{pdvNom(r.point_vente_id)}</td>
+                  <td>
+                    <span className="pdv-cell">
+                      <span>{pdvNom(r.point_vente_id)}</span>
+                      <ItineraireButton pdvId={r.point_vente_id} />
+                    </span>
+                  </td>
                   <td>{r.date_planifiee}</td>
                   <td>{r.statut}</td>
                   {(canPlan || canWriteReseau) && (
@@ -418,18 +427,17 @@ export function AuditsPage() {
                 </label>
                 <label>
                   Modèle
-                  <select
+                  <SearchableSelect
                     required
                     value={form.modele_id}
-                    onChange={(e) => setForm({ ...form, modele_id: e.target.value })}
-                  >
-                    <option value="">Choisir…</option>
-                    {modeles.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.code} — {m.nom}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, modele_id: v })}
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    options={modeles.map((m) => ({
+                      value: m.id,
+                      label: `${m.nom} — ${m.code}`,
+                    }))}
+                  />
                 </label>
               </>
             )}
@@ -437,35 +445,33 @@ export function AuditsPage() {
               <>
                 <label>
                   Point de vente
-                  <select
+                  <SearchableSelect
                     required
                     value={form.point_vente_id}
-                    onChange={(e) => setForm({ ...form, point_vente_id: e.target.value })}
+                    onChange={(v) => setForm({ ...form, point_vente_id: v })}
                     disabled={Boolean(editing) && !canPlan}
-                  >
-                    <option value="">Choisir…</option>
-                    {pdvs.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.code} — {p.nom}
-                      </option>
-                    ))}
-                  </select>
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    options={pdvs.map((p) => ({
+                      value: p.id,
+                      label: `${p.nom} — ${p.code}`,
+                    }))}
+                  />
                 </label>
                 <label>
                   Auditeur
-                  <select
+                  <SearchableSelect
                     required
                     value={form.auditeur_id}
-                    onChange={(e) => setForm({ ...form, auditeur_id: e.target.value })}
+                    onChange={(v) => setForm({ ...form, auditeur_id: v })}
                     disabled={Boolean(editing) && !canPlan}
-                  >
-                    <option value="">Choisir…</option>
-                    {auditeurs.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.nom_complet}
-                      </option>
-                    ))}
-                  </select>
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    options={auditeurs.map((a) => ({
+                      value: a.id,
+                      label: a.nom_complet,
+                    }))}
+                  />
                 </label>
                 <label>
                   Date planifiée
@@ -483,15 +489,16 @@ export function AuditsPage() {
               <>
                 <label>
                   Statut
-                  <select
+                  <SearchableSelect
                     value={form.statut}
-                    onChange={(e) => setForm({ ...form, statut: e.target.value })}
-                  >
-                    <option value="PLANIFIE">Planifié</option>
-                    <option value="EN_COURS">En cours</option>
-                    <option value="TERMINE">Terminé</option>
-                    <option value="ANNULE">Annulé</option>
-                  </select>
+                    onChange={(v) => setForm({ ...form, statut: v })}
+                    options={[
+                      { value: "PLANIFIE", label: "Planifié" },
+                      { value: "EN_COURS", label: "En cours" },
+                      { value: "TERMINE", label: "Terminé" },
+                      { value: "ANNULE", label: "Annulé" },
+                    ]}
+                  />
                 </label>
                 <label>
                   Commentaire

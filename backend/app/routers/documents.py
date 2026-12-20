@@ -168,10 +168,12 @@ async def download_document(
     path = resolve_path(row["chemin_stockage"])
     if not path.is_file():
         raise HTTPException(404, "Fichier absent du stockage")
+    mime = row["type_mime"] or "application/octet-stream"
     return FileResponse(
         path,
-        media_type=row["type_mime"],
+        media_type=mime,
         filename=row["nom_fichier"],
+        content_disposition_type="inline" if mime.startswith("image/") else "attachment",
     )
 
 

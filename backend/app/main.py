@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .db import close_pools, connect_pools
+from .schema_patches import apply_schema_patches
 from .routers import (
     audits,
     auth,
@@ -24,6 +25,7 @@ from .routers import (
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await connect_pools()
+    await apply_schema_patches()
     yield
     await close_pools()
 

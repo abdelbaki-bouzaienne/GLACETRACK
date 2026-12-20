@@ -17,6 +17,9 @@ import {
   patchRevendeurGros,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { exportXls, ViewSwitch } from "../components/listTools";
+import { ClientArbres } from "../components/ReseauTree";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 const empty = {
@@ -46,7 +49,6 @@ export function RevendeursGrosPage() {
   const [delF, setDelF] = useState("");
   const [villeF, setVilleF] = useState("");
   const [view, setView] = useState<ViewMode>("table");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -132,10 +134,6 @@ export function RevendeursGrosPage() {
     [villes, dels, gouvF, delF, zoneF]
   );
 
-  function toggle(key: string) {
-    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
-  }
-
   function openCreate() {
     setEditing(null);
     setForm(empty);
@@ -213,110 +211,113 @@ export function RevendeursGrosPage() {
           <p className="lede">CRUD des partenaires grossistes du réseau.</p>
         </div>
         <div className="row-actions">
-          <div className="tab-bar" role="tablist" aria-label="Vue">
-            <button
-              type="button"
-              role="tab"
-              className={view === "table" ? "tab active" : "tab"}
-              aria-selected={view === "table"}
-              onClick={() => setView("table")}
-            >
-              Tableau
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className={view === "arbre" ? "tab active" : "tab"}
-              aria-selected={view === "arbre"}
-              onClick={() => setView("arbre")}
-            >
-              Arbre
-            </button>
-          </div>
+          <ViewSwitch
+            value={view}
+            onChange={(id) => setView(id as ViewMode)}
+            options={[
+              { id: "table", label: "Tableau", icon: "table" },
+              { id: "arbre", label: "Arbre", icon: "tree" },
+            ]}
+          />
           <button type="button" className="btn-primary" onClick={openCreate}>
-            Nouveau gros
+            + Nouveau gros
           </button>
         </div>
       </header>
       {error && <div className="error banner">{error}</div>}
 
       <FilterBar
-        resultCount={view === "table" ? filtered.length : arbreFiltered.length}
-        resultLabel="revendeurs"
+        exportName="revendeurs-gros.xls"
+        summary={`${totauxFiltres.n} revendeur${totauxFiltres.n > 1 ? "s" : ""} · ${totauxFiltres.clients.toLocaleString("fr-TN")} clients · ${totauxFiltres.frigos.toLocaleString("fr-TN")} conservateurs · ${totauxFiltres.litres.toLocaleString("fr-TN")} L`}
+        filtersActive={Boolean(q || actifF || zoneF || gouvF || delF || villeF)}
+        onReset={() => {
+          setQ("");
+          setActifF("");
+          setZoneF("");
+          setGouvF("");
+          setDelF("");
+          setVilleF("");
+        }}
+        onExport={() =>
+          exportXls(
+            "revendeurs-gros.xls",
+            ["Code", "Raison sociale", "Clients", "Conservateurs", "Volume (L)", "Actif"],
+            (view === "arbre" ? arbreFiltered : filtered).map((r) => [
+              r.code,
+              r.raison_sociale,
+              r.nb_clients ?? 0,
+              r.nb_frigos ?? 0,
+              r.volume_total_litres ?? 0,
+              r.actif ? "Oui" : "Non",
+            ]),
+          )
+        }
       >
         <FilterField label="Recherche">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Code, nom…" />
         </FilterField>
         <FilterField label="Actif">
-          <select value={actifF} onChange={(e) => setActifF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="1">Oui</option>
-            <option value="0">Non</option>
-          </select>
+          <SearchableSelect
+            value={actifF}
+            onChange={setActifF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "1", label: "Oui" },
+              { value: "0", label: "Non" },
+            ]}
+          />
         </FilterField>
         <FilterField label="Zone">
-          <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-            <option value="">Toutes</option>
-            {zones.map((z) => (
-              <option key={z.id} value={z.id}>
-                {z.code} — {z.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={zoneF}
+            onChange={setZoneF}
+            allowEmpty
+            emptyLabel="Toutes les zones"
+            options={zones.map((z) => ({ value: z.id, label: `${z.nom} — ${z.code}` }))}
+          />
         </FilterField>
         <FilterField label="Gouvernorat">
-          <select
+          <SearchableSelect
             value={gouvF}
-            onChange={(e) => {
-              setGouvF(e.target.value);
+            onChange={(v) => {
+              setGouvF(v);
               setDelF("");
               setVilleF("");
             }}
-          >
-            <option value="">Tous</option>
-            {gouv.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.code} — {g.nom}
-              </option>
-            ))}
-          </select>
+            allowEmpty
+            emptyLabel="Tous les gouvernorats"
+            options={gouv.map((g) => ({ value: g.id, label: `${g.nom} — ${g.code}` }))}
+          />
         </FilterField>
         <FilterField label="Délégation">
-          <select
+          <SearchableSelect
             value={delF}
-            onChange={(e) => {
-              setDelF(e.target.value);
+            onChange={(v) => {
+              setDelF(v);
               setVilleF("");
             }}
-          >
-            <option value="">Toutes</option>
-            {delsFiltered.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.code} — {d.nom}
-              </option>
-            ))}
-          </select>
+            allowEmpty
+            emptyLabel="Toutes les délégations"
+            options={delsFiltered.map((d) => ({
+              value: d.id,
+              label: `${d.nom} — ${d.code}`,
+            }))}
+          />
         </FilterField>
         <FilterField label="Ville">
-          <select value={villeF} onChange={(e) => setVilleF(e.target.value)}>
-            <option value="">Toutes</option>
-            {villesFiltered.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.code} — {v.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={villeF}
+            onChange={setVilleF}
+            allowEmpty
+            emptyLabel="Toutes les villes"
+            options={villesFiltered.map((v) => ({
+              value: v.id,
+              label: `${v.nom} — ${v.code}`,
+            }))}
+          />
         </FilterField>
       </FilterBar>
-
-      <p className="banner muted" style={{ marginTop: 0 }}>
-        {totauxFiltres.n} revendeur{totauxFiltres.n > 1 ? "s" : ""} ·{" "}
-        {totauxFiltres.clients.toLocaleString("fr-TN")} client
-        {totauxFiltres.clients > 1 ? "s" : ""} ·{" "}
-        {totauxFiltres.frigos.toLocaleString("fr-TN")} frigo
-        {totauxFiltres.frigos > 1 ? "s" : ""} ·{" "}
-        {totauxFiltres.litres.toLocaleString("fr-TN")} L
-      </p>
 
       {view === "table" ? (
         <div className="table-wrap">
@@ -326,7 +327,7 @@ export function RevendeursGrosPage() {
                 <th>Code</th>
                 <th>Raison sociale</th>
                 <th>Clients</th>
-                <th>Frigos</th>
+                <th>Conservateurs</th>
                 <th>Volume (L)</th>
                 <th>Téléphone</th>
                 <th>Email</th>
@@ -362,141 +363,17 @@ export function RevendeursGrosPage() {
           {filtered.length === 0 && <p className="empty-hint padded">Aucun revendeur gros.</p>}
         </div>
       ) : (
-        <div className="tree-panel">
-          {arbreFiltered.length === 0 && (
-            <p className="empty-hint padded">Aucun revendeur gros.</p>
-          )}
-          <ul className="tree-root">
-            {arbreFiltered.map((g) => {
-              const gKey = `g-${g.id}`;
-              const gOpen = expanded[gKey] ?? true;
-              return (
-                <li key={g.id} className="tree-node">
-                  <button
-                    type="button"
-                    className="tree-toggle"
-                    onClick={() => toggle(gKey)}
-                    aria-expanded={gOpen}
-                  >
-                    <span className="tree-caret">{gOpen ? "▾" : "▸"}</span>
-                    <strong>
-                      {g.code} — {g.raison_sociale}
-                    </strong>
-                    <span className="muted">
-                      {" "}
-                      · {g.nb_clients} client{g.nb_clients > 1 ? "s" : ""} · {g.nb_pdv}{" "}
-                      PdV · {g.nb_frigos} frigo{g.nb_frigos > 1 ? "s" : ""} ·{" "}
-                      {(g.volume_total_litres ?? 0).toLocaleString("fr-TN")} L
-                      {!g.actif ? " · inactif" : ""}
-                    </span>
-                  </button>
-                  {gOpen && (
-                    <ul className="tree-children">
-                      {g.clients.map((c) => {
-                        const cKey = `c-${c.id}-${g.id}`;
-                        const cOpen = expanded[cKey] ?? true;
-                        return (
-                          <li key={cKey} className="tree-node">
-                            <button
-                              type="button"
-                              className="tree-toggle"
-                              onClick={() => toggle(cKey)}
-                              aria-expanded={cOpen}
-                            >
-                              <span className="tree-caret">{cOpen ? "▾" : "▸"}</span>
-                              <span>
-                                Client {c.code} — {c.raison_sociale}
-                              </span>
-                              <span className="muted">
-                                {" "}
-                                · {c.nb_pdv ?? c.points_vente.length} PdV ·{" "}
-                                {c.nb_frigos ??
-                                  c.points_vente.reduce((s, p) => s + p.frigos.length, 0)}{" "}
-                                frigo
-                                {(c.nb_frigos ?? 0) > 1 ? "s" : ""} ·{" "}
-                                {(
-                                  c.volume_total_litres ??
-                                  c.points_vente.reduce(
-                                    (s, p) =>
-                                      s +
-                                      p.frigos.reduce((a, f) => a + (f.volume_litres ?? 0), 0),
-                                    0
-                                  )
-                                ).toLocaleString("fr-TN")}{" "}
-                                L
-                              </span>
-                            </button>
-                            {cOpen && (
-                              <ul className="tree-children">
-                                {c.points_vente.map((pv) => {
-                                  const pKey = `p-${pv.id}`;
-                                  const pOpen = expanded[pKey] ?? true;
-                                  return (
-                                    <li key={pv.id} className="tree-node">
-                                      <button
-                                        type="button"
-                                        className="tree-toggle"
-                                        onClick={() => toggle(pKey)}
-                                        aria-expanded={pOpen}
-                                      >
-                                        <span className="tree-caret">{pOpen ? "▾" : "▸"}</span>
-                                        <span>
-                                          PdV {pv.code} — {pv.nom}
-                                        </span>
-                                        <span className="muted">
-                                          {" "}
-                                          · {pv.nb_frigos ?? pv.frigos.length} frigo
-                                          {(pv.nb_frigos ?? pv.frigos.length) > 1 ? "s" : ""} ·{" "}
-                                          {(
-                                            pv.volume_total_litres ??
-                                            pv.frigos.reduce(
-                                              (s, f) => s + (f.volume_litres ?? 0),
-                                              0
-                                            )
-                                          ).toLocaleString("fr-TN")}{" "}
-                                          L
-                                        </span>
-                                      </button>
-                                      {pOpen && (
-                                        <ul className="tree-children tree-leaves">
-                                          {pv.frigos.length === 0 && (
-                                            <li className="muted">Aucun frigo affecté</li>
-                                          )}
-                                          {pv.frigos.map((f) => (
-                                            <li key={f.id}>
-                                              <span className="mono">{f.numero_serie}</span>
-                                              <span className="muted">
-                                                {" "}
-                                                · {f.etat}
-                                                {f.volume_litres != null
-                                                  ? ` · ${f.volume_litres} L`
-                                                  : ""}
-                                              </span>
-                                            </li>
-                                          ))}
-                                        </ul>
-                                      )}
-                                    </li>
-                                  );
-                                })}
-                                {c.points_vente.length === 0 && (
-                                  <li className="muted">Aucun point de vente</li>
-                                )}
-                              </ul>
-                            )}
-                          </li>
-                        );
-                      })}
-                      {g.clients.length === 0 && (
-                        <li className="muted">Aucun client</li>
-                      )}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+        <ClientArbres
+          groups={arbreFiltered.map((g) => ({
+            id: g.id,
+            banner: {
+              kicker: "Revendeur gros principal",
+              title: `${g.raison_sociale} — ${g.code}`,
+            },
+            clients: g.clients,
+          }))}
+          empty="Aucun revendeur gros."
+        />
       )}
 
       {open && (

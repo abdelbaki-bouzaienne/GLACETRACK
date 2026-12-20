@@ -3,13 +3,23 @@ import { Link } from "react-router-dom";
 import {
   Audit,
   CartePointVente,
+  Contrat,
   Intervention,
+  PointVente,
   Reclamation,
+  Refrigerateur,
+  RevendeurDetaille,
+  RevendeurGros,
   Utilisateur,
   fetchAudits,
   fetchCartePointsVente,
+  fetchClients,
+  fetchContrats,
   fetchInterventions,
+  fetchPointsVente,
   fetchReclamations,
+  fetchRefrigerateurs,
+  fetchRevendeursGros,
   fetchUtilisateurs,
 } from "../api";
 import { profilLabel } from "../auth";
@@ -31,6 +41,11 @@ export function DashboardPage() {
   const [intervs, setIntervs] = useState<Intervention[]>([]);
   const [audits, setAudits] = useState<Audit[]>([]);
   const [users, setUsers] = useState<Utilisateur[]>([]);
+  const [clients, setClients] = useState<RevendeurDetaille[]>([]);
+  const [contrats, setContrats] = useState<Contrat[]>([]);
+  const [grosList, setGrosList] = useState<RevendeurGros[] | null>(null);
+  const [pdvRegistre, setPdvRegistre] = useState<PointVente[] | null>(null);
+  const [frigos, setFrigos] = useState<Refrigerateur[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,33 +57,51 @@ export function DashboardPage() {
           if (!cancelled) setUsers(u);
           return;
         }
-        const tasks: Promise<unknown>[] = [fetchCartePointsVente(token)];
-        if (estResponsable || estGros || estDetaille) {
-          tasks.push(fetchReclamations(token).catch(() => []));
-        } else {
-          tasks.push(Promise.resolve([]));
-        }
-        if (estResponsable || estTechnicien) {
-          tasks.push(fetchInterventions(token).catch(() => []));
-        } else {
-          tasks.push(Promise.resolve([]));
-        }
-        if (estResponsable || estAuditeur || estGros) {
-          tasks.push(fetchAudits(token).catch(() => []));
-        } else {
-          tasks.push(Promise.resolve([]));
-        }
-        const [c, r, i, a] = (await Promise.all(tasks)) as [
+        const [c, r, i, a, cls, cons, gros, magasins, liste] = (await Promise.all([
+          fetchCartePointsVente(token),
+          estResponsable || estGros || estDetaille
+            ? fetchReclamations(token).catch(() => [])
+            : Promise.resolve([]),
+          estResponsable || estTechnicien
+            ? fetchInterventions(token).catch(() => [])
+            : Promise.resolve([]),
+          estResponsable || estAuditeur || estGros
+            ? fetchAudits(token).catch(() => [])
+            : Promise.resolve([]),
+          estGros || estResponsable
+            ? fetchClients(token).catch(() => [])
+            : Promise.resolve([]),
+          estGros ? fetchContrats(token).catch(() => []) : Promise.resolve([]),
+          estResponsable
+            ? fetchRevendeursGros(token).catch(() => [])
+            : Promise.resolve([]),
+          estResponsable
+            ? fetchPointsVente(token).catch(() => [])
+            : Promise.resolve([]),
+          estResponsable || estGros || estDetaille
+            ? fetchRefrigerateurs(token).catch(() => null)
+            : Promise.resolve(null),
+        ])) as [
           CartePointVente[],
           Reclamation[],
           Intervention[],
           Audit[],
+          RevendeurDetaille[],
+          Contrat[],
+          RevendeurGros[],
+          PointVente[],
+          Refrigerateur[] | null,
         ];
         if (!cancelled) {
           setPdvs(c);
           setRecs(r);
           setIntervs(i);
           setAudits(a);
+          setClients(cls);
+          setContrats(cons);
+          setGrosList(estResponsable ? gros : null);
+          setPdvRegistre(estResponsable ? magasins : null);
+          setFrigos(liste);
         }
       } catch (e) {
         if (!cancelled) {
@@ -97,8 +130,51 @@ export function DashboardPage() {
       m: list.reduce((n, p) => n + p.nb_maintenance, 0),
       p: list.reduce((n, p) => n + p.nb_panne, 0),
       total: list.reduce((n, p) => n + p.nb_total, 0),
+      litres: list.reduce(
+        (n, p) => n + p.refrigerateurs.reduce((s, f) => s + (f.volume_litres ?? 0), 0),
+        0,
+      ),
     };
   }, [pdvs]);
+
+  const volumes = useMemo(() => {
+    let ok = 0;
+    let maint = 0;
+    let panne = 0;
+    for (const pv of pdvs ?? []) {
+      for (const f of pv.refrigerateurs) {
+        const v = f.volume_litres ?? 0;
+        if (f.etat === "FONCTIONNEL") ok += v;
+        else if (f.etat === "EN_MAINTENANCE") maint += v;
+        else if (f.etat === "EN_PANNE" || f.etat === "HORS_SERVICE") panne += v;
+      }
+    }
+    return { ok, maint, panne, total: ok + maint + panne };
+  }, [pdvs]);
+
+  const parc = useMemo(() => (frigos ? splitParc(frigos) : null), [frigos]);
+
+  const grosBoard = useMemo(() => {
+    const actifs = clients.filter((c) => c.actif !== false).length;
+    const alertes = new Set(
+      (pdvs ?? [])
+        .filter((p) => p.nb_panne > 0 && p.revendeur_detaille_id)
+        .map((p) => p.revendeur_detaille_id as string),
+    );
+    const today = new Date().toISOString().slice(0, 10);
+    const base = contrats.filter((c) => c.statut === "ACTIF" || c.statut === "EXPIRE");
+    const aJour = contrats.filter(
+      (c) => c.statut === "ACTIF" && (!c.date_fin || c.date_fin >= today),
+    );
+    return {
+      actifs,
+      total: clients.length,
+      alertes: alertes.size,
+      aJour: aJour.length,
+      contrats: base.length,
+      froid: kpis.total ? Math.round((kpis.f / kpis.total) * 100) : 0,
+    };
+  }, [clients, contrats, pdvs, kpis]);
 
   const userKpis = useMemo(() => {
     const actifs = users.filter((u) => u.actif !== false).length;
@@ -128,11 +204,11 @@ export function DashboardPage() {
     role === "admin"
       ? "Utilisateurs, rôles, configuration et référentiels — hors pilotage parc."
       : role === "responsable"
-        ? "Gros, techniciens, contrats, interventions, audits — lecture du parc (clients, PdV, frigos)."
+        ? "Gros, techniciens, contrats, interventions, audits — lecture du parc (clients, PdV, conservateurs)."
         : role === "gros"
-          ? "Santé du parc frigos sur votre périmètre."
+          ? "Santé du parc conservateurs sur votre périmètre."
           : role === "detaille"
-            ? "Portail client : frigos, contrats, déclaration panne + photos, suivi et confirmation OK."
+            ? "Portail client : conservateurs, contrats, déclaration panne + photos, suivi et confirmation OK."
             : role === "technicien"
               ? "Interventions, carte/itinéraire, diagnostic, pièces, photos avant/après, clôture."
               : role === "auditeur"
@@ -142,6 +218,7 @@ export function DashboardPage() {
   const eyebrow =
     role === "admin" ? "Administration" : role === "responsable" ? "Pilotage société" : "Pilotage";
 
+  const todayIso = new Date().toISOString().slice(0, 10);
   const ouvertes = recs.filter((r) => r.statut === "OUVERTE" || r.statut === "EN_COURS");
   const pdvCritiques = (pdvs ?? [])
     .filter((p) => p.nb_panne > 0)
@@ -232,27 +309,108 @@ export function DashboardPage() {
       )}
 
       {(estResponsable || estGros || estDetaille) && (
-        <section className="kpi-strip" aria-label="Indicateurs parc">
-          <div className="kpi">
-            <span className="kpi-label">Points de vente</span>
-            <strong className="kpi-value">{pdvs ? kpis.pdv : "—"}</strong>
-          </div>
-          <div className="kpi">
-            <span className="kpi-label">Parc total</span>
-            <strong className="kpi-value">{pdvs ? kpis.total : "—"}</strong>
-          </div>
-          <div className="kpi ok">
-            <span className="kpi-label">Fonctionnels</span>
-            <strong className="kpi-value">{pdvs ? kpis.f : "—"}</strong>
-          </div>
-          <div className="kpi warn">
-            <span className="kpi-label">Maintenance</span>
-            <strong className="kpi-value">{pdvs ? kpis.m : "—"}</strong>
-          </div>
-          <div className="kpi bad">
-            <span className="kpi-label">En panne</span>
-            <strong className="kpi-value">{pdvs ? kpis.p : "—"}</strong>
-          </div>
+        <section className="societe-board" aria-label="Statistiques parc">
+          <ParcBlocs
+            parc={parc}
+            kpis={kpis}
+            volumes={volumes}
+            pret={Boolean(parc || pdvs)}
+            showStock={estResponsable || estGros}
+          />
+          {estResponsable && (
+            <div className="kpi-strip societe-counts">
+              <div className="kpi">
+                <span className="kpi-label">Revendeurs gros</span>
+                <strong className="kpi-value">{grosList ? grosList.length : "—"}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Clients</span>
+                <strong className="kpi-value">{grosList ? clients.length : "—"}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Points de vente</span>
+                <strong className="kpi-value">{pdvRegistre ? pdvRegistre.length : "—"}</strong>
+              </div>
+              <div className="kpi ok">
+                <span className="kpi-label">Dispo froid</span>
+                <strong className="kpi-value">
+                  {parc || pdvs
+                    ? `${Math.round(
+                        ((parc ? parc.fonctionnel.n : kpis.f) /
+                          Math.max(parc ? parc.affectes.n : kpis.total, 1)) *
+                          100,
+                      )}%`
+                    : "—"}
+                </strong>
+              </div>
+              <div className="kpi warn">
+                <span className="kpi-label">Interventions actives</span>
+                <strong className="kpi-value">{intervActives.length}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">PdV sans contrat</span>
+                <strong className="kpi-value">
+                  {pdvRegistre
+                    ? pdvRegistre.filter((p) => !p.contrat_numero).length
+                    : "—"}
+                </strong>
+              </div>
+            </div>
+          )}
+          {estGros && (
+            <div className="kpi-strip societe-counts">
+              <div className="kpi">
+                <span className="kpi-label">Clients actifs</span>
+                <strong className="kpi-value">
+                  {pdvs ? `${grosBoard.actifs} / ${grosBoard.total}` : "—"}
+                </strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Points de vente</span>
+                <strong className="kpi-value">{pdvs ? kpis.pdv : "—"}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Clients sans PdV</span>
+                <strong className="kpi-value">
+                  {clients.filter((c) => (c.nb_pdv ?? 0) === 0).length}
+                </strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">PdV sans conservateur</span>
+                <strong className="kpi-value">
+                  {pdvs ? pdvs.filter((p) => p.nb_total === 0).length : "—"}
+                </strong>
+              </div>
+              <div className="kpi ok">
+                <span className="kpi-label">Chaîne du froid</span>
+                <strong className="kpi-value">{pdvs ? `${grosBoard.froid}%` : "—"}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Clients en alerte</span>
+                <strong className="kpi-value">{pdvs ? grosBoard.alertes : "—"}</strong>
+              </div>
+            </div>
+          )}
+          {estDetaille && (
+            <div className="kpi-strip societe-counts">
+              <div className="kpi">
+                <span className="kpi-label">Points de vente</span>
+                <strong className="kpi-value">{pdvs ? kpis.pdv : "—"}</strong>
+              </div>
+              <div className="kpi warn">
+                <span className="kpi-label">Réclamations ouvertes</span>
+                <strong className="kpi-value">{ouvertes.length}</strong>
+              </div>
+              <div className="kpi bad">
+                <span className="kpi-label">En panne</span>
+                <strong className="kpi-value">{pdvs ? kpis.p : "—"}</strong>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Maintenance</span>
+                <strong className="kpi-value">{pdvs ? kpis.m : "—"}</strong>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -265,6 +423,15 @@ export function DashboardPage() {
           <div className="kpi warn">
             <span className="kpi-label">À traiter</span>
             <strong className="kpi-value">{intervActives.length}</strong>
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">En retard</span>
+            <strong className="kpi-value">
+              {
+                intervActives.filter((i) => i.date_planifiee && i.date_planifiee < todayIso)
+                  .length
+              }
+            </strong>
           </div>
           <div className="kpi ok">
             <span className="kpi-label">Réalisées</span>
@@ -285,6 +452,15 @@ export function DashboardPage() {
             <span className="kpi-label">À venir / en cours</span>
             <strong className="kpi-value">{auditsOuverts.length}</strong>
           </div>
+          <div className="kpi">
+            <span className="kpi-label">En retard</span>
+            <strong className="kpi-value">
+              {
+                auditsOuverts.filter((a) => a.date_planifiee && a.date_planifiee < todayIso)
+                  .length
+              }
+            </strong>
+          </div>
           <div className="kpi ok">
             <span className="kpi-label">Terminés</span>
             <strong className="kpi-value">
@@ -297,7 +473,7 @@ export function DashboardPage() {
       {!estAdmin && (
         <div className="dash-grid">
           {(estResponsable || estGros || estDetaille) && (
-            <section className="panel-block">
+            <section className="panel-block" id="alertes-parc">
               <header className="block-head">
                 <h3>Alertes parc</h3>
                 <span className="muted">{pdvCritiques.length} PdV avec panne</span>
@@ -404,5 +580,268 @@ export function DashboardPage() {
         </div>
       )}
     </div>
+  );
+}
+
+type Bucket = { n: number; litres: number };
+
+type ParcSplit = {
+  total: Bucket;
+  affectes: Bucket;
+  fonctionnel: Bucket;
+  maintenance: Bucket;
+  panne: Bucket;
+  nonAffectes: Bucket;
+  nouveau: Bucket;
+  horsService: Bucket;
+  stockMaintenance: Bucket;
+  stockPanne: Bucket;
+};
+
+function vide(): Bucket {
+  return { n: 0, litres: 0 };
+}
+
+function plus(b: Bucket, litres: number) {
+  b.n += 1;
+  b.litres += litres;
+}
+
+function somme(...buckets: Bucket[]): Bucket {
+  return buckets.reduce(
+    (acc, b) => ({ n: acc.n + b.n, litres: acc.litres + b.litres }),
+    vide(),
+  );
+}
+
+/** Conservateurs au point de vente d'un côté, stock de l'autre. Un fonctionnel sans point de vente est un nouveau. */
+function splitParc(rows: Refrigerateur[]): ParcSplit {
+  const fonctionnel = vide();
+  const maintenance = vide();
+  const panne = vide();
+  const nouveau = vide();
+  const horsService = vide();
+  const stockMaintenance = vide();
+  const stockPanne = vide();
+  for (const row of rows) {
+    const litres = row.volume_litres ?? 0;
+    const place = Boolean(row.point_vente_id);
+    if (place) {
+      if (row.etat === "FONCTIONNEL") plus(fonctionnel, litres);
+      else if (row.etat === "EN_MAINTENANCE") plus(maintenance, litres);
+      else plus(panne, litres);
+    } else if (row.etat === "FONCTIONNEL") plus(nouveau, litres);
+    else if (row.etat === "HORS_SERVICE") plus(horsService, litres);
+    else if (row.etat === "EN_MAINTENANCE") plus(stockMaintenance, litres);
+    else plus(stockPanne, litres);
+  }
+  const affectes = somme(fonctionnel, maintenance, panne);
+  const nonAffectes = somme(nouveau, horsService, stockMaintenance, stockPanne);
+  return {
+    fonctionnel,
+    maintenance,
+    panne,
+    nouveau,
+    horsService,
+    stockMaintenance,
+    stockPanne,
+    affectes,
+    nonAffectes,
+    total: somme(affectes, nonAffectes),
+  };
+}
+
+function litresLabel(n: number) {
+  return `${n.toLocaleString("fr-TN")} L`;
+}
+
+function partLabel(part: number) {
+  return `${part}\u202f%`;
+}
+
+/** Parts entières qui totalisent 100. Le reste va aux plus grands restes. */
+function partsPourcent(counts: number[]): number[] {
+  const total = counts.reduce((sum, n) => sum + n, 0);
+  if (total <= 0) return counts.map(() => 0);
+  const floors = counts.map((n) => Math.floor((n * 100) / total));
+  let rest = 100 - floors.reduce((sum, n) => sum + n, 0);
+  const order = counts
+    .map((n, i) => ({ i, rem: (n * 100) % total }))
+    .sort((a, b) => b.rem - a.rem || a.i - b.i);
+  const out = [...floors];
+  for (const item of order) {
+    if (rest <= 0) break;
+    out[item.i] += 1;
+    rest -= 1;
+  }
+  return out;
+}
+
+function cartesStock(parc: ParcSplit): { tone: string; bucket: Bucket; label: string; lien?: string; part: number }[] {
+  const parts = partsPourcent([
+    parc.nouveau.n,
+    parc.stockMaintenance.n,
+    parc.stockPanne.n,
+    parc.horsService.n,
+  ]);
+  const cartes: { tone: string; bucket: Bucket; label: string; lien?: string; part: number }[] = [];
+  if (parc.nouveau.n) cartes.push({ tone: "nouveau", bucket: parc.nouveau, label: "Nouveau", lien: "/affectations", part: parts[0] });
+  if (parc.stockMaintenance.n) {
+    cartes.push({ tone: "warn", bucket: parc.stockMaintenance, label: "Maintenance", lien: "/interventions", part: parts[1] });
+  }
+  if (parc.stockPanne.n) cartes.push({ tone: "bad", bucket: parc.stockPanne, label: "Panne", lien: "/reclamations", part: parts[2] });
+  if (parc.horsService.n) cartes.push({ tone: "hors", bucket: parc.horsService, label: "Hors service", part: parts[3] });
+  return cartes;
+}
+
+function ParcBlocs({
+  parc,
+  kpis,
+  volumes,
+  pret,
+  showStock,
+}: {
+  parc: ParcSplit | null;
+  kpis: { f: number; m: number; p: number; total: number };
+  volumes: { ok: number; maint: number; panne: number; total: number };
+  pret: boolean;
+  showStock: boolean;
+}) {
+  const partsAff = partsPourcent(
+    parc
+      ? [parc.fonctionnel.n, parc.maintenance.n, parc.panne.n]
+      : [kpis.f, kpis.m, kpis.p],
+  );
+  const partsParc =
+    showStock && parc ? partsPourcent([parc.affectes.n, parc.nonAffectes.n]) : null;
+  return (
+    <div className={`parc-blocs${showStock ? "" : " parc-blocs-solo"}`}>
+      <div className="parc-bloc">
+        <ParcEntete
+          n={parc ? parc.affectes.n : pret ? kpis.total : null}
+          titre="Parc total affecté"
+          litres={parc ? parc.affectes.litres : pret ? volumes.total : null}
+          part={partsParc ? partsParc[0] : showStock ? null : 100}
+          partTone="aff"
+        />
+        <div className="parc-details">
+          <ParcCarte
+            tone="ok"
+            bucket={parc ? parc.fonctionnel : { n: kpis.f, litres: volumes.ok }}
+            label="Fonctionnel"
+            lien="/frigos"
+            part={partsAff[0]}
+            pret={pret}
+          />
+          <ParcCarte
+            tone="warn"
+            bucket={parc ? parc.maintenance : { n: kpis.m, litres: volumes.maint }}
+            label="Maintenance"
+            lien="/interventions"
+            part={partsAff[1]}
+            pret={pret}
+          />
+          <ParcCarte
+            tone="bad"
+            bucket={parc ? parc.panne : { n: kpis.p, litres: volumes.panne }}
+            label="Panne"
+            lien="/reclamations"
+            part={partsAff[2]}
+            pret={pret}
+          />
+        </div>
+      </div>
+      {showStock && (
+        <div className="parc-bloc">
+          <ParcEntete
+            n={parc ? parc.nonAffectes.n : null}
+            titre="Parc non affecté"
+            litres={parc ? parc.nonAffectes.litres : null}
+            part={partsParc ? partsParc[1] : null}
+            partTone="libre"
+          />
+          {parc && parc.nonAffectes.n > 0 && (
+            <div className="parc-details">
+              {cartesStock(parc).map((carte) => (
+                <ParcCarte
+                  key={carte.label}
+                  tone={carte.tone}
+                  bucket={carte.bucket}
+                  label={carte.label}
+                  lien={carte.lien}
+                  part={carte.part}
+                  etiquetteDabord
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ParcEntete({
+  n,
+  titre,
+  litres,
+  part,
+  partTone,
+}: {
+  n: number | null;
+  titre: string;
+  litres: number | null;
+  part: number | null;
+  partTone: string;
+}) {
+  return (
+    <div className="parc-total">
+      <strong className="parc-total-n">{n == null ? "—" : n}</strong>
+      <span className="parc-total-label">
+        <span>{titre}</span>
+        {part != null && <span className={`parc-part ${partTone}`}>{partLabel(part)}</span>}
+      </span>
+      <span className="parc-total-vol">{litres == null ? "—" : litresLabel(litres)}</span>
+    </div>
+  );
+}
+
+function ParcCarte({
+  tone,
+  bucket,
+  label,
+  pret = true,
+  lien,
+  part,
+  etiquetteDabord = false,
+}: {
+  tone: string;
+  bucket: Bucket;
+  label: string;
+  pret?: boolean;
+  lien?: string;
+  part?: number | null;
+  etiquetteDabord?: boolean;
+}) {
+  const etiquette = (
+    <span className="parc-card-etiquette">
+      {lien ? (
+        <Link to={lien} className="parc-card-link">
+          {label}
+        </Link>
+      ) : (
+        <span>{label}</span>
+      )}
+      {pret && part != null && <span className={`parc-part ${tone}`}>{partLabel(part)}</span>}
+    </span>
+  );
+  const nombre = <strong>{pret ? bucket.n : "—"}</strong>;
+  const volume = <span className="parc-card-vol">{pret ? litresLabel(bucket.litres) : "—"}</span>;
+  return (
+    <article className={`parc-card ${tone}${etiquetteDabord ? " label-first" : ""}`}>
+      {etiquetteDabord ? etiquette : nombre}
+      {etiquetteDabord ? nombre : etiquette}
+      {volume}
+    </article>
   );
 }

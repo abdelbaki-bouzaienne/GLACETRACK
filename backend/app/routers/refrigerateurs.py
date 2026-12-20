@@ -2,12 +2,16 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Annotated, Any
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+import asyncpg
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
+from ..config import get_settings
 from ..db import acquire_with_context, pool_for_profil
 from ..deps import CurrentUser, get_current_user, require_gros, require_write_parc
+from ..write_errors import http_from_postgres
 from ..schemas import (
     AffectationCloture,
     AffectationCreate,
@@ -33,9 +37,16 @@ SELECT r.id, r.numero_serie, r.modele_id, r.date_acquisition, r.etat,
        pv.ville_id,
        v.delegation_id,
        d.gouvernorat_id,
-       zone_de_ville(pv.ville_id) AS zone_id
+       (
+         SELECT avz.zone_id
+         FROM affectation_ville_zone avz
+         WHERE avz.ville_id = pv.ville_id
+           AND avz.periode @> CURRENT_DATE
+         ORDER BY lower(avz.periode) DESC
+         LIMIT 1
+       ) AS zone_id
 FROM refrigerateur r
-JOIN modele_refrigerateur m ON m.id = r.modele_id
+LEFT JOIN modele_refrigerateur m ON m.id = r.modele_id
 LEFT JOIN affectation_equipement ae
   ON ae.refrigerateur_id = r.id AND ae.periode @> CURRENT_DATE
 LEFT JOIN point_vente pv ON pv.id = ae.point_vente_id
@@ -44,13 +55,45 @@ LEFT JOIN delegation d ON d.id = v.delegation_id
 """
 
 
-def _qr_payload(numero_serie: str) -> str:
-    return f"GLACETRACK:FRIGO:{numero_serie}"
+def _public_web_base(request: Request | None = None) -> str:
+    """URL web pour deep-link QR.
+
+    Préfère WEB_PUBLIC_URL. Si elle pointe encore vers localhost et que la
+    requête arrive via un reverse-proxy (Host public), on dérive l’URL web.
+    On ignore un Host d’API directe (ex. :8001) pour ne pas encoder le mauvais port.
+    """
+    configured = get_settings().web_public_url.rstrip("/")
+    local = "localhost" in configured or "127.0.0.1" in configured
+    if request is not None and local:
+        host = (
+            request.headers.get("x-forwarded-host")
+            or request.headers.get("host")
+            or ""
+        )
+        host_l = host.lower()
+        api_like = (
+            not host
+            or ":8001" in host_l
+            or host_l.startswith("127.0.0.1")
+            or host_l.startswith("localhost")
+        )
+        if not api_like:
+            proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+            return f"{proto}://{host}".rstrip("/")
+    return configured
 
 
-def _frigo_out(row: Any) -> RefrigerateurOut:
+def _qr_payload(numero_serie: str, request: Request | None = None) -> str:
+    """Lien web scannable → ouvre la fiche conservateur (après connexion)."""
+    base = _public_web_base(request)
+    return f"{base}/q/frigo/{quote(str(numero_serie), safe='')}"
+
+
+def _frigo_out(row: Any, request: Request | None = None) -> RefrigerateurOut:
     data = dict(row)
-    return RefrigerateurOut(**data, qr_payload=_qr_payload(data["numero_serie"]))
+    return RefrigerateurOut(
+        **data, qr_payload=_qr_payload(data["numero_serie"], request)
+    )
 
 
 def _aff_row(row) -> AffectationOut:
@@ -90,6 +133,7 @@ async def list_modeles(user: Annotated[CurrentUser, Depends(get_current_user)]):
 
 @router.get("/refrigerateurs", response_model=list[RefrigerateurOut])
 async def list_refrigerateurs(
+    request: Request,
     user: Annotated[CurrentUser, Depends(get_current_user)],
     zone_id: UUID | None = Query(None),
     revendeur_gros_id: UUID | None = Query(None),
@@ -110,7 +154,15 @@ async def list_refrigerateurs(
     if user.est_detaille and user.revendeur_detaille_id:
         add("pv.revendeur_detaille_id = ?", user.revendeur_detaille_id)
     if zone_id is not None:
-        add("zone_de_ville(pv.ville_id) = ?", zone_id)
+        add(
+            """(
+              SELECT avz.zone_id FROM affectation_ville_zone avz
+              WHERE avz.ville_id = pv.ville_id AND avz.periode @> CURRENT_DATE
+              ORDER BY lower(avz.periode) DESC
+              LIMIT 1
+            ) = ?""",
+            zone_id,
+        )
     if revendeur_gros_id is not None:
         add("r.revendeur_gros_id = ?", revendeur_gros_id)
     if gouvernorat_id is not None:
@@ -133,12 +185,14 @@ async def list_refrigerateurs(
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         rows = await conn.fetch(sql, *args)
-    return [_frigo_out(r) for r in rows]
+    return [_frigo_out(r, request) for r in rows]
 
 
 @router.get("/refrigerateurs/{frigo_id}", response_model=RefrigerateurOut)
 async def get_refrigerateur(
-    frigo_id: UUID, user: Annotated[CurrentUser, Depends(get_current_user)]
+    frigo_id: UUID,
+    request: Request,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
     async with acquire_with_context(
         pool_for_profil(user.profil),
@@ -148,7 +202,7 @@ async def get_refrigerateur(
         row = await conn.fetchrow(_FRIGO_SELECT + " WHERE r.id = $1", frigo_id)
     if row is None:
         raise HTTPException(404, "Réfrigérateur introuvable")
-    return _frigo_out(row)
+    return _frigo_out(row, request)
 
 
 @router.get(
@@ -250,7 +304,11 @@ async def historique_reparations(
 
 
 @router.get("/refrigerateurs/{frigo_id}/qr.png")
-async def qr_png(frigo_id: UUID, user: Annotated[CurrentUser, Depends(get_current_user)]):
+async def qr_png(
+    frigo_id: UUID,
+    request: Request,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+):
     import io
 
     import qrcode
@@ -265,7 +323,7 @@ async def qr_png(frigo_id: UUID, user: Annotated[CurrentUser, Depends(get_curren
         )
     if serie is None:
         raise HTTPException(404, "Réfrigérateur introuvable")
-    img = qrcode.make(_qr_payload(serie))
+    img = qrcode.make(_qr_payload(serie, request))
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return Response(content=buf.getvalue(), media_type="image/png")
@@ -281,27 +339,35 @@ async def create_refrigerateur(
     if gros_id is None:
         raise HTTPException(
             400,
-            "revendeur_gros_id requis (sélectionner le revendeur gros pour ce frigo)",
+            "revendeur_gros_id requis (sélectionner le revendeur gros pour ce conservateur)",
         )
     async with acquire_with_context(
         pool_for_profil(user.profil),
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
-        row = await conn.fetchrow(
-            """
-            INSERT INTO refrigerateur
-              (id, numero_serie, modele_id, date_acquisition, etat, revendeur_gros_id)
-            VALUES ($1,$2,$3,$4,$5,$6)
-            RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
-                      revendeur_gros_id
-            """,
-            rid,
-            body.numero_serie,
-            body.modele_id,
-            body.date_acquisition,
-            body.etat,
-            gros_id,
+        try:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO refrigerateur
+                  (id, numero_serie, modele_id, date_acquisition, etat, revendeur_gros_id)
+                VALUES ($1,$2,$3,$4,$5,$6)
+                RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
+                          revendeur_gros_id
+                """,
+                rid,
+                body.numero_serie,
+                body.modele_id,
+                body.date_acquisition,
+                body.etat,
+                gros_id,
+            )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Création du conservateur") from exc
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Création refusée : hors de votre périmètre réseau",
         )
     return RefrigerateurOut(**dict(row), qr_payload=_qr_payload(row["numero_serie"]))
 
@@ -318,7 +384,8 @@ async def update_refrigerateur(
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         cur = await conn.fetchrow(
-            "SELECT version FROM refrigerateur WHERE id = $1", frigo_id
+            "SELECT version, revendeur_gros_id FROM refrigerateur WHERE id = $1",
+            frigo_id,
         )
         if cur is None:
             raise HTTPException(404, "Réfrigérateur introuvable")
@@ -334,16 +401,43 @@ async def update_refrigerateur(
                 fields.append(f"{col} = ${n}")
                 args.append(val)
                 n += 1
+        # Visible via une affectation, mais pas encore rattaché : le WITH CHECK
+        # RLS exige revendeur_gros_id = app_gros_id(), sinon Postgres lève
+        # « new row violates row-level security policy » (HTTP 500).
+        if (
+            user.est_gros
+            and user.revendeur_gros_id is not None
+            and cur["revendeur_gros_id"] is None
+        ):
+            fields.append(f"revendeur_gros_id = ${n}")
+            args.append(user.revendeur_gros_id)
+            n += 1
         if not fields:
             raise HTTPException(400, "Aucune modification")
-        row = await conn.fetchrow(
-            f"""
-            UPDATE refrigerateur SET {', '.join(fields)} WHERE id = $1
-            RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
-                      revendeur_gros_id
-            """,
-            *args,
-        )
+        try:
+            row = await conn.fetchrow(
+                f"""
+                UPDATE refrigerateur SET {', '.join(fields)} WHERE id = $1
+                RETURNING id, numero_serie, modele_id, date_acquisition, etat,
+                          updated_at, version, revendeur_gros_id
+                """,
+                *args,
+            )
+        except asyncpg.InsufficientPrivilegeError as exc:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Modification refusée : ce conservateur n'est pas rattaché à votre réseau.",
+            ) from exc
+        except asyncpg.PostgresError as exc:
+            raise HTTPException(400, f"Mise à jour impossible : {exc}") from exc
+        if row is None:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Modification refusée : ce conservateur sort de votre périmètre.",
+            )
+        full = await conn.fetchrow(_FRIGO_SELECT + " WHERE r.id = $1", frigo_id)
+    if full is not None:
+        return _frigo_out(full)
     return RefrigerateurOut(**dict(row), qr_payload=_qr_payload(row["numero_serie"]))
 
 
@@ -367,7 +461,7 @@ async def delete_refrigerateur(
         if active:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
-                "Frigo encore affecté — clôturez l'affectation d'abord",
+                "Conservateur encore affecté — clôturez l'affectation d'abord",
             )
         try:
             row = await conn.fetchrow(
@@ -461,11 +555,18 @@ async def create_affectation(
                     body.point_vente_id,
                     debut,
                 )
+        except asyncpg.PostgresError as exc:
+            raise http_from_postgres(exc, action="Affectation") from exc
         except Exception as exc:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
                 detail=f"Affectation impossible : {exc}",
             ) from exc
+    if row is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Affectation refusée : hors de votre périmètre réseau",
+        )
     return _aff_row(row)
 
 

@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Affectation,
   HistoriqueReparation,
@@ -24,7 +25,9 @@ import {
   validerReclamation,
 } from "../api";
 import { FilterBar, FilterField } from "../components/FilterBar";
+import { ItineraireButton } from "../components/ItineraireButton";
 import { PhotoSlots, SLOTS_RECLAMATION } from "../components/PhotoSlots";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useSession } from "../session";
 
 const ETATS_FRIGO = ["FONCTIONNEL", "EN_MAINTENANCE", "EN_PANNE", "HORS_SERVICE"];
@@ -35,6 +38,22 @@ function etatFrigoLabel(etat: string): string {
   if (etat === "EN_PANNE") return "En panne";
   if (etat === "HORS_SERVICE") return "Hors service";
   return etat;
+}
+
+function statutLabel(statut: string): string {
+  if (statut === "OUVERTE") return "Ouverte";
+  if (statut === "EN_COURS") return "En cours";
+  if (statut === "RESOLUE") return "Résolue";
+  if (statut === "CLOTUREE") return "Clôturée";
+  return statut;
+}
+
+function prioriteLabel(priorite: string): string {
+  if (priorite === "BASSE") return "Basse";
+  if (priorite === "NORMALE") return "Normale";
+  if (priorite === "HAUTE") return "Haute";
+  if (priorite === "URGENTE") return "Urgente";
+  return priorite;
 }
 
 export function ReclamationsPage() {
@@ -78,6 +97,9 @@ export function ReclamationsPage() {
     description: "",
     priorite: "NORMALE",
   });
+  const [params] = useSearchParams();
+  const prefillPdv = params.get("point_vente");
+  const prefilled = useRef(false);
 
   async function reload() {
     const [r, a, f, p, i, z, g, v] = await Promise.all([
@@ -103,6 +125,24 @@ export function ReclamationsPage() {
   useEffect(() => {
     reload().catch((e) => setError(e instanceof Error ? e.message : "Erreur"));
   }, [token]);
+
+  useEffect(() => {
+    if (prefilled.current || !prefillPdv || !canCreate || affs.length === 0) return;
+    const aff = affs.find((a) => a.point_vente_id === prefillPdv);
+    if (!aff) return;
+    const pv = pdvs.find((p) => p.id === prefillPdv);
+    prefilled.current = true;
+    setPdvF(prefillPdv);
+    setForm({
+      reference: `R-CARTE-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`,
+      affectation_id: aff.id,
+      description: pv
+        ? `Signalement depuis la carte — ${pv.nom} (${pv.code}).`
+        : "Signalement depuis la carte.",
+      priorite: "HAUTE",
+    });
+    setOpen(true);
+  }, [prefillPdv, canCreate, affs, pdvs]);
 
   const affLabel = (id: string) => {
     const aff = affs.find((x) => x.id === id);
@@ -176,6 +216,16 @@ export function ReclamationsPage() {
     pdvs,
     villes,
   ]);
+
+  const parStatut = useMemo(() => {
+    const n = (statut: string) => filtered.filter((r) => r.statut === statut).length;
+    return {
+      ouverte: n("OUVERTE"),
+      cours: n("EN_COURS"),
+      resolue: n("RESOLUE"),
+      cloturee: n("CLOTUREE"),
+    };
+  }, [filtered]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -281,7 +331,34 @@ export function ReclamationsPage() {
       </header>
       {error && <div className="error banner">{error}</div>}
 
-      <FilterBar resultCount={filtered.length} resultLabel="réclamations">
+      <FilterBar
+        exportName="reclamations.xls"
+        filtersActive={Boolean(
+          q || statutF || prioF || duF || auF || zoneF || grosF || pdvF || etatF,
+        )}
+        onReset={() => {
+          setQ("");
+          setStatutF("");
+          setPrioF("");
+          setDuF("");
+          setAuF("");
+          setZoneF("");
+          setGrosF("");
+          setPdvF("");
+          setEtatF("");
+        }}
+        summary={
+          <>
+            <span className="statut-OUVERTE">{parStatut.ouverte} ouverte{parStatut.ouverte > 1 ? "s" : ""}</span>
+            {" · "}
+            <span className="statut-EN_COURS">{parStatut.cours} en cours</span>
+            {" · "}
+            <span className="statut-RESOLUE">{parStatut.resolue} résolue{parStatut.resolue > 1 ? "s" : ""}</span>
+            {" · "}
+            <span className="statut-CLOTUREE">{parStatut.cloturee} clôturée{parStatut.cloturee > 1 ? "s" : ""}</span>
+          </>
+        }
+      >
         <FilterField label="Recherche">
           <input
             value={q}
@@ -296,64 +373,76 @@ export function ReclamationsPage() {
           <input type="date" value={auF} onChange={(e) => setAuF(e.target.value)} />
         </FilterField>
         <FilterField label="Statut">
-          <select value={statutF} onChange={(e) => setStatutF(e.target.value)}>
-            <option value="">Tous</option>
-            <option value="OUVERTE">Ouverte</option>
-            <option value="EN_COURS">En cours</option>
-            <option value="RESOLUE">Résolue</option>
-            <option value="CLOTUREE">Clôturée</option>
-          </select>
+          <SearchableSelect
+            value={statutF}
+            onChange={setStatutF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={[
+              { value: "OUVERTE", label: "Ouverte" },
+              { value: "EN_COURS", label: "En cours" },
+              { value: "RESOLUE", label: "Résolue" },
+              { value: "CLOTUREE", label: "Clôturée" },
+            ]}
+          />
         </FilterField>
         <FilterField label="Priorité">
-          <select value={prioF} onChange={(e) => setPrioF(e.target.value)}>
-            <option value="">Toutes</option>
-            <option value="BASSE">Basse</option>
-            <option value="NORMALE">Normale</option>
-            <option value="HAUTE">Haute</option>
-            <option value="URGENTE">Urgente</option>
-          </select>
+          <SearchableSelect
+            value={prioF}
+            onChange={setPrioF}
+            allowEmpty
+            emptyLabel="Toutes"
+            options={[
+              { value: "BASSE", label: "Basse" },
+              { value: "NORMALE", label: "Normale" },
+              { value: "HAUTE", label: "Haute" },
+              { value: "URGENTE", label: "Urgente" },
+            ]}
+          />
         </FilterField>
         {canWriteSociete && (
           <FilterField label="Revendeur gros">
-            <select value={grosF} onChange={(e) => setGrosF(e.target.value)}>
-              <option value="">Tous</option>
-              {grosList.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.code} — {g.raison_sociale}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              value={grosF}
+              onChange={setGrosF}
+              allowEmpty
+              emptyLabel="Tous"
+              options={grosList.map((g) => ({
+                value: g.id,
+                label: `${g.raison_sociale} — ${g.code}`,
+              }))}
+            />
           </FilterField>
         )}
         <FilterField label="Zone">
-          <select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
-            <option value="">Toutes</option>
-            {zones.map((z) => (
-              <option key={z.id} value={z.id}>
-                {z.code} — {z.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={zoneF}
+            onChange={setZoneF}
+            allowEmpty
+            emptyLabel="Toutes les zones"
+            options={zones.map((z) => ({ value: z.id, label: `${z.nom} — ${z.code}` }))}
+          />
         </FilterField>
         <FilterField label="Point de vente">
-          <select value={pdvF} onChange={(e) => setPdvF(e.target.value)}>
-            <option value="">Tous</option>
-            {pdvsFiltered.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.code} — {p.nom}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={pdvF}
+            onChange={setPdvF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={pdvsFiltered.map((p) => ({
+              value: p.id,
+              label: `${p.nom} — ${p.code}`,
+            }))}
+          />
         </FilterField>
-        <FilterField label="État frigo">
-          <select value={etatF} onChange={(e) => setEtatF(e.target.value)}>
-            <option value="">Tous</option>
-            {ETATS_FRIGO.map((e) => (
-              <option key={e} value={e}>
-                {etatFrigoLabel(e)}
-              </option>
-            ))}
-          </select>
+        <FilterField label="État conservateur">
+          <SearchableSelect
+            value={etatF}
+            onChange={setEtatF}
+            allowEmpty
+            emptyLabel="Tous"
+            options={ETATS_FRIGO.map((e) => ({ value: e, label: etatFrigoLabel(e) }))}
+          />
         </FilterField>
       </FilterBar>
 
@@ -364,7 +453,7 @@ export function ReclamationsPage() {
               <th>Réf.</th>
               <th>Date</th>
               <th>Affectation</th>
-              <th>État frigo</th>
+              <th>État conservateur</th>
               <th>Priorité</th>
               <th>Statut</th>
               <th>Interventions</th>
@@ -377,12 +466,23 @@ export function ReclamationsPage() {
               <tr key={r.id}>
                 <td className="mono">{r.reference}</td>
                 <td className="mono">{(r.date_creation ?? "").slice(0, 10) || "—"}</td>
-                <td>{affLabel(r.affectation_id)}</td>
-                <td>{etatFrigoLabel(ctxOf(r.affectation_id)?.frigo?.etat ?? "—")}</td>
                 <td>
-                  <span className={`prio prio-${r.priorite}`}>{r.priorite}</span>
+                  <span className="pdv-cell">
+                    <span>{affLabel(r.affectation_id)}</span>
+                    <ItineraireButton pdvId={ctxOf(r.affectation_id)?.pv?.id ?? ""} />
+                  </span>
                 </td>
-                <td>{r.statut}</td>
+                <td>
+                  <span className={`etat-sum etat-${ctxOf(r.affectation_id)?.frigo?.etat ?? ""}`}>
+                    {etatFrigoLabel(ctxOf(r.affectation_id)?.frigo?.etat ?? "—")}
+                  </span>
+                </td>
+                <td>
+                  <span className={`prio prio-${r.priorite}`}>{prioriteLabel(r.priorite)}</span>
+                </td>
+                <td>
+                  <span className={`statut-sum statut-${r.statut}`}>{statutLabel(r.statut)}</span>
+                </td>
                 <td>
                   {r.nb_interventions ?? 0}
                   {(r.nb_interventions_ouvertes ?? 0) > 0 && (
@@ -469,7 +569,7 @@ export function ReclamationsPage() {
               slots={SLOTS_RECLAMATION}
               readOnly={!estDetaille && !canWriteSociete && !estGros}
             />
-            <h4>Historique réparations (frigo)</h4>
+            <h4>Historique réparations (conservateur)</h4>
             {histo.length === 0 ? (
               <p className="empty-hint">Aucun événement.</p>
             ) : (
@@ -532,31 +632,30 @@ export function ReclamationsPage() {
                   />
                 </label>
                 <label>
-                  Affectation (frigo @ PdV)
-                  <select
+                  Affectation (conservateur @ PdV)
+                  <SearchableSelect
                     required
                     value={form.affectation_id}
-                    onChange={(e) => setForm({ ...form, affectation_id: e.target.value })}
-                  >
-                    <option value="">Choisir…</option>
-                    {affs.filter((a) => !a.periode_fin).map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {affLabel(a.id)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setForm({ ...form, affectation_id: v })}
+                    allowEmpty
+                    emptyLabel="Choisir…"
+                    options={affs
+                      .filter((a) => !a.periode_fin)
+                      .map((a) => ({ value: a.id, label: affLabel(a.id) }))}
+                  />
                 </label>
                 <label>
                   Priorité
-                  <select
+                  <SearchableSelect
                     value={form.priorite}
-                    onChange={(e) => setForm({ ...form, priorite: e.target.value })}
-                  >
-                    <option value="BASSE">Basse</option>
-                    <option value="NORMALE">Normale</option>
-                    <option value="HAUTE">Haute</option>
-                    <option value="URGENTE">Urgente</option>
-                  </select>
+                    onChange={(v) => setForm({ ...form, priorite: v })}
+                    options={[
+                      { value: "BASSE", label: "Basse" },
+                      { value: "NORMALE", label: "Normale" },
+                      { value: "HAUTE", label: "Haute" },
+                      { value: "URGENTE", label: "Urgente" },
+                    ]}
+                  />
                 </label>
                 <label>
                   Description

@@ -13,6 +13,7 @@ import { InterventionsPage } from "./pages/InterventionsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PointsVentePage } from "./pages/PointsVentePage";
 import { ProfilPage } from "./pages/ProfilPage";
+import { QrFrigoPage } from "./pages/QrFrigoPage";
 import { ReclamationsPage } from "./pages/ReclamationsPage";
 import { ReferentielsPage } from "./pages/ReferentielsPage";
 import { RevendeursGrosPage } from "./pages/RevendeursGrosPage";
@@ -23,13 +24,27 @@ import { SessionProvider, useSession } from "./session";
 /** Garde auth : layout AppShell uniquement si connecté. */
 function RequireAuth() {
   const { connected } = useSession();
-  if (!connected) return <Navigate to="/login" replace />;
+  if (!connected) {
+    const next = `${window.location.pathname}${window.location.search}`;
+    const to =
+      next && next !== "/"
+        ? `/login?next=${encodeURIComponent(next)}`
+        : "/login";
+    return <Navigate to={to} replace />;
+  }
   return <Outlet />;
 }
 
 function PublicLogin() {
   const { connected } = useSession();
-  if (connected) return <Navigate to="/" replace />;
+  if (connected) {
+    const params = new URLSearchParams(window.location.search);
+    const next = params.get("next");
+    if (next && next.startsWith("/") && !next.startsWith("//")) {
+      return <Navigate to={next} replace />;
+    }
+    return <Navigate to="/" replace />;
+  }
   return <LoginPage />;
 }
 
@@ -43,6 +58,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<PublicLogin />} />
+          <Route path="/q/frigo/:serie" element={<QrFrigoPage />} />
           <Route path="/" element={<RequireAuth />}>
             <Route element={<AppShell />}>
               <Route index element={withRole(<DashboardPage />)} />
