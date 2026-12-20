@@ -384,6 +384,7 @@ class _ShellScreenState extends State<ShellScreen> {
       load: () => remoteOrLocal(
         remote: widget.api.listPointsVente,
         local: widget.store.listPointsVente,
+        persist: widget.store.cachePointsVente,
       ),
       addLabel: 'Point de vente',
       onAdd: write
@@ -410,11 +411,22 @@ class _ShellScreenState extends State<ShellScreen> {
             }
           : null,
       onItineraire: (r) => _ouvrirItineraire(r['id']?.toString() ?? ''),
-      titleOf: (r) => r['nom']?.toString() ?? '',
+      titleOf: (r) {
+        final nom = r['nom']?.toString().trim() ?? '';
+        if (nom.isNotEmpty) return nom;
+        final code = r['code']?.toString().trim() ?? '';
+        if (code.isNotEmpty) return code;
+        return 'Point de vente';
+      },
       subtitleOf: (r) {
-        final adresse = r['adresse']?.toString() ?? '';
-        final n = r['nb_frigos'] ?? 0;
-        return '${r['code'] ?? ''}${adresse.isEmpty ? '' : ' · $adresse'} · $n conservateurs';
+        final code = r['code']?.toString().trim() ?? '';
+        final adresse = r['adresse']?.toString().trim() ?? '';
+        final n = r['nb_frigos'] ?? r['nb_total'] ?? 0;
+        return [
+          if (code.isNotEmpty) code,
+          if (adresse.isNotEmpty) adresse,
+          '$n conservateurs',
+        ].join(' · ');
       },
     );
   }
@@ -1071,6 +1083,9 @@ Future<List<Map<String, dynamic>>> _frigosVisibles(
   var apiRows = <Map<String, dynamic>>[];
   try {
     apiRows = await api.listRefrigerateurs();
+    try {
+      await store.cacheRefrigerateurs(apiRows);
+    } catch (_) {}
   } catch (e) {
     apiError = e;
   }

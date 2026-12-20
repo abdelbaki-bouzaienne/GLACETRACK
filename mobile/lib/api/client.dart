@@ -86,6 +86,7 @@ class ApiClient {
         await prefs.remove('appareil_code');
         await prefs.remove('sync_cursor');
         await prefs.remove('pull_generation');
+        await prefs.setBool('clear_local_cache', true);
       }
       await prefs.setString('access_token', data['access_token'] as String);
       await prefs.setString('utilisateur', jsonEncode(data['utilisateur']));
