@@ -425,7 +425,18 @@ export type ModeleRefrigerateur = {
   marque: string;
   modele: string;
   volume_litres: number;
+  volume_min_litres?: number | null;
+  volume_max_litres?: number | null;
+  catalogue?: boolean;
 };
+
+export function modeleFamilleLabel(m: ModeleRefrigerateur): string {
+  const name = `${m.marque ?? ""} ${m.modele ?? ""}`.trim();
+  const min = m.volume_min_litres ?? m.volume_litres;
+  const max = m.volume_max_litres ?? m.volume_litres;
+  if (min !== max) return `${name} (${min}–${max} L)`;
+  return `${name} (${m.volume_litres} L)`;
+}
 
 export type Affectation = {
   id: string;

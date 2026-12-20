@@ -350,6 +350,9 @@ class ModeleRefrigerateurOut(OrmModel):
     marque: str
     modele: str
     volume_litres: int
+    volume_min_litres: int | None = None
+    volume_max_litres: int | None = None
+    catalogue: bool = True
 
 
 class RefrigerateurOut(OrmModel):
@@ -376,6 +379,7 @@ class RefrigerateurOut(OrmModel):
 class RefrigerateurCreate(BaseModel):
     numero_serie: str
     modele_id: UUID
+    volume_litres: int | None = None
     date_acquisition: date | None = None
     etat: str = "FONCTIONNEL"
     id: UUID | None = None
@@ -386,6 +390,7 @@ class RefrigerateurUpdate(BaseModel):
     etat: str | None = None
     date_acquisition: date | None = None
     modele_id: UUID | None = None
+    volume_litres: int | None = None
     version: int
 
 

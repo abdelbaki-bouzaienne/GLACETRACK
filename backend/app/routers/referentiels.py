@@ -147,7 +147,7 @@ SELECT pv.id, pv.code, pv.nom, pv.type_point_vente, pv.adresse, pv.ville_id,
        ST_X(pv.geom::geometry) AS lon, ST_Y(pv.geom::geometry) AS lat,
        (SELECT count(*)::int FROM affectation_equipement ae
         WHERE ae.point_vente_id = pv.id AND ae.periode @> CURRENT_DATE) AS nb_frigos,
-       (SELECT coalesce(sum(m.volume_litres), 0)::int
+       (SELECT coalesce(sum(COALESCE(r.volume_litres, m.volume_litres)), 0)::int
         FROM affectation_equipement ae
         JOIN refrigerateur r ON r.id = ae.refrigerateur_id
         JOIN modele_refrigerateur m ON m.id = r.modele_id
@@ -788,7 +788,7 @@ async def list_revendeurs_gros(
               WHERE rd.revendeur_gros_id = rg.id) AS nb_pdv,
              (SELECT count(*)::int FROM refrigerateur r
               WHERE r.revendeur_gros_id = rg.id) AS nb_frigos,
-             (SELECT coalesce(sum(m.volume_litres), 0)::int
+             (SELECT coalesce(sum(COALESCE(r.volume_litres, m.volume_litres)), 0)::int
               FROM refrigerateur r
               JOIN modele_refrigerateur m ON m.id = r.modele_id
               WHERE r.revendeur_gros_id = rg.id) AS volume_total_litres
@@ -878,7 +878,7 @@ async def arbre_revendeurs_gros(
         frigos = await conn.fetch(
             """
             SELECT r.id, r.numero_serie, r.etat, r.revendeur_gros_id,
-                   m.volume_litres, ae.point_vente_id
+                   COALESCE(r.volume_litres, m.volume_litres) AS volume_litres, ae.point_vente_id
             FROM refrigerateur r
             JOIN modele_refrigerateur m ON m.id = r.modele_id
             LEFT JOIN affectation_equipement ae
@@ -1098,7 +1098,7 @@ async def list_revendeurs_detailles(
               JOIN point_vente pv ON pv.id = ae.point_vente_id
               WHERE pv.revendeur_detaille_id = rd.id
                 AND ae.periode @> CURRENT_DATE) AS nb_frigos,
-             (SELECT coalesce(sum(m.volume_litres), 0)::int
+             (SELECT coalesce(sum(COALESCE(r.volume_litres, m.volume_litres)), 0)::int
               FROM affectation_equipement ae
               JOIN point_vente pv ON pv.id = ae.point_vente_id
               JOIN refrigerateur r ON r.id = ae.refrigerateur_id
@@ -1179,7 +1179,9 @@ async def arbre_revendeurs_detailles(
         if pdvs:
             frigos = await conn.fetch(
                 """
-                SELECT r.id, r.numero_serie, r.etat, m.volume_litres, ae.point_vente_id
+                SELECT r.id, r.numero_serie, r.etat,
+                       COALESCE(r.volume_litres, m.volume_litres) AS volume_litres,
+                       ae.point_vente_id
                 FROM refrigerateur r
                 JOIN modele_refrigerateur m ON m.id = r.modele_id
                 JOIN affectation_equipement ae
@@ -1414,7 +1416,9 @@ async def arbre_points_vente(
     ) as conn:
         frigos = await conn.fetch(
             """
-            SELECT r.id, r.numero_serie, r.etat, m.volume_litres, ae.point_vente_id
+            SELECT r.id, r.numero_serie, r.etat,
+                   COALESCE(r.volume_litres, m.volume_litres) AS volume_litres,
+                   ae.point_vente_id
             FROM refrigerateur r
             JOIN modele_refrigerateur m ON m.id = r.modele_id
             JOIN affectation_equipement ae

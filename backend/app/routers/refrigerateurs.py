@@ -32,7 +32,8 @@ router = APIRouter(tags=["parc"])
 _FRIGO_SELECT = """
 SELECT r.id, r.numero_serie, r.modele_id, r.date_acquisition, r.etat,
        r.updated_at, r.version, r.revendeur_gros_id,
-       m.volume_litres, m.marque, m.modele,
+       COALESCE(r.volume_litres, m.volume_litres) AS volume_litres,
+       m.marque, m.modele,
        ae.point_vente_id,
        pv.ville_id,
        v.delegation_id,
@@ -89,6 +90,29 @@ def _qr_payload(numero_serie: str, request: Request | None = None) -> str:
     return f"{base}/q/frigo/{quote(str(numero_serie), safe='')}"
 
 
+async def volume_pour_modele(conn, modele_id: UUID, volume_litres: int | None) -> int:
+    """Capacité de l'appareil, bornée par la plage de la famille."""
+    modele = await conn.fetchrow(
+        """
+        SELECT volume_litres,
+               COALESCE(volume_min_litres, volume_litres) AS vmin,
+               COALESCE(volume_max_litres, volume_litres) AS vmax
+        FROM modele_refrigerateur
+        WHERE id = $1
+        """,
+        modele_id,
+    )
+    if modele is None:
+        raise HTTPException(400, "Modèle introuvable")
+    volume = modele["volume_litres"] if volume_litres is None else volume_litres
+    if volume < modele["vmin"] or volume > modele["vmax"]:
+        raise HTTPException(
+            400,
+            f"La capacité doit être entre {modele['vmin']} et {modele['vmax']} L",
+        )
+    return volume
+
+
 def _frigo_out(row: Any, request: Request | None = None) -> RefrigerateurOut:
     data = dict(row)
     return RefrigerateurOut(
@@ -126,7 +150,12 @@ async def list_modeles(user: Annotated[CurrentUser, Depends(get_current_user)]):
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
         rows = await conn.fetch(
-            "SELECT id, marque, modele, volume_litres FROM modele_refrigerateur ORDER BY marque, modele"
+            """
+            SELECT id, marque, modele, volume_litres,
+                   volume_min_litres, volume_max_litres, catalogue
+            FROM modele_refrigerateur
+            ORDER BY catalogue DESC, marque, modele
+            """
         )
     return [ModeleRefrigerateurOut(**dict(r)) for r in rows]
 
@@ -346,29 +375,34 @@ async def create_refrigerateur(
         user_id=user.id,
         revendeur_gros_id=user.revendeur_gros_id,
     ) as conn:
+        volume = await volume_pour_modele(conn, body.modele_id, body.volume_litres)
         try:
             row = await conn.fetchrow(
                 """
                 INSERT INTO refrigerateur
-                  (id, numero_serie, modele_id, date_acquisition, etat, revendeur_gros_id)
-                VALUES ($1,$2,$3,$4,$5,$6)
+                  (id, numero_serie, modele_id, volume_litres, date_acquisition, etat, revendeur_gros_id)
+                VALUES ($1,$2,$3,$4,$5,$6,$7)
                 RETURNING id, numero_serie, modele_id, date_acquisition, etat, updated_at, version,
                           revendeur_gros_id
                 """,
                 rid,
                 body.numero_serie,
                 body.modele_id,
+                volume,
                 body.date_acquisition,
                 body.etat,
                 gros_id,
             )
         except asyncpg.PostgresError as exc:
             raise http_from_postgres(exc, action="Création du conservateur") from exc
-    if row is None:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN,
-            "Création refusée : hors de votre périmètre réseau",
-        )
+        if row is None:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Création refusée : hors de votre périmètre réseau",
+            )
+        full = await conn.fetchrow(_FRIGO_SELECT + " WHERE r.id = $1", rid)
+    if full is not None:
+        return _frigo_out(full, request=None)
     return RefrigerateurOut(**dict(row), qr_payload=_qr_payload(row["numero_serie"]))
 
 
@@ -392,6 +426,20 @@ async def update_refrigerateur(
         if cur["version"] != body.version:
             raise HTTPException(status.HTTP_409_CONFLICT, "Conflit de version")
         fields, args, n = [], [frigo_id], 2
+        modele_id = body.modele_id
+        if modele_id is None and body.volume_litres is not None:
+            modele_id = await conn.fetchval(
+                "SELECT modele_id FROM refrigerateur WHERE id = $1", frigo_id
+            )
+        if body.volume_litres is not None or body.modele_id is not None:
+            volume = await volume_pour_modele(
+                conn,
+                modele_id or body.modele_id,
+                body.volume_litres,
+            )
+            fields.append(f"volume_litres = ${n}")
+            args.append(volume)
+            n += 1
         for col, val in [
             ("etat", body.etat),
             ("date_acquisition", body.date_acquisition),

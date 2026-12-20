@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from ..config import get_settings
 from ..db import acquire_with_context, pool_for_profil
 from ..deps import CurrentUser, get_current_user
+from .refrigerateurs import volume_pour_modele
 from ..schemas import (
     AppareilCreate,
     AppareilOut,
@@ -63,7 +64,7 @@ async def _fetch_sync_table(conn, table: str, curseur_sql, overlap: int):
             SELECT r.*,
                    m.marque,
                    m.modele,
-                   m.volume_litres
+                   COALESCE(r.volume_litres, m.volume_litres) AS volume_litres
             FROM refrigerateur r
             LEFT JOIN modele_refrigerateur m ON m.id = r.modele_id
         """
@@ -226,8 +227,10 @@ async def sync_pull(
         tables["critere_audit"] = [_serialize_row(r) for r in criteres]
         # Combos mobile hors ligne (marque/modèle réels, pas un libellé générique)
         modeles_frigo = await conn.fetch(
-            "SELECT id, marque, modele, volume_litres FROM modele_refrigerateur "
-            "ORDER BY marque, modele"
+            "SELECT id, marque, modele, volume_litres, "
+            "volume_min_litres, volume_max_litres, catalogue "
+            "FROM modele_refrigerateur "
+            "ORDER BY catalogue DESC, marque, modele"
         )
         tables["modele_refrigerateur"] = [_serialize_row(r) for r in modeles_frigo]
         villes = await conn.fetch(
@@ -371,15 +374,23 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
         )
         if existing:
             return {"id": str(existing)}
+        modele_id = UUID(payload["modele_id"])
+        try:
+            volume = await volume_pour_modele(
+                conn, modele_id, payload.get("volume_litres")
+            )
+        except HTTPException as exc:
+            raise ValueError(str(exc.detail)) from exc
         await conn.execute(
             """
             INSERT INTO refrigerateur
-              (id, numero_serie, modele_id, date_acquisition, etat, revendeur_gros_id)
-            VALUES ($1,$2,$3,$4,$5,$6)
+              (id, numero_serie, modele_id, volume_litres, date_acquisition, etat, revendeur_gros_id)
+            VALUES ($1,$2,$3,$4,$5,$6,$7)
             """,
             rid,
             serie,
-            UUID(payload["modele_id"]),
+            modele_id,
+            volume,
             payload.get("date_acquisition"),
             payload.get("etat", "NOUVEAU"),
             UUID(str(gros_id)),
@@ -412,18 +423,35 @@ async def _apply_mutation(conn, user: CurrentUser, typ: str, payload: dict) -> d
             raise ValueError("Conservateur introuvable")
         if cur != version:
             raise ConflictError("Conflit de version refrigerateur")
+        modele_id = (
+            UUID(payload["modele_id"])
+            if payload.get("modele_id")
+            else await conn.fetchval(
+                "SELECT modele_id FROM refrigerateur WHERE id = $1", rid
+            )
+        )
+        volume = None
+        if payload.get("volume_litres") is not None or payload.get("modele_id"):
+            try:
+                volume = await volume_pour_modele(
+                    conn, modele_id, payload.get("volume_litres")
+                )
+            except HTTPException as exc:
+                raise ValueError(str(exc.detail)) from exc
         await conn.execute(
             """
             UPDATE refrigerateur SET
               etat = COALESCE($2, etat),
               modele_id = COALESCE($3, modele_id),
-              date_acquisition = COALESCE($4, date_acquisition)
+              date_acquisition = COALESCE($4, date_acquisition),
+              volume_litres = COALESCE($5, volume_litres)
             WHERE id = $1
             """,
             rid,
             payload.get("etat"),
             UUID(payload["modele_id"]) if payload.get("modele_id") else None,
             payload.get("date_acquisition"),
+            volume,
         )
         return {"id": str(rid)}
 

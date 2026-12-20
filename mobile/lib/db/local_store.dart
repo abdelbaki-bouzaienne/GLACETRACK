@@ -913,8 +913,19 @@ class LocalStore {
   Future<void> replaceModelesRefrigerateur(
     List<Map<String, dynamic>> rows,
   ) async {
+    final keep = <String>{};
     for (final row in rows) {
+      final id = row['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      keep.add(id);
       await upsertModeleRefrigerateur(row);
+    }
+    final d = await db;
+    final existing = await d.query('modeles_refrigerateur', columns: ['id']);
+    for (final row in existing) {
+      final id = row['id']?.toString() ?? '';
+      if (id.isEmpty || keep.contains(id)) continue;
+      await d.delete('modeles_refrigerateur', where: 'id = ?', whereArgs: [id]);
     }
   }
 

@@ -538,7 +538,7 @@ async def digest_synthese_reseau(
         SELECT
           (SELECT count(*) FROM point_vente WHERE actif) AS nb_pdv,
           (SELECT count(*) FROM refrigerateur) AS nb_frigos,
-          (SELECT coalesce(sum(m.volume_litres),0)
+          (SELECT coalesce(sum(COALESCE(r.volume_litres, m.volume_litres)),0)
              FROM refrigerateur r JOIN modele_refrigerateur m ON m.id = r.modele_id
           ) AS litres,
           (SELECT count(*) FROM reclamation WHERE statut IN ('OUVERTE','EN_COURS')) AS rec_ouvertes,

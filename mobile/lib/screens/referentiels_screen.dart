@@ -77,12 +77,20 @@ class _ReferentielsScreenState extends State<ReferentielsScreen> {
               ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                title: Text(m['libelle']?.toString() ?? m['code']?.toString() ?? '—'),
-                subtitle: Text(
+                title: Text(
                   [
-                    if (m['marque'] != null) m['marque'],
-                    if (m['volume_litres'] != null) '${m['volume_litres']} L',
-                  ].join(' · '),
+                    m['marque'],
+                    m['modele'],
+                  ].where((v) => v != null && '$v'.trim().isNotEmpty).join(' '),
+                ),
+                subtitle: Text(
+                  m['volume_min_litres'] != null &&
+                          m['volume_max_litres'] != null &&
+                          m['volume_min_litres'] != m['volume_max_litres']
+                      ? '${m['volume_min_litres']}–${m['volume_max_litres']} L'
+                      : (m['volume_litres'] != null
+                          ? '${m['volume_litres']} L'
+                          : ''),
                 ),
               ),
           ],
